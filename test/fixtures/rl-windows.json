@@ -1,0 +1,22 @@
+{
+  "codex": {
+    "weekly": {
+      "used_percent": 46,
+      "window_minutes": 10080,
+      "resets_at": "2026-12-12T12:30:17+00:00",
+      "plan_type": "pro",
+      "as_of": "2026-12-10T22:21:29.424Z"
+    }
+  },
+  "codex_expired": {},
+  "claude": {
+    "weekly": {
+      "used_percent": 62,
+      "window_minutes": 10080,
+      "resets_at": "2026-12-12T08:00:00+00:00",
+      "plan_type": null,
+      "as_of": "2026-12-10T22:28:41+00:00"
+    }
+  },
+  "claude_expired": {}
+}

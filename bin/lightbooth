@@ -1,0 +1,26 @@
+#!/bin/sh
+set -eu
+
+self=$0
+while [ -L "$self" ]; do
+  dir=$(cd "$(dirname "$self")" && pwd)
+  target=$(readlink "$self")
+  case $target in
+    /*) self=$target ;;
+    *) self=$dir/$target ;;
+  esac
+done
+root=$(cd "$(dirname "$self")/.." && pwd)
+
+node=${LIGHTBOOTH_NODE:-node}
+found=$("$node" -p 'process.versions.node' 2>/dev/null) || found=
+major=${found%%.*}
+case $major in
+  '' | *[!0-9]*) major=0 ;;
+esac
+if [ "$major" -lt 24 ]; then
+  echo "lightbooth: needs node >= 24 (found ${found:-none}); set LIGHTBOOTH_NODE" >&2
+  exit 1
+fi
+
+exec "$node" "$root/lib/server.mjs" "$@"

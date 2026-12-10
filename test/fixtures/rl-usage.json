@@ -1,0 +1,49 @@
+{
+  "version": 1,
+  "kind": "usage_local",
+  "since": "2026-12-04",
+  "until": null,
+  "sources": ["claude", "codex", "devin", "droid", "opencode", "pi"],
+  "total_tokens": 639257975,
+  "total_cost": 613.44,
+  "cost_partial": true,
+  "by": "source",
+  "per_day": {
+    "2026-12-04": 52088018,
+    "2026-12-05": 60140731,
+    "2026-12-06": 96987476,
+    "2026-12-07": 23737293,
+    "2026-12-08": 2312999,
+    "2026-12-09": 17482492,
+    "2026-12-10": 386508966
+  },
+  "rows": [
+    {
+      "key": "claude",
+      "tokens": 383409258,
+      "records": 2064,
+      "cost": 281.98
+    },
+    {
+      "key": "pi",
+      "tokens": 251302139,
+      "records": 884,
+      "cost": 331.46
+    },
+    {
+      "key": "codex",
+      "tokens": 4085877,
+      "records": 85
+    },
+    {
+      "key": "devin",
+      "tokens": 347150,
+      "records": 12
+    },
+    {
+      "key": "droid",
+      "tokens": 113551,
+      "records": 2
+    }
+  ]
+}

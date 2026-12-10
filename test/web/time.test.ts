@@ -1,0 +1,34 @@
+import { describe, expect, test } from "vitest";
+import { ago, clockTime, serverNow, until } from "../../src/web/time";
+
+describe("time", () => {
+  test("serverNow adds local elapsed time to the server time", () => {
+    expect(serverNow("2026-01-01T12:00:00Z", 1000, 6000)).toBe(Date.parse("2026-01-01T12:00:05Z"));
+  });
+
+  test("serverNow ignores a local clock that ran backwards", () => {
+    expect(serverNow("2026-01-01T12:00:00Z", 6000, 1000)).toBe(Date.parse("2026-01-01T12:00:00Z"));
+  });
+
+  test("ago renders seconds, minutes, hours and days", () => {
+    const now = Date.parse("2026-01-10T12:00:00Z");
+    expect(ago("2026-01-10T11:59:30Z", now)).toBe("30s ago");
+    expect(ago("2026-01-10T11:55:00Z", now)).toBe("5 min ago");
+    expect(ago("2026-01-10T09:00:00Z", now)).toBe("3 h ago");
+    expect(ago("2026-01-05T12:00:00Z", now)).toBe("5 d ago");
+  });
+
+  test("until renders the remaining time and now once passed", () => {
+    const now = Date.parse("2026-01-01T12:00:00Z");
+    expect(until("2026-01-01T12:10:00Z", now)).toBe("in 10 min");
+    expect(until("2026-01-01T14:00:00Z", now)).toBe("in 2 h");
+    expect(until("2026-01-01T12:00:10Z", now)).toBe("in <1 min");
+    expect(until("2026-01-01T11:00:00Z", now)).toBe("now");
+  });
+});
+
+describe("clockTime", () => {
+  test("formats in the given locale and time zone", () => {
+    expect(clockTime("2026-03-05T13:07:00Z", "en-US", "UTC")).toBe("Mar 5, 01:07 PM");
+  });
+});

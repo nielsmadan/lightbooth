@@ -1,0 +1,136 @@
+# lightbooth
+
+A read-only web view of a Slime Mold fleet: is it alive and well, what happened recently, and how many tokens the machine used.
+
+## Scope and goal
+
+Lightbooth shows three panels for a fleet of agents (stewards are bellhop agents; the scheduler, or clock, is the callboard handle that wakes them): **Alive** (each steward's binding and session, other sessions on the machine, health checks), **Recently** (the latest messages in one callboard group chat and the last scheduler wake-up per steward) and **Tokens** (token and cost totals for the last few days, plus rate-limit windows). It is served on a tailnet only, behind `tailscale serve`. It only reads: it sends no messages, approves nothing and starts nothing.
+
+All data comes from the `--json` output of the fleet's own CLIs: bellhop, hooklinesinker, callboard and ringleader. Lightbooth never opens their SQLite files or private state.
+
+**Long-term goal:** anyone can install lightbooth against their own fleet. Nothing in this repository is specific to one machine or person; the machine-specific parts (logins, group name, command paths) live in a config file.
+
+**In this repo:** the server (Hono on Node), the web UI (React), the packaging and CI, and [`docs/architecture.md`](docs/architecture.md).
+
+**Not in this repo:**
+
+- **The fleet and its CLIs.** [Slime Mold](https://github.com/nielsmadan/slimemold), [bellhop](https://github.com/nielsmadan/bellhop), [callboard](https://github.com/nielsmadan/callboard), hooklinesinker and ringleader.
+- **Tailscale and the machine setup.** Users, PATH, the LaunchAgent that keeps it running.
+- **Anything private.** No hostnames, tailnet names, personal paths or agent names. Examples use made-up names (`alpha`, `beta`, `example-clock`, `crew`, `you@example.com`).
+
+## Requirements
+
+- Node 24 or newer. The release tarball contains one bundled server file, so nothing else is installed with it.
+- The fleet CLIs, reachable on the server's `PATH` or by absolute path in `[commands]`:
+  - bellhop with `agents --json` and `sessions --json`. Note that bellhop does its own housekeeping on these calls; see [Side effects of reading](#side-effects-of-reading).
+  - hooklinesinker with `sessions --json` and `doctor --json` (protocol 1).
+  - callboard 0.3.0 or newer, for `admin conversations --json` and `admin history --json`.
+  - ringleader (`rl`) with `usage --json` and `usage windows --json`.
+- Tailscale on the machine, to serve the port to your tailnet.
+
+A source whose CLI is missing or fails only degrades its own part of the page; the other panels keep working. All commands share a small pool of runner slots, so a hung CLI can delay other sources by up to the timeout while it holds them.
+
+## Install
+
+Download `lightbooth-<version>.tar.gz` from the GitHub releases page, check it against `SHA256SUMS`, and unpack it somewhere permanent:
+
+```sh
+tar -xzf lightbooth-0.1.0.tar.gz -C /opt/example
+ln -s /opt/example/lightbooth-0.1.0/bin/lightbooth /opt/example/bin/lightbooth
+lightbooth --version
+```
+
+The launcher follows symlinks to find `lib/server.mjs`. It runs `node` from `PATH`; set `LIGHTBOOTH_NODE` to a node binary if the one on `PATH` is older than 24 or missing (as it often is under launchd). It refuses to start with a node older than 24.
+
+## Configure
+
+Copy `config.example.toml` to `$XDG_CONFIG_HOME/lightbooth/config.toml` (default `~/.config/lightbooth/config.toml`), or pass `--config FILE`. A missing or invalid config is a fatal error with exit code 2; unknown keys are rejected.
+
+```toml
+host = "127.0.0.1"
+port = 7480
+allowed_logins = ["you@example.com"]
+allowed_hosts = ["*.ts.net"]
+
+[recent]
+group = "crew"
+clock_handle = "example-clock"
+
+[usage]
+days = 7
+
+[commands]
+bellhop = "bellhop"
+```
+
+| Key                     | Meaning                                                                                                                                                        |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `host`                  | Address to bind. Only `127.0.0.1`, `::1` and `localhost` (which binds `127.0.0.1`) are accepted. Default `127.0.0.1`.                                          |
+| `port`                  | TCP port; `0` picks a free one. Default `7480`.                                                                                                                |
+| `allowed_logins`        | Required. Tailscale logins allowed to read anything, matched case-insensitively.                                                                               |
+| `allowed_hosts`         | Host header patterns accepted besides loopback. `*.` matches any subdomain. Default `["*.ts.net"]`.                                                            |
+| `[recent] group`        | Required. Name of the callboard group chat shown in Recently.                                                                                                  |
+| `[recent] clock_handle` | Optional. The scheduler's callboard handle; its latest wake-up per steward is listed. Omit to hide wake-ups.                                                   |
+| `[usage] days`          | Days of usage to total, 1 to 90. Default 7.                                                                                                                    |
+| `[[usage.homes]]`       | Extra harness homes to count, each with `source` (`claude`, `codex` or `pi`) and `dir`.                                                                        |
+| `[commands]`            | Paths of `bellhop`, `hooklinesinker`, `callboard` and `rl`. A bare name is looked up on `PATH`; anything with a `/` is used as is. A leading `~/` is expanded. |
+
+### Harness homes
+
+`rl usage` reads the default homes `~/.claude`, `~/.codex` and `~/.pi/agent` of the user running lightbooth. If other agents keep a harness home elsewhere (for example one per account), list each one in `[[usage.homes]]`; lightbooth runs `rl` once per extra home and adds the results. For `pi`, `dir` is the agent dir. A leading `~/` in `dir` is expanded, as it is in `--config FILE`.
+
+Lightbooth clears `CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `PI_CODING_AGENT_DIR`, `SESSION_TRACKER_PROJECTS_DIR`, `CODEX_SESSIONS_DIR` and `PI_SESSIONS_DIR` from every `rl` run, so a variable inherited from the LaunchAgent cannot redirect the default count. For an extra home it sets only the one variable for its harness. At startup, a `dir` that is not a directory, two homes that resolve to the same directory, or a home that is one of the defaults is a fatal config error, because it would be counted twice.
+
+## Run on the tailnet
+
+```sh
+lightbooth --config ~/.config/lightbooth/config.toml
+tailscale serve --bg http://127.0.0.1:7480
+```
+
+The `tailscale serve` target must be the address lightbooth binds (`host`; `localhost` binds `127.0.0.1`).
+
+On macOS the `tailscale` CLI of the App Store and Standalone apps lives inside the app bundle, at `/Applications/Tailscale.app/Contents/MacOS/Tailscale`; those builds can serve local ports.
+
+How access is decided:
+
+- Lightbooth binds only to loopback and refuses to start otherwise. Only `tailscale serve` can reach it from the network.
+- `tailscale serve` removes any `Tailscale-User-Login` header the client sent and sets its own for untagged tailnet users. Lightbooth requires that header to match `allowed_logins`; otherwise it answers 403 with a plain-text body. There is no bypass flag.
+- Tagged devices and a browser on the serving machine itself get no identity header, so they get 403. Open the tailnet URL from another machine.
+- The `Host` header must be loopback or match `allowed_hosts`, otherwise 403. This stops DNS-rebinding pages in a browser from reaching the loopback port.
+- Local processes are trusted. Any process on the machine can reach the port and forge the header, but it could equally run the fleet CLIs directly.
+
+## Side effects of reading
+
+Lightbooth runs only the read commands listed in [`docs/architecture.md`](docs/architecture.md). Even so, every `bellhop agents` and `bellhop sessions` call does bellhop's own housekeeping, as it does for any caller: it may start bellhop's delivery drainer when work is due, and `agents` may persist refreshed bindings. Lightbooth accepts this for now and keeps it infrequent: the fleet data is cached for 15 seconds, and nothing runs while no browser is open. A side-effect-free read mode has been requested from bellhop.
+
+## LaunchAgent
+
+`deploy/lightbooth.plist.example` keeps lightbooth running under launchd. Copy it to `~/Library/LaunchAgents/`, edit it and load it with `launchctl bootstrap gui/$(id -u) PATH`. Use absolute paths everywhere: launchd does not expand `~` or inherit your shell's `PATH`. The `PATH` in the plist must include the directories of the fleet CLIs (or set absolute `[commands]` paths), and `LIGHTBOOTH_NODE` should point at a node 24 binary. Logs go to the two paths in the plist; the server writes one line per event to stderr and nothing per request.
+
+## Development
+
+```sh
+just setup      # npm ci and lefthook hooks
+just dev        # server on :7480 and Vite dev server, proxying /api
+just check      # typecheck, Biome, Vitest
+just build      # lib/ and dist/lightbooth-<version>.tar.gz
+just check-dist # unpack the tarball and smoke-test it with stub CLIs
+just release    # cut a signed release tag with curtains; GitHub Actions publishes it
+```
+
+`just dev` needs a config like any run. The Vite dev server adds the identity header to proxied `/api` requests from `LIGHTBOOTH_DEV_LOGIN`, which must be one of `allowed_logins`; `LIGHTBOOTH_DEV_PORT` changes the server port it proxies to.
+
+Tests use fixtures of real CLI output. Raw captures are made outside the repo and never committed; `scripts/scrub-fixture.mjs` rewrites them to placeholders, keeping only an allowlist of enum-like values, timestamps, day keys and numbers. `test/fixtures.guard.test.ts` fails if a fixture holds any other string. Fixtures named `hand-*` are written by hand for cases not seen live.
+
+`just release --dry-run` previews the version and changelog entry. The tag push runs `.github/workflows/release.yml`, which checks the tagged source and publishes the tarball and `SHA256SUMS` as a GitHub release.
+
+## Later
+
+- The Slime Mold control plane (`status`, `health` and `log` with `--json`) as a source for health and a log panel, replacing the hooklinesinker doctor.
+- Chat.
+- An Electron app that loads the served tailnet URL.
+
+## License
+
+[MIT](LICENSE)

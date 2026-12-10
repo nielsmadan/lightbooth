@@ -1,0 +1,21 @@
+{
+  "name": "lightbooth",
+  "repository": "nielsmadan/lightbooth",
+  "workflow": "release.yml",
+  "branch": "main",
+  "initial_version": "0.1.0",
+  "sign": true,
+  "changelog": "CHANGELOG.md",
+  "tag_prefix": "v",
+  "tools": ["git", "node", "npm", "just"],
+  "preflight": [["just", "check"]],
+  "stages": [
+    {
+      "files": ["package.json", "package-lock.json"],
+      "commands": [["npm", "version", "{version}", "--no-git-tag-version"]],
+      "checks": [["just", "check-dist"]],
+      "message": "chore: release {version}"
+    }
+  ],
+  "success_message": "GitHub Actions verifies the tagged source and publishes a GitHub release with the tarball and SHA256SUMS."
+}

@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.example.lightbooth</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/opt/example/bin/lightbooth</string>
+    <string>--config</string>
+    <string>/opt/example/etc/lightbooth.toml</string>
+  </array>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key>
+    <string>/opt/example/fleet/bin:/usr/bin:/bin</string>
+    <key>HOME</key>
+    <string>/opt/example/home</string>
+    <key>LIGHTBOOTH_NODE</key>
+    <string>/opt/example/node/bin/node</string>
+  </dict>
+  <key>KeepAlive</key>
+  <dict>
+    <key>SuccessfulExit</key>
+    <false/>
+  </dict>
+  <key>ThrottleInterval</key>
+  <integer>30</integer>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>StandardOutPath</key>
+  <string>/opt/example/var/log/lightbooth.out.log</string>
+  <key>StandardErrorPath</key>
+  <string>/opt/example/var/log/lightbooth.err.log</string>
+</dict>
+</plist>

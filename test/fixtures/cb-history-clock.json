@@ -1,0 +1,152 @@
+{
+  "schema_version": 1,
+  "status": "ok",
+  "warnings": [],
+  "store": "/opt/example/path-0013",
+  "messages": [
+    {
+      "seq": 103,
+      "id": "cb_example_0055",
+      "conversation_id": "example-id-0006",
+      "sender": "example-clock",
+      "body": "text-0104",
+      "parent_id": null,
+      "created_at": "2026-12-07T15:24:07Z",
+      "attachments": [],
+      "body_truncated": false
+    },
+    {
+      "seq": 104,
+      "id": "cb_example_0056",
+      "conversation_id": "example-id-0006",
+      "sender": "gamma",
+      "body": "text-0105",
+      "parent_id": "cb_example_0055",
+      "created_at": "2026-12-07T15:27:48Z",
+      "attachments": [],
+      "body_truncated": false
+    },
+    {
+      "seq": 108,
+      "id": "cb_example_0057",
+      "conversation_id": "example-id-0006",
+      "sender": "example-clock",
+      "body": "text-0106",
+      "parent_id": null,
+      "created_at": "2026-12-08T03:36:17Z",
+      "attachments": [],
+      "body_truncated": false
+    },
+    {
+      "seq": 109,
+      "id": "cb_example_0058",
+      "conversation_id": "example-id-0006",
+      "sender": "gamma",
+      "body": "text-0107",
+      "parent_id": "cb_example_0057",
+      "created_at": "2026-12-08T03:36:56Z",
+      "attachments": [],
+      "body_truncated": false
+    },
+    {
+      "seq": 118,
+      "id": "cb_example_0059",
+      "conversation_id": "example-id-0006",
+      "sender": "example-clock",
+      "body": "text-0108",
+      "parent_id": null,
+      "created_at": "2026-12-09T03:36:01Z",
+      "attachments": [],
+      "body_truncated": false
+    },
+    {
+      "seq": 119,
+      "id": "cb_example_0060",
+      "conversation_id": "example-id-0006",
+      "sender": "gamma",
+      "body": "text-0109",
+      "parent_id": "cb_example_0059",
+      "created_at": "2026-12-09T03:36:36Z",
+      "attachments": [],
+      "body_truncated": false
+    },
+    {
+      "seq": 144,
+      "id": "cb_example_0061",
+      "conversation_id": "example-id-0006",
+      "sender": "example-clock",
+      "body": "text-0110",
+      "parent_id": null,
+      "created_at": "2026-12-10T03:37:29Z",
+      "attachments": [],
+      "body_truncated": false
+    },
+    {
+      "seq": 145,
+      "id": "cb_example_0062",
+      "conversation_id": "example-id-0006",
+      "sender": "gamma",
+      "body": "text-0111",
+      "parent_id": "cb_example_0061",
+      "created_at": "2026-12-10T03:38:11Z",
+      "attachments": [],
+      "body_truncated": false
+    },
+    {
+      "seq": 170,
+      "id": "cb_example_0063",
+      "conversation_id": "example-id-0006",
+      "sender": "example-clock",
+      "body": "text-0112",
+      "parent_id": null,
+      "created_at": "2026-12-10T19:57:18Z",
+      "attachments": [],
+      "body_truncated": false
+    },
+    {
+      "seq": 171,
+      "id": "cb_example_0064",
+      "conversation_id": "example-id-0006",
+      "sender": "gamma",
+      "body": "text-0113",
+      "parent_id": "cb_example_0063",
+      "created_at": "2026-12-10T19:58:47Z",
+      "attachments": [],
+      "body_truncated": false
+    },
+    {
+      "seq": 208,
+      "id": "cb_example_0065",
+      "conversation_id": "example-id-0006",
+      "sender": "example-clock",
+      "body": "text-0114",
+      "parent_id": null,
+      "created_at": "2026-12-10T20:56:21Z",
+      "attachments": [],
+      "body_truncated": false
+    },
+    {
+      "seq": 209,
+      "id": "cb_example_0066",
+      "conversation_id": "example-id-0006",
+      "sender": "gamma",
+      "body": "text-0115",
+      "parent_id": "cb_example_0065",
+      "created_at": "2026-12-10T20:58:27Z",
+      "attachments": [],
+      "body_truncated": false
+    },
+    {
+      "seq": 256,
+      "id": "cb_example_0006",
+      "conversation_id": "example-id-0006",
+      "sender": "example-clock",
+      "body": "text-0116",
+      "parent_id": null,
+      "created_at": "2026-12-10T22:19:46Z",
+      "attachments": [],
+      "body_truncated": false
+    }
+  ],
+  "more": false
+}

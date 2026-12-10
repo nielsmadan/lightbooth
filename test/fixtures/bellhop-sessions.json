@@ -1,0 +1,111 @@
+{
+  "schema_version": 1,
+  "status": "ok",
+  "warnings": [],
+  "sessions": [
+    {
+      "session_id": "sess-0004",
+      "harness": "claude",
+      "title": "text-0004",
+      "cwd": "/opt/example/path-0001",
+      "phase": "idle",
+      "observed_at": "2026-12-10T22:14:41Z",
+      "agent": null,
+      "reachable": true,
+      "route": "text-0005",
+      "reason": null,
+      "pending": 0
+    },
+    {
+      "session_id": "sess-0005",
+      "harness": "pi",
+      "title": "text-0006",
+      "cwd": "/opt/example/path-0002",
+      "phase": "idle",
+      "observed_at": "2026-12-10T22:20:52Z",
+      "agent": null,
+      "reachable": true,
+      "route": "text-0007",
+      "reason": null,
+      "pending": 1
+    },
+    {
+      "session_id": "sess-0003",
+      "harness": "pi",
+      "title": null,
+      "cwd": "/opt/example/path-0003",
+      "phase": "working",
+      "observed_at": "2026-12-10T22:28:07Z",
+      "agent": "gamma",
+      "reachable": true,
+      "route": "text-0007",
+      "reason": null,
+      "pending": 0
+    },
+    {
+      "session_id": "sess-0001",
+      "harness": "codex",
+      "title": "text-0008",
+      "cwd": "/opt/example/path-0003",
+      "phase": "idle",
+      "observed_at": "2026-12-10T22:28:27Z",
+      "agent": "alpha",
+      "reachable": true,
+      "route": "text-0009",
+      "reason": null,
+      "pending": 0
+    },
+    {
+      "session_id": "sess-0006",
+      "harness": "claude",
+      "title": "text-0010",
+      "cwd": "/opt/example/path-0004",
+      "phase": "working",
+      "observed_at": "2026-12-10T22:28:27Z",
+      "agent": null,
+      "reachable": true,
+      "route": "text-0005",
+      "reason": null,
+      "pending": 0
+    },
+    {
+      "session_id": "sess-0002",
+      "harness": "claude",
+      "title": null,
+      "cwd": "/opt/example/path-0003",
+      "phase": "working",
+      "observed_at": "2026-12-10T22:28:34Z",
+      "agent": "beta",
+      "reachable": true,
+      "route": "text-0005",
+      "reason": null,
+      "pending": 0
+    },
+    {
+      "session_id": "sess-0007",
+      "harness": "claude",
+      "title": "text-0011",
+      "cwd": "/opt/example/path-0002",
+      "phase": "working",
+      "observed_at": "2026-12-10T22:28:40Z",
+      "agent": null,
+      "reachable": true,
+      "route": "text-0005",
+      "reason": null,
+      "pending": 0
+    },
+    {
+      "session_id": "sess-0008",
+      "harness": "claude",
+      "title": "text-0012",
+      "cwd": "/opt/example/path-0005",
+      "phase": "working",
+      "observed_at": "2026-12-10T22:28:42Z",
+      "agent": null,
+      "reachable": true,
+      "route": "text-0005",
+      "reason": null,
+      "pending": 0
+    }
+  ]
+}

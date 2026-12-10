@@ -1,0 +1,8 @@
+/.github/CODEOWNERS @nielsmadan
+/.github/workflows/ @nielsmadan
+/scripts/ @nielsmadan
+/Justfile @nielsmadan
+/bin/ @nielsmadan
+/deploy/ @nielsmadan
+/package.json @nielsmadan
+/package-lock.json @nielsmadan

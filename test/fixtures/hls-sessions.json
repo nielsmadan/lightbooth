@@ -1,0 +1,285 @@
+{
+  "protocol": 1,
+  "sessions": [
+    {
+      "protocol": 1,
+      "bindingId": "text-0013",
+      "agent": "claude",
+      "event": "Stop",
+      "phase": "idle",
+      "running": true,
+      "observedAt": "2026-12-10T22:14:41Z",
+      "session": {
+        "id": "sess-0004",
+        "cwd": "/opt/example/path-0001",
+        "transcriptPath": "/opt/example/path-0006",
+        "title": "text-0004",
+        "effort": "text-0014",
+        "permissionMode": "text-0015"
+      },
+      "process": {
+        "pid": 84702,
+        "startedAt": "2026-12-10T19:25:12Z",
+        "host": "text-0016"
+      },
+      "terminal": {
+        "sessionId": "text-0017",
+        "terminalType": "text-0018",
+        "kittyListenOn": null,
+        "kittyPid": null
+      },
+      "tmux": null,
+      "git": {
+        "branch": "text-0019",
+        "repo": "text-0020"
+      },
+      "remoteHost": "text-0021",
+      "activity": {
+        "subagents": 0,
+        "turns": 18
+      }
+    },
+    {
+      "protocol": 1,
+      "bindingId": "text-0022",
+      "agent": "pi",
+      "event": "agent_settled",
+      "phase": "idle",
+      "running": true,
+      "observedAt": "2026-12-10T22:20:52Z",
+      "session": {
+        "id": "sess-0005",
+        "cwd": "/opt/example/path-0002",
+        "transcriptPath": null,
+        "title": "text-0006",
+        "model": "text-0023",
+        "effort": "text-0024"
+      },
+      "process": {
+        "pid": 46204,
+        "startedAt": "2026-12-09T14:21:09Z",
+        "host": "text-0016"
+      },
+      "terminal": {
+        "sessionId": "text-0025",
+        "terminalType": "text-0018",
+        "kittyListenOn": null,
+        "kittyPid": null
+      },
+      "tmux": null,
+      "git": null,
+      "remoteHost": "text-0021",
+      "activity": {
+        "subagents": 0,
+        "contextPercent": 59,
+        "turns": 22
+      }
+    },
+    {
+      "protocol": 1,
+      "bindingId": "text-0026",
+      "agent": "pi",
+      "event": "agent_start",
+      "phase": "working",
+      "running": true,
+      "observedAt": "2026-12-10T22:28:07Z",
+      "session": {
+        "id": "sess-0003",
+        "cwd": "/opt/example/path-0003",
+        "transcriptPath": null,
+        "model": "text-0027",
+        "effort": "text-0028"
+      },
+      "process": {
+        "pid": 55620,
+        "startedAt": "2026-12-10T22:28:06Z",
+        "host": "text-0016"
+      },
+      "terminal": null,
+      "tmux": null,
+      "git": null,
+      "remoteHost": null,
+      "activity": {
+        "subagents": 0,
+        "contextPercent": 0,
+        "turns": 1
+      }
+    },
+    {
+      "protocol": 1,
+      "bindingId": "text-0029",
+      "agent": "codex",
+      "event": "Stop",
+      "phase": "idle",
+      "running": true,
+      "observedAt": "2026-12-10T22:28:27Z",
+      "session": {
+        "id": "sess-0001",
+        "cwd": "/opt/example/path-0003",
+        "transcriptPath": "/opt/example/path-0007",
+        "title": "text-0008",
+        "model": "text-0023",
+        "permissionMode": "text-0030"
+      },
+      "process": {
+        "pid": 53065,
+        "startedAt": "2026-12-10T22:27:47Z",
+        "host": "text-0016"
+      },
+      "terminal": null,
+      "tmux": null,
+      "git": null,
+      "remoteHost": null,
+      "activity": {
+        "subagents": 0,
+        "turns": 1
+      }
+    },
+    {
+      "protocol": 1,
+      "bindingId": "text-0031",
+      "agent": "claude",
+      "event": "PostToolUse",
+      "phase": "working",
+      "running": true,
+      "observedAt": "2026-12-10T22:28:27Z",
+      "session": {
+        "id": "sess-0006",
+        "cwd": "/opt/example/path-0004",
+        "transcriptPath": "/opt/example/path-0008",
+        "title": "text-0010",
+        "model": "text-0032",
+        "effort": "text-0014",
+        "permissionMode": "text-0015"
+      },
+      "process": {
+        "pid": 64302,
+        "startedAt": "2026-12-10T21:12:59Z",
+        "host": "text-0016"
+      },
+      "terminal": {
+        "sessionId": "text-0033",
+        "terminalType": "text-0018",
+        "kittyListenOn": null,
+        "kittyPid": null
+      },
+      "tmux": null,
+      "git": {
+        "branch": null,
+        "repo": "text-0020"
+      },
+      "remoteHost": "text-0021",
+      "activity": {
+        "subagents": 1,
+        "turns": 15
+      }
+    },
+    {
+      "protocol": 1,
+      "bindingId": "text-0034",
+      "agent": "claude",
+      "event": "PostToolUse",
+      "phase": "working",
+      "running": true,
+      "observedAt": "2026-12-10T22:28:34Z",
+      "session": {
+        "id": "sess-0002",
+        "cwd": "/opt/example/path-0003",
+        "transcriptPath": "/opt/example/path-0009",
+        "model": "text-0035",
+        "effort": "text-0036",
+        "permissionMode": "text-0030"
+      },
+      "process": {
+        "pid": 54849,
+        "startedAt": "2026-12-10T22:28:03Z",
+        "host": "text-0016"
+      },
+      "terminal": null,
+      "tmux": null,
+      "git": null,
+      "remoteHost": null,
+      "activity": {
+        "subagents": 0,
+        "turns": 1
+      }
+    },
+    {
+      "protocol": 1,
+      "bindingId": "text-0037",
+      "agent": "claude",
+      "event": "PostToolUse",
+      "phase": "working",
+      "running": true,
+      "observedAt": "2026-12-10T22:28:40Z",
+      "session": {
+        "id": "sess-0007",
+        "cwd": "/opt/example/path-0002",
+        "transcriptPath": "/opt/example/path-0010",
+        "title": "text-0011",
+        "model": "text-0032",
+        "effort": "text-0014",
+        "permissionMode": "text-0015"
+      },
+      "process": {
+        "pid": 45653,
+        "startedAt": "2026-12-09T14:19:29Z",
+        "host": "text-0016"
+      },
+      "terminal": {
+        "sessionId": "text-0038",
+        "terminalType": "text-0018",
+        "kittyListenOn": null,
+        "kittyPid": null
+      },
+      "tmux": null,
+      "git": null,
+      "remoteHost": "text-0021",
+      "activity": {
+        "subagents": 0,
+        "turns": 103
+      }
+    },
+    {
+      "protocol": 1,
+      "bindingId": "text-0039",
+      "agent": "claude",
+      "event": "PreToolUse",
+      "phase": "working",
+      "running": true,
+      "observedAt": "2026-12-10T22:28:42Z",
+      "session": {
+        "id": "sess-0008",
+        "cwd": "/opt/example/path-0005",
+        "transcriptPath": "/opt/example/path-0011",
+        "title": "text-0012",
+        "model": "text-0032",
+        "effort": "text-0014",
+        "permissionMode": "text-0015"
+      },
+      "process": {
+        "pid": 63867,
+        "startedAt": "2026-12-10T21:12:23Z",
+        "host": "text-0016"
+      },
+      "terminal": {
+        "sessionId": "text-0040",
+        "terminalType": "text-0018",
+        "kittyListenOn": null,
+        "kittyPid": null
+      },
+      "tmux": null,
+      "git": {
+        "branch": "text-0019",
+        "repo": "text-0020"
+      },
+      "remoteHost": "text-0021",
+      "activity": {
+        "tool": "text-0041",
+        "subagents": 1,
+        "turns": 19
+      }
+    }
+  ],
+  "problems": []
+}

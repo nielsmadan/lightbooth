@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "status": "ok",
+  "warnings": ["text-9001"],
+  "agents": [
+    { "agent": "delta", "harness": null, "configured": false, "binding": null },
+    {
+      "agent": "alpha",
+      "harness": "claude",
+      "configured": true,
+      "binding": { "state": "live", "session_id": "sess-9001", "cause": null, "detail": null }
+    },
+    { "agent": 42, "harness": "claude", "configured": true, "binding": null }
+  ]
+}

@@ -1,0 +1,24 @@
+{
+  "protocol": 1,
+  "sessions": [
+    {
+      "protocol": 2,
+      "agent": "claude",
+      "phase": "idle",
+      "observedAt": "2026-12-10T10:00:00Z",
+      "session": { "id": "sess-9002" }
+    },
+    {
+      "protocol": 1,
+      "agent": "codex",
+      "event": null,
+      "phase": "idle",
+      "observedAt": "2026-12-10T11:00:00Z",
+      "session": { "id": "sess-9003" },
+      "process": null,
+      "git": null
+    },
+    { "protocol": 1, "agent": "claude" }
+  ],
+  "problems": [{ "message": "text-9002" }]
+}

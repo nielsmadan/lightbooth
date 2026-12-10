@@ -1,0 +1,6 @@
+{
+  "schema_version": 1,
+  "status": "error",
+  "exit_code": 3,
+  "error": { "code": "not_found", "message": "text-9004" }
+}

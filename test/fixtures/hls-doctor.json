@@ -1,0 +1,52 @@
+{
+  "protocol": 1,
+  "version": "text-0042",
+  "checks": [
+    {
+      "name": "version",
+      "ok": true,
+      "detail": "text-0043"
+    },
+    {
+      "name": "permissions",
+      "ok": true,
+      "detail": "/opt/example/path-0012"
+    },
+    {
+      "name": "active_version_target",
+      "ok": true,
+      "detail": "text-0044"
+    },
+    {
+      "name": "consumer_parse_problems",
+      "ok": true,
+      "detail": "text-0045"
+    },
+    {
+      "name": "hook_status",
+      "ok": false,
+      "detail": "text-0046"
+    },
+    {
+      "name": "status_parse_problems",
+      "ok": true,
+      "detail": "text-0045"
+    },
+    {
+      "name": "dead_records",
+      "ok": true,
+      "detail": "text-0047"
+    },
+    {
+      "name": "last_sink_error",
+      "ok": true,
+      "detail": "text-0048"
+    },
+    {
+      "name": "ingest_problems",
+      "ok": true,
+      "detail": "text-0045"
+    }
+  ],
+  "exitCode": 1
+}

@@ -1,0 +1,34 @@
+export function serverNow(serverTime: string, receivedAt: number, localNow: number): number {
+  return Date.parse(serverTime) + Math.max(0, localNow - receivedAt);
+}
+
+export function ago(iso: string, nowMs: number): string {
+  const seconds = Math.max(0, Math.floor((nowMs - Date.parse(iso)) / 1000));
+  if (seconds < 60) return `${seconds}s ago`;
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) return `${minutes} min ago`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 48) return `${hours} h ago`;
+  return `${Math.floor(hours / 24)} d ago`;
+}
+
+export function until(iso: string, nowMs: number): string {
+  const remaining = Date.parse(iso) - nowMs;
+  if (remaining <= 0) return "now";
+  const minutes = Math.round(remaining / 60000);
+  if (minutes < 1) return "in <1 min";
+  if (minutes < 60) return `in ${minutes} min`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 48) return `in ${hours} h`;
+  return `in ${Math.floor(hours / 24)} d`;
+}
+
+export function clockTime(iso: string, locale?: string, timeZone?: string): string {
+  return new Date(iso).toLocaleString(locale, {
+    timeZone,
+    month: "short",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}

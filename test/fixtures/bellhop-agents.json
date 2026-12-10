@@ -1,0 +1,40 @@
+{
+  "schema_version": 1,
+  "status": "ok",
+  "warnings": [],
+  "agents": [
+    {
+      "agent": "alpha",
+      "harness": "codex",
+      "configured": true,
+      "binding": {
+        "state": "live",
+        "session_id": "sess-0001",
+        "cause": "text-0001",
+        "detail": null
+      }
+    },
+    {
+      "agent": "beta",
+      "harness": "claude",
+      "configured": true,
+      "binding": {
+        "state": "live",
+        "session_id": "sess-0002",
+        "cause": "text-0002",
+        "detail": null
+      }
+    },
+    {
+      "agent": "gamma",
+      "harness": "pi",
+      "configured": true,
+      "binding": {
+        "state": "live",
+        "session_id": "sess-0003",
+        "cause": "text-0003",
+        "detail": null
+      }
+    }
+  ]
+}

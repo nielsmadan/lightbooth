@@ -1,0 +1,38 @@
+# Copy to ~/.config/lightbooth/config.toml (or pass --config FILE).
+
+# Loopback address to bind; only 127.0.0.1, ::1 and localhost (binds 127.0.0.1) are accepted.
+# The `tailscale serve` target must use this same address.
+host = "127.0.0.1"
+# TCP port; 0 picks a free one.
+port = 7480
+# Required: Tailscale logins allowed to read the API (matched case-insensitively).
+allowed_logins = ["you@example.com"]
+# Host header patterns accepted besides loopback.
+allowed_hosts = ["*.ts.net"]
+
+[recent]
+# Required: callboard group chat shown in the Recently panel.
+group = "crew"
+# Optional: handle whose wake-ups are listed; omit to hide them.
+# clock_handle = "example-clock"
+
+[usage]
+# Days of token usage to total (1 to 90).
+days = 7
+
+# Extra harness homes counted besides the default ~/.claude, ~/.codex and ~/.pi/agent.
+# Each dir must exist, be distinct, and not be a default home. For pi, dir is the agent dir.
+# [[usage.homes]]
+# source = "claude"
+# dir = "/opt/example/claude-work"
+#
+# [[usage.homes]]
+# source = "pi"
+# dir = "/opt/example/pi-work/agent"
+
+[commands]
+# Fleet CLIs; a bare name is looked up on PATH, a path is used as is.
+bellhop = "bellhop"
+hooklinesinker = "hooklinesinker"
+callboard = "callboard"
+rl = "rl"
