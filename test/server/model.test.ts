@@ -1,13 +1,15 @@
 import { describe, expect, test } from "vitest";
 import {
-  clockSources,
+  clockCandidates,
   findGroup,
+  type HomeUsage,
   joinOtherSessions,
   joinStewards,
   joinUsage,
   sortHealth,
   sortQuotas,
   sortWakes,
+  toChatMessages,
   wakeFromHistory,
 } from "../../src/server/model";
 import {
@@ -21,7 +23,7 @@ import {
   parseHistory,
 } from "../../src/server/sources/callboard";
 import { parseHlsDoctor, parseHlsSessions } from "../../src/server/sources/hooklinesinker";
-import { parseUsage, parseWindows, type UsageRunResult } from "../../src/server/sources/ringleader";
+import { parseUsage, parseWindows } from "../../src/server/sources/ringleader";
 import { fixture } from "./fixture";
 
 const agents = parseBellhopAgents(fixture("bellhop-agents.json")).records;
@@ -60,21 +62,56 @@ describe("stewards", () => {
 
   test("hls fields map onto the session view", () => {
     const [alpha] = joinStewards(agents, hlsSessions, bellhopSessions);
-    const raw = hlsSessions.find((s) => s.id === "sess-0001");
     expect(alpha?.session).toEqual({
       id: "sess-0001",
       harness: "codex",
-      title: raw?.title,
+      title: "text-0008",
       phase: "idle",
-      lastEvent: raw?.event,
+      lastEvent: "Stop",
       observedAt: "2026-12-10T22:28:27Z",
-      startedAt: raw?.startedAt,
-      model: raw?.model,
-      effort: raw?.effort,
-      turns: raw?.turns,
-      subagents: raw?.subagents,
-      repo: raw?.repo,
-      branch: raw?.branch,
+      startedAt: "2026-12-10T22:27:47Z",
+      model: "text-0023",
+      effort: null,
+      turns: 1,
+      subagents: 0,
+      repo: null,
+      branch: null,
+    });
+  });
+
+  test("hls nested fields flatten onto the session view (hand-written session)", () => {
+    const [session] = joinOtherSessions(
+      [
+        {
+          protocol: 1,
+          agent: "claude",
+          event: "Stop",
+          phase: "idle",
+          running: true,
+          observedAt: "2026-12-10T22:00:00Z",
+          session: { id: "sess-9200", title: "text-9200", model: "text-9201", effort: "text-9202" },
+          process: { startedAt: "2026-12-10T21:00:00Z" },
+          git: { repo: "text-9203", branch: "text-9204" },
+          activity: { turns: 3, subagents: 1 },
+        },
+      ],
+      null,
+      null,
+    );
+    expect(session).toEqual({
+      id: "sess-9200",
+      harness: "claude",
+      title: "text-9200",
+      phase: "idle",
+      lastEvent: "Stop",
+      observedAt: "2026-12-10T22:00:00Z",
+      startedAt: "2026-12-10T21:00:00Z",
+      model: "text-9201",
+      effort: "text-9202",
+      turns: 3,
+      subagents: 1,
+      repo: "text-9203",
+      branch: "text-9204",
     });
   });
 
@@ -195,8 +232,8 @@ describe("group and clock", () => {
   });
 
   test("each clock DM with a known steward yields a wake from last when the clock sent it", () => {
-    const sources = clockSources(conversations, "example-clock", ["alpha", "beta", "gamma"]);
-    expect(sources).toEqual([
+    const candidates = clockCandidates(conversations, "example-clock", ["alpha", "beta", "gamma"]);
+    expect(candidates).toEqual([
       {
         kind: "wake",
         steward: "gamma",
@@ -231,9 +268,9 @@ describe("group and clock", () => {
   });
 
   test("DMs with an unknown member or a third member are ignored", () => {
-    expect(clockSources(conversations, "example-clock", ["beta"]).map((s) => s.steward)).toEqual([
-      "beta",
-    ]);
+    expect(clockCandidates(conversations, "example-clock", ["beta"]).map((s) => s.steward)).toEqual(
+      ["beta"],
+    );
     const crowded: Conversation = {
       id: "example-id-9001",
       kind: "dm",
@@ -242,7 +279,7 @@ describe("group and clock", () => {
       archived: false,
       last: null,
     };
-    expect(clockSources([crowded], "example-clock", ["alpha", "beta"])).toEqual([]);
+    expect(clockCandidates([crowded], "example-clock", ["alpha", "beta"])).toEqual([]);
   });
 
   test("when the steward replied last, the wake comes from history (hand-written DM)", () => {
@@ -260,7 +297,7 @@ describe("group and clock", () => {
         preview: "text-9001",
       },
     };
-    expect(clockSources([replied], "example-clock", ["gamma"])).toEqual([
+    expect(clockCandidates([replied], "example-clock", ["gamma"])).toEqual([
       { kind: "history", steward: "gamma", conversationId: "example-id-0006", seq: 257 },
     ]);
     const history = parseHistory(fixture("cb-history-clock.json")).records;
@@ -287,9 +324,12 @@ describe("group and clock", () => {
 
 describe("usage", () => {
   const now = Date.parse("2026-12-10T15:00:00Z");
-  const defaultRun = { home: null, ...parseUsage(fixture("rl-usage.json")) };
-  const homeRun: UsageRunResult = {
-    home: { source: "claude", dir: "/opt/example/home/example/claude" },
+  const defaultRun: HomeUsage = {
+    home: null,
+    usage: parseUsage(fixture("rl-usage.json")).usage,
+  };
+  const homeRun: HomeUsage = {
+    home: { harness: "claude", dir: "~/example/claude" },
     usage: {
       since: "2026-12-04",
       totalTokens: 1000,
@@ -298,15 +338,10 @@ describe("usage", () => {
       perDay: { "2026-12-10": 600, "2026-12-08": 400 },
       rows: [{ key: "claude", tokens: 1000, cost: 2, costPartial: false }],
     },
-    warnings: [],
   };
 
   test("sums runs by day and fills missing days with zero, ascending", () => {
-    const totals = joinUsage([defaultRun, homeRun], {
-      now,
-      days: 9,
-      homeDir: "/opt/example/home",
-    });
+    const totals = joinUsage([defaultRun, homeRun], { now, days: 9 });
     expect(totals.since).toBe("2026-12-02");
     expect(totals.perDay).toEqual([
       { day: "2026-12-02", tokens: 0 },
@@ -320,23 +355,19 @@ describe("usage", () => {
       { day: "2026-12-10", tokens: 386508966 + 600 },
     ]);
     expect(totals.tokens).toBe(639257975 + 1000);
-    expect(totals.homes).toEqual(["default", "claude:~/example/claude"]);
+    expect(totals.homes).toEqual([{ harness: "claude", dir: "~/example/claude" }]);
   });
 
-  test("sums rows by source and marks a source without cost as partial", () => {
-    const totals = joinUsage([defaultRun, homeRun], {
-      now,
-      days: 7,
-      homeDir: "/opt/example/home",
-    });
-    expect(totals.perSource[0]).toEqual({
-      source: "claude",
+  test("sums rows by harness and marks a harness without cost as partial", () => {
+    const totals = joinUsage([defaultRun, homeRun], { now, days: 7 });
+    expect(totals.perHarness[0]).toEqual({
+      harness: "claude",
       tokens: 383409258 + 1000,
       cost: 281.98 + 2,
       costPartial: false,
     });
-    expect(totals.perSource.find((s) => s.source === "codex")).toEqual({
-      source: "codex",
+    expect(totals.perHarness.find((h) => h.harness === "codex")).toEqual({
+      harness: "codex",
       tokens: 4085877,
       cost: null,
       costPartial: true,
@@ -345,24 +376,52 @@ describe("usage", () => {
   });
 
   test("one row without cost makes the total partial", () => {
-    const run = (rows: UsageRunResult["usage"]["rows"]): UsageRunResult => ({
+    const run = (rows: HomeUsage["usage"]["rows"]): HomeUsage => ({
       ...homeRun,
       usage: { ...homeRun.usage, rows },
     });
     const priced = { key: "claude", tokens: 10, cost: 1, costPartial: false };
     const unpriced = { key: "codex", tokens: 5, cost: null, costPartial: false };
-    const options = { now, days: 7, homeDir: "/opt/example/home" };
+    const options = { now, days: 7 };
     expect(joinUsage([run([priced, unpriced])], options).costPartial).toBe(true);
     expect(joinUsage([run([priced])], options).costPartial).toBe(false);
   });
 });
 
-test("quotas sort by provider then window", () => {
+describe("quotas", () => {
   const windows = parseWindows(fixture("rl-windows.json")).records;
-  const extra = { ...windows[0], provider: "codex", window: "daily" } as (typeof windows)[number];
-  expect(sortQuotas([...windows, extra]).map((w) => `${w.provider}/${w.window}`)).toEqual([
-    "claude/weekly",
-    "codex/daily",
-    "codex/weekly",
-  ]);
+
+  test("sort by harness then window", () => {
+    const extra = { ...windows[0], harness: "codex", window: "daily" } as (typeof windows)[number];
+    expect(sortQuotas([...windows, extra]).map((w) => `${w.harness}/${w.window}`)).toEqual([
+      "claude/weekly",
+      "codex/daily",
+      "codex/weekly",
+    ]);
+  });
+
+  test("a window carries its harness and limits", () => {
+    expect(sortQuotas(windows).find((w) => w.harness === "codex")).toEqual({
+      harness: "codex",
+      window: "weekly",
+      usedPercent: 46,
+      windowMinutes: 10080,
+      resetsAt: "2026-12-12T12:30:17+00:00",
+      asOf: "2026-12-10T22:21:29.424Z",
+      planType: "pro",
+    });
+  });
+});
+
+test("callboard messages map to chat messages", () => {
+  const [first] = toChatMessages(parseHistory(fixture("cb-history-group.json")).records);
+  expect(first).toEqual({
+    id: "cb_example_0024",
+    seq: 185,
+    sender: "beta",
+    body: "text-0074",
+    createdAt: "2026-12-10T20:10:15Z",
+    parentId: "cb_example_0025",
+    bodyTruncated: false,
+  });
 });

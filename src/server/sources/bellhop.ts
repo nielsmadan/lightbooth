@@ -1,43 +1,30 @@
 import { z } from "zod";
-import type { Runner } from "../run";
+import { camelKeys } from "../schema";
 import {
   cliWarnings,
+  type Invocation,
   type Parsed,
   parseEnvelope,
   parseRecords,
-  runJsonCommand,
-  type SourceContext,
   withCliWarnings,
 } from "./common";
 
-const agentSchema = z
-  .object({
-    agent: z.string(),
-    harness: z.string().nullable(),
-    configured: z.boolean(),
-    binding: z
-      .object({
-        state: z.string(),
-        session_id: z.string().nullable(),
-        cause: z.string().nullable(),
-        detail: z.string().nullable(),
-      })
-      .nullable(),
-  })
-  .transform((a) => ({
-    agent: a.agent,
-    harness: a.harness,
-    configured: a.configured,
-    binding: a.binding && {
-      state: a.binding.state,
-      sessionId: a.binding.session_id,
-      cause: a.binding.cause,
-      detail: a.binding.detail,
-    },
-  }));
+const agentSchema = z.object({
+  agent: z.string(),
+  harness: z.string().nullable(),
+  configured: z.boolean(),
+  binding: camelKeys(
+    z.object({
+      state: z.string(),
+      session_id: z.string().nullable(),
+      cause: z.string().nullable(),
+      detail: z.string().nullable(),
+    }),
+  ).nullable(),
+});
 
-const sessionSchema = z
-  .object({
+const sessionSchema = camelKeys(
+  z.object({
     session_id: z.string(),
     harness: z.string(),
     title: z.string().nullable(),
@@ -46,17 +33,8 @@ const sessionSchema = z
     agent: z.string().nullable(),
     reachable: z.boolean().nullable(),
     pending: z.number().nullable(),
-  })
-  .transform((s) => ({
-    sessionId: s.session_id,
-    harness: s.harness,
-    title: s.title,
-    phase: s.phase,
-    observedAt: s.observed_at,
-    agent: s.agent,
-    reachable: s.reachable,
-    pending: s.pending,
-  }));
+  }),
+);
 
 export type BellhopAgent = z.output<typeof agentSchema>;
 export type BellhopSession = z.output<typeof sessionSchema>;
@@ -83,26 +61,14 @@ export function parseBellhopSessions(json: unknown): Parsed<BellhopSession> {
   return withCliWarnings(parseRecords("bellhop", sessionSchema, env.sessions), env.warnings);
 }
 
-export function fetchBellhopAgents(
-  runner: Runner,
-  ctx: SourceContext,
-): Promise<Parsed<BellhopAgent>> {
-  return runJsonCommand(runner, {
-    source: "bellhop",
-    ctx,
-    args: ["agents", "--json"],
-    parse: parseBellhopAgents,
-  });
-}
+export const agents: Invocation<Parsed<BellhopAgent>> = {
+  source: "bellhop",
+  args: ["agents", "--json"],
+  parse: parseBellhopAgents,
+};
 
-export function fetchBellhopSessions(
-  runner: Runner,
-  ctx: SourceContext,
-): Promise<Parsed<BellhopSession>> {
-  return runJsonCommand(runner, {
-    source: "bellhop",
-    ctx,
-    args: ["sessions", "--json"],
-    parse: parseBellhopSessions,
-  });
-}
+export const sessions: Invocation<Parsed<BellhopSession>> = {
+  source: "bellhop",
+  args: ["sessions", "--json"],
+  parse: parseBellhopSessions,
+};

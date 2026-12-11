@@ -5,16 +5,16 @@ import type {
   QuotaWindow,
   SessionView,
   StewardView,
-  UsageBySource,
+  UsageByHarness,
   UsageDay,
+  UsageHomeView,
   UsageTotals,
 } from "../shared/api";
-import type { UsageHome } from "./config";
-import { replaceHome } from "./errors";
 import type { BellhopAgent, BellhopSession } from "./sources/bellhop";
-import type { Conversation } from "./sources/callboard";
+import type { CallboardMessage, Conversation } from "./sources/callboard";
 import type { HlsCheck, HlsSession } from "./sources/hooklinesinker";
-import { DAY_MS, dayKey, type UsageRunResult, usageSince } from "./sources/ringleader";
+import type { RlWindow, UsageRun } from "./sources/ringleader";
+import { DAY_MS, dayKey, usageSince } from "./usage-window";
 
 function byKey<T>(items: readonly T[], key: (item: T) => string): Map<string, T> {
   return new Map(items.map((item) => [key(item), item]));
@@ -22,19 +22,19 @@ function byKey<T>(items: readonly T[], key: (item: T) => string): Map<string, T>
 
 function sessionFromHls(s: HlsSession): SessionView {
   return {
-    id: s.id,
-    harness: s.harness,
-    title: s.title,
+    id: s.session.id,
+    harness: s.agent,
+    title: s.session.title,
     phase: s.phase,
     lastEvent: s.event,
     observedAt: s.observedAt,
-    startedAt: s.startedAt,
-    model: s.model,
-    effort: s.effort,
-    turns: s.turns,
-    subagents: s.subagents,
-    repo: s.repo,
-    branch: s.branch,
+    startedAt: s.process?.startedAt ?? null,
+    model: s.session.model,
+    effort: s.session.effort,
+    turns: s.activity?.turns ?? null,
+    subagents: s.activity?.subagents ?? null,
+    repo: s.git?.repo ?? null,
+    branch: s.git?.branch ?? null,
   };
 }
 
@@ -62,7 +62,7 @@ function sessionsById(
 ): Map<string, SessionView> {
   return new Map([
     ...(bellhopSessions ?? []).map((s) => [s.sessionId, sessionFromBellhop(s)] as const),
-    ...(hlsSessions ?? []).map((s) => [s.id, sessionFromHls(s)] as const),
+    ...(hlsSessions ?? []).map((s) => [s.session.id, sessionFromHls(s)] as const),
   ]);
 }
 
@@ -124,17 +124,17 @@ export function findGroup(
   return groups.find((c) => !c.archived) ?? groups[0] ?? null;
 }
 
-type ClockSource =
+type ClockCandidate =
   | { kind: "wake"; steward: string; wake: ClockWake }
   | { kind: "history"; steward: string; conversationId: string; seq: number };
 
-export function clockSources(
+export function clockCandidates(
   conversations: readonly Conversation[],
   clockHandle: string,
   stewards: readonly string[],
-): ClockSource[] {
+): ClockCandidate[] {
   const known = new Set(stewards);
-  return conversations.flatMap((c): ClockSource[] => {
+  return conversations.flatMap((c): ClockCandidate[] => {
     if (c.kind !== "dm" || c.last === null) return [];
     const members = new Set(c.members);
     const steward = [...members].find((m) => m !== clockHandle);
@@ -153,14 +153,29 @@ export function clockSources(
   });
 }
 
+export function toChatMessages(messages: readonly CallboardMessage[]): ChatMessage[] {
+  return messages.map(({ id, seq, sender, body, createdAt, parentId, bodyTruncated }) => ({
+    id,
+    seq,
+    sender,
+    body,
+    createdAt,
+    parentId,
+    bodyTruncated,
+  }));
+}
+
 export function wakeFromHistory(
   steward: string,
-  messages: readonly ChatMessage[],
+  messages: readonly CallboardMessage[],
   clockHandle: string,
 ): ClockWake | null {
   const newest = messages
     .filter((m) => m.sender === clockHandle)
-    .reduce<ChatMessage | null>((best, m) => (best === null || m.seq > best.seq ? m : best), null);
+    .reduce<CallboardMessage | null>(
+      (best, m) => (best === null || m.seq > best.seq ? m : best),
+      null,
+    );
   return newest && { steward, messageId: newest.id, at: newest.createdAt, body: newest.body };
 }
 
@@ -182,13 +197,14 @@ function sumKnown(values: readonly (number | null)[]): number | null {
   return known.length > 0 ? known.reduce((a, b) => a + b, 0) : null;
 }
 
-function homeLabel(home: UsageHome | null, homeDir: string): string {
-  return home ? `${home.source}:${replaceHome(home.dir, homeDir)}` : "default";
+export interface HomeUsage {
+  home: UsageHomeView | null;
+  usage: UsageRun;
 }
 
 export function joinUsage(
-  runs: readonly UsageRunResult[],
-  options: { now: number; days: number; homeDir: string },
+  runs: readonly HomeUsage[],
+  options: { now: number; days: number },
 ): UsageTotals {
   const today = dayKey(options.now);
   const since = usageSince(options.now, options.days);
@@ -202,24 +218,24 @@ export function joinUsage(
 
   const rows = runs.flatMap((r) => r.usage.rows);
   const keys = [...new Set(rows.map((row) => row.key))];
-  const perSource: UsageBySource[] = keys
-    .map((source) => {
-      const own = rows.filter((row) => row.key === source);
+  const perHarness: UsageByHarness[] = keys
+    .map((harness) => {
+      const own = rows.filter((row) => row.key === harness);
       return {
-        source,
+        harness,
         tokens: own.reduce((sum, row) => sum + row.tokens, 0),
         cost: sumKnown(own.map((row) => row.cost)),
         costPartial: own.some((row) => row.costPartial || row.cost === null),
       };
     })
-    .toSorted((a, b) => b.tokens - a.tokens || a.source.localeCompare(b.source));
+    .toSorted((a, b) => b.tokens - a.tokens || a.harness.localeCompare(b.harness));
 
   const someRowPriced = rows.some((row) => row.cost !== null);
   const someRowUnpriced = rows.some((row) => row.cost === null);
   return {
     since,
     days: options.days,
-    homes: runs.map((r) => homeLabel(r.home, options.homeDir)),
+    homes: runs.flatMap((r) => (r.home ? [r.home] : [])),
     tokens: runs.reduce((sum, r) => sum + r.usage.totalTokens, 0),
     cost: sumKnown(runs.map((r) => r.usage.totalCost)),
     costPartial:
@@ -227,12 +243,12 @@ export function joinUsage(
       rows.some((row) => row.costPartial) ||
       (someRowPriced && someRowUnpriced),
     perDay,
-    perSource,
+    perHarness,
   };
 }
 
-export function sortQuotas(windows: readonly QuotaWindow[]): QuotaWindow[] {
+export function sortQuotas(windows: readonly RlWindow[]): QuotaWindow[] {
   return windows.toSorted(
-    (a, b) => a.provider.localeCompare(b.provider) || a.window.localeCompare(b.window),
+    (a, b) => a.harness.localeCompare(b.harness) || a.window.localeCompare(b.window),
   );
 }

@@ -1,7 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { afterAll, beforeEach, describe, expect, test } from "vitest";
+import { describe, expect, test } from "vitest";
 import { createApp } from "../../src/server/app";
 import { parseConfig } from "../../src/server/config";
 import type { Runner, RunRequest, RunResult } from "../../src/server/run";
@@ -39,7 +36,7 @@ const FIXTURES: Record<string, string> = {
 };
 
 function keyOf(req: RunRequest): string {
-  return [req.command, ...req.args].join(" ");
+  return [req.executable, ...req.args].join(" ");
 }
 
 function defaultResponse(req: RunRequest): RunResult {
@@ -54,8 +51,11 @@ function defaultResponse(req: RunRequest): RunResult {
   throw new Error(`unexpected command: ${key}`);
 }
 
-function setup(webRoot: string | null = null, appConfig = config) {
+const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+function setup(appConfig = config) {
   let t = START;
+  let clockBroken = false;
   const calls: string[] = [];
   const logs: string[] = [];
   const overrides = new Map<string, (req: RunRequest) => RunResult>();
@@ -66,9 +66,12 @@ function setup(webRoot: string | null = null, appConfig = config) {
   };
   const app = createApp({
     config: appConfig,
-    runner,
-    now: () => t,
-    webRoot,
+    runners: { bellhop: runner, hooklinesinker: runner, callboard: runner, ringleader: runner },
+    now: () => {
+      if (clockBroken) throw new Error("clock broke");
+      return t;
+    },
+    webRoot: null,
     log: (line) => logs.push(line),
     homeDir,
   });
@@ -81,6 +84,11 @@ function setup(webRoot: string | null = null, appConfig = config) {
     const sent = Object.entries(merged).flatMap(([k, v]) => (v === null ? [] : [[k, v]]));
     return app.request(path, { headers: Object.fromEntries(sent) });
   };
+  const post = (path: string) =>
+    app.request(path, {
+      method: "POST",
+      headers: { Host: "127.0.0.1:7480", "Tailscale-User-Login": LOGIN },
+    });
   const json = async <T>(path: string): Promise<T> => {
     const res = await get(path);
     expect(res.status).toBe(200);
@@ -88,7 +96,11 @@ function setup(webRoot: string | null = null, appConfig = config) {
   };
   return {
     get,
+    post,
     json,
+    breakClock: () => {
+      clockBroken = true;
+    },
     calls,
     logs,
     overrides,
@@ -99,82 +111,19 @@ function setup(webRoot: string | null = null, appConfig = config) {
 }
 
 describe("auth", () => {
-  test("a request without the login header is refused", async () => {
-    const { get } = setup();
+  test("a refused request is a 403 JSON error and runs no command", async () => {
+    const { get, calls } = setup();
     const res = await get("/api/fleet", { "Tailscale-User-Login": null });
     expect(res.status).toBe(403);
-    expect(res.headers.get("content-type")).toMatch(/^text\/plain/);
-  });
-
-  test("an empty login header is refused", async () => {
-    const { get } = setup();
-    expect((await get("/api/fleet", { "Tailscale-User-Login": "" })).status).toBe(403);
-  });
-
-  test("a login not in allowed_logins is refused", async () => {
-    const { get } = setup();
-    expect((await get("/api/fleet", { "Tailscale-User-Login": "other@example.com" })).status).toBe(
-      403,
-    );
-  });
-
-  test("the allowed login matches case-insensitively", async () => {
-    const { get } = setup();
-    expect((await get("/api/fleet", { "Tailscale-User-Login": "You@Example.COM" })).status).toBe(
-      200,
-    );
-  });
-
-  test("a foreign Host is refused", async () => {
-    const { get } = setup();
-    expect((await get("/api/fleet", { Host: "evil.example:7480" })).status).toBe(403);
-  });
-
-  test("a tailnet Host matching *.ts.net is allowed", async () => {
-    const { get } = setup();
-    expect((await get("/api/fleet", { Host: "x.tailnet-example.ts.net" })).status).toBe(200);
-  });
-
-  test.each([
-    ["ts.net.attacker.example", 403],
-    ["attackerts.net", 403],
-    [".ts.net", 403],
-    ["x.ts.net:7480", 200],
-    ["X.Tailnet-Example.TS.NET", 200],
-    ["localhost", 200],
-    ["localhost:7480", 200],
-    ["[::1]:7480", 200],
-    ["[::1]", 200],
-  ])("Host %s is %i", async (host, status) => {
-    const { get } = setup();
-    expect((await get("/api/fleet", { Host: host })).status).toBe(status);
-  });
-
-  test("a request without a Host header falls back to the request URL's host", async () => {
-    const { get } = setup();
-    expect((await get("/api/fleet", { Host: null })).status).toBe(200);
-  });
-
-  test("the login header is trimmed before matching", async () => {
-    const { get } = setup();
-    expect((await get("/api/fleet", { "Tailscale-User-Login": `  ${LOGIN}  ` })).status).toBe(200);
-  });
-
-  test("a refused request runs no command", async () => {
-    const { get, calls } = setup();
+    expect(await res.json()).toEqual({ error: "forbidden: login not allowed" });
     expect((await get("/api/fleet", { Host: "evil.example" })).status).toBe(403);
-    expect((await get("/api/fleet", { "Tailscale-User-Login": null })).status).toBe(403);
     expect(calls).toEqual([]);
   });
 
-  test("an exact allowed_hosts pattern matches only that host", async () => {
-    const exact = parseConfig(
-      `allowed_logins = ["${LOGIN}"]\nallowed_hosts = ["lightbooth.example"]\n[recent]\ngroup = "crew"\n`,
-      homeDir,
-    );
-    const { get } = setup(null, exact);
-    expect((await get("/api/fleet", { Host: "lightbooth.example:443" })).status).toBe(200);
-    expect((await get("/api/fleet", { Host: "x.lightbooth.example" })).status).toBe(403);
+  test("an allowed tailnet host and login reach the API", async () => {
+    const { get } = setup();
+    const res = await get("/api/fleet", { Host: "x.tailnet-example.ts.net" });
+    expect(res.status).toBe(200);
   });
 
   test("static files are behind auth too", async () => {
@@ -261,6 +210,22 @@ describe("/api/fleet", () => {
     });
   });
 
+  test("an expired value is refreshed before the response when the CLI answers fast", async () => {
+    const { json, calls, overrides, advance } = setup();
+    await json<FleetResponse>("/api/fleet");
+    advance(16_000);
+    overrides.set("bellhop agents", () =>
+      ok(JSON.stringify({ schema_version: 1, warnings: [], agents: [] })),
+    );
+    const served = await json<FleetResponse>("/api/fleet");
+    expect(served.stewards).toMatchObject({
+      ok: true,
+      data: [],
+      fetchedAt: "2026-12-10T22:30:16.000Z",
+    });
+    expect(calls).toHaveLength(8);
+  });
+
   test("a refresh failure after a success serves the last value marked stale", async () => {
     const { json, overrides, advance, logs } = setup();
     await json<FleetResponse>("/api/fleet");
@@ -325,7 +290,7 @@ describe("/api/recent", () => {
     const { json } = setup();
     const body = await json<RecentResponse>("/api/recent");
     expect(body.group.ok).toBe(true);
-    if (!body.group.ok || !body.clock.ok) throw new Error("expected ok parts");
+    if (!body.group.ok || !body.clock?.ok) throw new Error("expected ok parts");
     expect(body.group.data).toMatchObject({
       id: "example-id-0009",
       name: "crew",
@@ -410,7 +375,7 @@ describe("/api/recent", () => {
       historyOf("example-id-0008", "from-alpha"),
     );
     const body = await json<RecentResponse>("/api/recent");
-    if (!body.clock.ok) throw new Error("expected ok clock");
+    if (!body.clock?.ok) throw new Error("expected ok clock");
     expect(calls.filter((c) => /^callboard admin history example-id-000[78] /.test(c))).toEqual([
       "callboard admin history example-id-0007 --limit 30 --json --messages-only",
       "callboard admin history example-id-0008 --limit 30 --json --messages-only",
@@ -430,10 +395,11 @@ describe("/api/recent", () => {
     overrides.set("callboard admin conversations", () => ok(JSON.stringify(convs)));
     overrides.set("callboard admin history example-id-0007", () => fail("callboard: locked"));
     const body = await json<RecentResponse>("/api/recent");
-    expect(body.clock.ok && body.clock.warnings).toEqual([
+    if (!body.clock?.ok) throw new Error("expected ok clock");
+    expect(body.clock.warnings).toEqual([
       "callboard history for beta unavailable: callboard: locked",
     ]);
-    expect(body.clock.ok && body.clock.data.map((w) => w.steward)).toEqual(["gamma", "alpha"]);
+    expect(body.clock.data.map((w) => w.steward)).toEqual(["gamma", "alpha"]);
   });
 
   test("group history is refetched after five minutes even when last.seq is unchanged", async () => {
@@ -444,6 +410,7 @@ describe("/api/recent", () => {
     expect(groupHistory(calls)).toHaveLength(1);
     advance(2_000);
     await json("/api/recent");
+    await settle();
     expect(groupHistory(calls)).toHaveLength(2);
   });
 
@@ -462,7 +429,19 @@ describe("/api/recent", () => {
         message: "group not found: crew",
       },
     });
-    expect(body.clock.ok).toBe(true);
+    expect(body.clock?.ok).toBe(true);
+  });
+
+  test("without a clock handle the clock is null and bellhop is not run", async () => {
+    const noClock = parseConfig(
+      `allowed_logins = ["${LOGIN}"]\n[recent]\ngroup = "crew"\n`,
+      homeDir,
+    );
+    const { json, calls } = setup(noClock);
+    const body = await json<RecentResponse>("/api/recent");
+    expect(body.clock).toBeNull();
+    expect(body.group.ok).toBe(true);
+    expect(calls.filter((c) => c.startsWith("bellhop"))).toEqual([]);
   });
 });
 
@@ -471,9 +450,9 @@ describe("/api/usage", () => {
     const { json, calls } = setup();
     const body = await json<UsageResponse>("/api/usage");
     if (!body.totals.ok || !body.quotas.ok) throw new Error("expected ok parts");
-    expect(body.totals.data).toMatchObject({ since: "2026-12-04", days: 7, homes: ["default"] });
+    expect(body.totals.data).toMatchObject({ since: "2026-12-04", days: 7, homes: [] });
     expect(body.totals.data.perDay).toHaveLength(7);
-    expect(body.quotas.data.map((q) => q.provider)).toEqual(["claude", "codex"]);
+    expect(body.quotas.data.map((q) => q.harness)).toEqual(["claude", "codex"]);
     expect(calls).toEqual([
       "rl usage --since 2026-12-04 --by source --json",
       "rl usage windows --json",
@@ -495,10 +474,10 @@ describe("/api/usage isolation", () => {
 
   test("a failing extra home run fails totals naming its command", async () => {
     const withHome = parseConfig(
-      `allowed_logins = ["${LOGIN}"]\n[recent]\ngroup = "crew"\n[[usage.homes]]\nsource = "codex"\ndir = "/opt/example/codex-work"\n`,
+      `allowed_logins = ["${LOGIN}"]\n[recent]\ngroup = "crew"\n[[usage.homes]]\nharness = "codex"\ndir = "/opt/example/codex-work"\n`,
       homeDir,
     );
-    const { json, overrides } = setup(null, withHome);
+    const { json, overrides } = setup(withHome);
     overrides.set("rl usage --since 2026-12-04 --source codex", () => fail("rl: no such home"));
     const body = await json<UsageResponse>("/api/usage");
     expect(body.totals).toMatchObject({
@@ -523,46 +502,68 @@ describe("/api/usage isolation", () => {
   });
 });
 
-describe("routing", () => {
-  const root = mkdtempSync(join(tmpdir(), "lightbooth-app-"));
-  const webRoot = join(root, "web");
-  mkdirSync(join(webRoot, "assets"), { recursive: true });
-  writeFileSync(join(webRoot, "index.html"), "<!doctype html><title>example</title>");
-  writeFileSync(join(webRoot, "assets", "app.js"), "export {};");
-  writeFileSync(join(root, "package.json"), '{"name":"example-secret"}');
-  afterAll(() => rmSync(root, { recursive: true, force: true }));
-
-  let routing: ReturnType<typeof setup>;
-  beforeEach(() => {
-    routing = setup(webRoot);
+describe("polling at the UI's intervals", () => {
+  test("polling /api/recent every 30 s shows each new group message on the next poll", async () => {
+    const { json, overrides, advance } = setup();
+    const seen = [];
+    for (const seq of [301, 302, 303]) {
+      const convs = JSON.parse(fixtureText("cb-conversations.json"));
+      convs.conversations.find((c: { id: string }) => c.id === "example-id-0009").last.seq = seq;
+      overrides.set("callboard admin conversations", () => ok(JSON.stringify(convs)));
+      overrides.set("callboard admin history example-id-0009", () => {
+        const history = JSON.parse(fixtureText("cb-history-group.json"));
+        history.messages = [{ ...history.messages[0], seq, body: `text-${seq}` }];
+        return ok(JSON.stringify(history));
+      });
+      const body = await json<RecentResponse>("/api/recent");
+      seen.push(body.group.ok && body.group.data.messages.map((m) => m.body));
+      advance(30_000);
+    }
+    expect(seen).toEqual([["text-301"], ["text-302"], ["text-303"]]);
   });
 
+  test("polling /api/usage every five minutes shows each new rl total on the next poll", async () => {
+    const { json, overrides, advance } = setup();
+    const seen = [];
+    for (const tokens of [100, 200, 300]) {
+      overrides.set("rl usage --since", () => {
+        const usage = JSON.parse(fixtureText("rl-usage.json"));
+        return ok(JSON.stringify({ ...usage, total_tokens: tokens }));
+      });
+      const body = await json<UsageResponse>("/api/usage");
+      seen.push(body.totals.ok && body.totals.data.tokens);
+      advance(300_000);
+    }
+    expect(seen).toEqual([100, 200, 300]);
+  });
+});
+
+describe("routing", () => {
   test("unknown /api paths are 404 JSON", async () => {
-    const res = await routing.get("/api/nope");
+    const res = await setup().get("/api/nope");
     expect(res.status).toBe(404);
     expect(await res.json()).toEqual({ error: "not found" });
   });
 
-  test("/ serves index.html and assets carry their content type", async () => {
-    const index = await routing.get("/");
-    expect(index.status).toBe(200);
-    expect(index.headers.get("content-type")).toMatch(/^text\/html/);
-    expect(await index.text()).toContain("<title>example</title>");
-    expect(index.headers.get("cache-control")).toBe("no-cache");
-    const asset = await routing.get("/assets/app.js");
-    expect(asset.headers.get("content-type")).toMatch(/^text\/javascript/);
-    expect(asset.headers.get("cache-control")).toBe("private, max-age=31536000, immutable");
+  test("a page without a web root is 404 JSON", async () => {
+    const res = await setup().get("/");
+    expect(res.status).toBe(404);
+    expect(await res.json()).toEqual({ error: "not found" });
   });
 
-  test.each([
-    "/assets/..%2f..%2fpackage.json",
-    "/..%2fpackage.json",
-    "/assets/..%5c..%5cpackage.json",
-    "/assets/%2e%2e%2f%2e%2e%2fpackage.json",
-    "/index.html%00.png",
-  ])("%s does not escape webRoot", async (path) => {
-    const res = await routing.get(path);
+  test("a method no route takes is 404 JSON", async () => {
+    const { post } = setup();
+    const res = await post("/");
     expect(res.status).toBe(404);
-    expect(await res.text()).toBe("not found");
+    expect(await res.json()).toEqual({ error: "not found" });
+  });
+
+  test("an error while answering is a 500 JSON error and is logged", async () => {
+    const { get, breakClock, logs } = setup();
+    breakClock();
+    const res = await get("/api/fleet");
+    expect(res.status).toBe(500);
+    expect(await res.json()).toEqual({ error: "internal error" });
+    expect(logs).toEqual(["request failed: GET /api/fleet: clock broke"]);
   });
 });

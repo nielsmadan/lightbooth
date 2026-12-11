@@ -142,4 +142,97 @@ describe("usePoll", () => {
     expect(result.current.data).toBe("a");
     expect(result.current.error).toBeNull();
   });
+
+  test("unmount aborts the in-flight request and leaves no timer", async () => {
+    const signals: AbortSignal[] = [];
+    let resolve: (value: string) => void = () => {};
+    const fetcher = vi.fn(
+      (signal: AbortSignal) =>
+        new Promise<string>((r) => {
+          signals.push(signal);
+          resolve = r;
+        }),
+    );
+    const { unmount } = renderHook(() => usePoll(fetcher, 1000));
+    await act(async () => {});
+    unmount();
+    expect(signals[0]?.aborted).toBe(true);
+    expect(vi.getTimerCount()).toBe(0);
+    await act(async () => {
+      resolve("late");
+    });
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  test("aborts the running request and fetches at once when intervalMs changes", async () => {
+    const signals: AbortSignal[] = [];
+    const fetcher = vi.fn((signal: AbortSignal) => {
+      signals.push(signal);
+      return new Promise<string>(() => {});
+    });
+    const { rerender } = renderHook(({ ms }) => usePoll(fetcher, ms), {
+      initialProps: { ms: 1000 },
+    });
+    await act(async () => {});
+    rerender({ ms: 5000 });
+    await act(async () => {});
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    expect(signals.map((s) => s.aborted)).toEqual([true, false]);
+  });
+
+  test("polls at the new interval after intervalMs changes", async () => {
+    const fetcher = vi.fn().mockResolvedValue("a");
+    const { rerender } = renderHook(({ ms }) => usePoll(fetcher, ms), {
+      initialProps: { ms: 1000 },
+    });
+    await act(async () => {});
+    rerender({ ms: 5000 });
+    await act(async () => {});
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(4999);
+    });
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1);
+    });
+    expect(fetcher).toHaveBeenCalledTimes(3);
+  });
+
+  test("a new run aborts the previous request", async () => {
+    const signals: AbortSignal[] = [];
+    const fetcher = vi.fn((signal: AbortSignal) => {
+      signals.push(signal);
+      return new Promise<string>(() => {});
+    });
+    renderHook(() => usePoll(fetcher, 1000));
+    await act(async () => {
+      setHidden(true);
+      setHidden(false);
+    });
+    expect(signals.map((s) => s.aborted)).toEqual([true, false]);
+  });
+
+  test("drops a failure that arrives after a newer success", async () => {
+    let rejectFirst: (error: unknown) => void = () => {};
+    const fetcher = vi
+      .fn()
+      .mockImplementationOnce(
+        () =>
+          new Promise<string>((_, reject) => {
+            rejectFirst = reject;
+          }),
+      )
+      .mockResolvedValue("second");
+    const { result } = renderHook(() => usePoll(fetcher, 1000));
+    await act(async () => {
+      setHidden(true);
+      setHidden(false);
+    });
+    expect(result.current.data).toBe("second");
+    await act(async () => {
+      rejectFirst(new Error("late"));
+    });
+    expect(result.current).toMatchObject({ data: "second", error: null });
+  });
 });

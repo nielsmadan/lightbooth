@@ -1,25 +1,9 @@
 import { join } from "node:path";
 import { parse as parseToml } from "smol-toml";
 import { z } from "zod";
-
-export type UsageSourceName = "claude" | "codex" | "pi";
-
-export interface UsageHome {
-  source: UsageSourceName;
-  dir: string;
-}
-
-export interface Config {
-  host: string;
-  port: number;
-  allowedLogins: string[];
-  allowedHosts: string[];
-  group: string;
-  clockHandle: string | null;
-  usageDays: number;
-  usageHomes: UsageHome[];
-  commands: { bellhop: string; hooklinesinker: string; callboard: string; rl: string };
-}
+import { usageHomeSchema } from "./harness";
+import { expandHome } from "./paths";
+import { camelKeys, orNull } from "./schema";
 
 export class ConfigError extends Error {
   override name = "ConfigError";
@@ -29,49 +13,52 @@ export const LOOPBACK_HOSTS = ["127.0.0.1", "::1", "localhost"];
 
 const nonEmpty = z.string().min(1);
 
-const configSchema = z
-  .object({
-    host: nonEmpty
-      .refine((host) => LOOPBACK_HOSTS.includes(host), {
-        message: `must be a loopback address (${LOOPBACK_HOSTS.join(", ")})`,
-      })
-      .default("127.0.0.1"),
-    port: z.number().int().min(0).max(65535).default(7480),
-    allowed_logins: z.array(nonEmpty).min(1),
-    allowed_hosts: z.array(nonEmpty).default(["*.ts.net"]),
-    recent: z
+function configSchema(homeDir: string) {
+  const path = nonEmpty.transform((value) => expandHome(value, homeDir));
+  const lowercase = nonEmpty.transform((value) => value.toLowerCase());
+  return camelKeys(
+    z
       .object({
-        group: nonEmpty,
-        clock_handle: nonEmpty.optional(),
+        bind: nonEmpty
+          .refine((bind) => LOOPBACK_HOSTS.includes(bind), {
+            message: `must be a loopback address (${LOOPBACK_HOSTS.join(", ")})`,
+          })
+          .default("127.0.0.1")
+          // Node binds "localhost" to ::1 only on macOS, which `tailscale serve http://127.0.0.1:PORT` cannot reach.
+          .transform((bind) => (bind === "localhost" ? "127.0.0.1" : bind)),
+        port: z.number().int().min(0).max(65535).default(7480),
+        allowed_logins: z.array(lowercase).min(1),
+        allowed_hosts: z.array(lowercase).default(["*.ts.net"]),
+        recent: camelKeys(z.object({ group: nonEmpty, clock_handle: orNull(nonEmpty) }).strict()),
+        usage: z
+          .object({
+            days: z.number().int().min(1).max(90).default(7),
+            homes: z
+              .array(
+                usageHomeSchema.transform((home) => ({
+                  ...home,
+                  dir: expandHome(home.dir, homeDir),
+                })),
+              )
+              .default([]),
+          })
+          .strict()
+          .prefault({}),
+        commands: z
+          .object({
+            bellhop: path.default("bellhop"),
+            hooklinesinker: path.default("hooklinesinker"),
+            callboard: path.default("callboard"),
+            ringleader: path.default("rl"),
+          })
+          .strict()
+          .prefault({}),
       })
       .strict(),
-    usage: z
-      .object({
-        days: z.number().int().min(1).max(90).default(7),
-        homes: z
-          .array(
-            z
-              .object({
-                source: z.enum(["claude", "codex", "pi"]),
-                dir: nonEmpty,
-              })
-              .strict(),
-          )
-          .default([]),
-      })
-      .strict()
-      .default({ days: 7, homes: [] }),
-    commands: z
-      .object({
-        bellhop: nonEmpty.default("bellhop"),
-        hooklinesinker: nonEmpty.default("hooklinesinker"),
-        callboard: nonEmpty.default("callboard"),
-        rl: nonEmpty.default("rl"),
-      })
-      .strict()
-      .prefault({}),
-  })
-  .strict();
+  );
+}
+
+export type Config = z.output<ReturnType<typeof configSchema>>;
 
 function keyPath(path: readonly PropertyKey[]): string {
   return path
@@ -81,18 +68,23 @@ function keyPath(path: readonly PropertyKey[]): string {
     .join("");
 }
 
+const RENAMED_KEYS: Record<string, string> = {
+  host: "bind",
+  "commands.rl": "ringleader",
+  "usage.homes.source": "harness",
+};
+
+function unknownKey(path: readonly PropertyKey[]): string {
+  const renamed = RENAMED_KEYS[path.filter((part) => typeof part !== "number").join(".")];
+  return `unknown key: ${keyPath(path)}${renamed ? ` (renamed to ${renamed})` : ""}`;
+}
+
 function describeIssue(issue: z.core.$ZodIssue): string {
   if (issue.code === "unrecognized_keys") {
-    return issue.keys.map((key) => `unknown key: ${keyPath([...issue.path, key])}`).join("; ");
+    return issue.keys.map((key) => unknownKey([...issue.path, key])).join("; ");
   }
   const where = issue.path.length > 0 ? keyPath(issue.path) : "config";
   return `${where}: ${issue.message}`;
-}
-
-export function expandHome(path: string, homeDir: string): string {
-  if (path === "~") return homeDir;
-  if (path.startsWith("~/")) return join(homeDir, path.slice(2));
-  return path;
 }
 
 export function defaultConfigPath(
@@ -110,29 +102,9 @@ export function parseConfig(text: string, homeDir: string): Config {
   } catch (error) {
     throw new ConfigError(`invalid TOML: ${error instanceof Error ? error.message : error}`);
   }
-  const parsed = configSchema.safeParse(raw);
+  const parsed = configSchema(homeDir).safeParse(raw);
   if (!parsed.success) {
     throw new ConfigError(parsed.error.issues.map(describeIssue).join("; "));
   }
-  const c = parsed.data;
-  return {
-    // Node binds "localhost" to ::1 only on macOS, which `tailscale serve http://127.0.0.1:PORT` cannot reach.
-    host: c.host === "localhost" ? "127.0.0.1" : c.host,
-    port: c.port,
-    allowedLogins: c.allowed_logins.map((login) => login.toLowerCase()),
-    allowedHosts: c.allowed_hosts.map((host) => host.toLowerCase()),
-    group: c.recent.group,
-    clockHandle: c.recent.clock_handle ?? null,
-    usageDays: c.usage.days,
-    usageHomes: c.usage.homes.map((home) => ({
-      source: home.source,
-      dir: expandHome(home.dir, homeDir),
-    })),
-    commands: {
-      bellhop: expandHome(c.commands.bellhop, homeDir),
-      hooklinesinker: expandHome(c.commands.hooklinesinker, homeDir),
-      callboard: expandHome(c.commands.callboard, homeDir),
-      rl: expandHome(c.commands.rl, homeDir),
-    },
-  };
+  return parsed.data;
 }

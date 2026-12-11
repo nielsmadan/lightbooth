@@ -58,7 +58,7 @@ function Feed({ messages, now }: { messages: ChatMessage[]; now: number }) {
             </div>
             <div className="body">
               {m.body}
-              {m.truncated ? <span className="muted"> (truncated)</span> : null}
+              {m.bodyTruncated ? <span className="muted"> (truncated)</span> : null}
             </div>
           </li>
         ))}
@@ -77,10 +77,14 @@ export function Recent({ recent, now }: { recent: RecentResponse; now: number })
   return (
     <section className="recent" aria-labelledby="recent-h">
       <h2 id="recent-h">Recently</h2>
-      <h3>Clock wakes</h3>
-      <Part part={recent.clock} now={now}>
-        {(wakes) => <Wakes wakes={wakes} />}
-      </Part>
+      {recent.clock ? (
+        <>
+          <h3>Clock wakes</h3>
+          <Part part={recent.clock} now={now}>
+            {(wakes) => <Wakes wakes={wakes} />}
+          </Part>
+        </>
+      ) : null}
       <h3>Group messages</h3>
       <Part part={recent.group} now={now}>
         {(group) => <GroupFeed group={group.messages} now={now} />}

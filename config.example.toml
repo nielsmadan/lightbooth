@@ -2,7 +2,7 @@
 
 # Loopback address to bind; only 127.0.0.1, ::1 and localhost (binds 127.0.0.1) are accepted.
 # The `tailscale serve` target must use this same address.
-host = "127.0.0.1"
+bind = "127.0.0.1"
 # TCP port; 0 picks a free one.
 port = 7480
 # Required: Tailscale logins allowed to read the API (matched case-insensitively).
@@ -23,11 +23,11 @@ days = 7
 # Extra harness homes counted besides the default ~/.claude, ~/.codex and ~/.pi/agent.
 # Each dir must exist, be distinct, and not be a default home. For pi, dir is the agent dir.
 # [[usage.homes]]
-# source = "claude"
+# harness = "claude"
 # dir = "/opt/example/claude-work"
 #
 # [[usage.homes]]
-# source = "pi"
+# harness = "pi"
 # dir = "/opt/example/pi-work/agent"
 
 [commands]
@@ -35,4 +35,4 @@ days = 7
 bellhop = "bellhop"
 hooklinesinker = "hooklinesinker"
 callboard = "callboard"
-rl = "rl"
+ringleader = "rl"

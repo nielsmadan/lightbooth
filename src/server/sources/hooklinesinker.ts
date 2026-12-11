@@ -1,50 +1,27 @@
 import { z } from "zod";
-import type { Runner } from "../run";
-import {
-  type Parsed,
-  parseEnvelope,
-  parseRecords,
-  runJsonCommand,
-  type SourceContext,
-} from "./common";
+import { orNull } from "../schema";
+import { type Invocation, type Parsed, parseEnvelope, parseRecords } from "./common";
 
-const optionalString = z.string().nullish();
-const optionalNumber = z.number().nullish();
+const optionalString = orNull(z.string());
+const optionalNumber = orNull(z.number());
 
-const sessionSchema = z
-  .object({
-    protocol: z.literal(1),
-    agent: z.string(),
-    event: optionalString,
-    phase: z.string(),
-    running: z.boolean().optional(),
-    observedAt: z.string(),
-    session: z.object({
-      id: z.string(),
-      title: optionalString,
-      model: optionalString,
-      effort: optionalString,
-    }),
-    process: z.object({ startedAt: optionalString }).nullish(),
-    git: z.object({ branch: optionalString, repo: optionalString }).nullish(),
-    activity: z.object({ subagents: optionalNumber, turns: optionalNumber }).nullish(),
-  })
-  .transform((s) => ({
-    id: s.session.id,
-    harness: s.agent,
-    event: s.event ?? null,
-    phase: s.phase,
-    running: s.running ?? null,
-    observedAt: s.observedAt,
-    title: s.session.title ?? null,
-    model: s.session.model ?? null,
-    effort: s.session.effort ?? null,
-    startedAt: s.process?.startedAt ?? null,
-    repo: s.git?.repo ?? null,
-    branch: s.git?.branch ?? null,
-    turns: s.activity?.turns ?? null,
-    subagents: s.activity?.subagents ?? null,
-  }));
+const sessionSchema = z.object({
+  protocol: z.literal(1),
+  agent: z.string(),
+  event: optionalString,
+  phase: z.string(),
+  running: orNull(z.boolean()),
+  observedAt: z.string(),
+  session: z.object({
+    id: z.string(),
+    title: optionalString,
+    model: optionalString,
+    effort: optionalString,
+  }),
+  process: orNull(z.object({ startedAt: optionalString })),
+  git: orNull(z.object({ branch: optionalString, repo: optionalString })),
+  activity: orNull(z.object({ subagents: optionalNumber, turns: optionalNumber })),
+});
 
 const checkSchema = z.object({ name: z.string(), ok: z.boolean(), detail: z.string() });
 
@@ -77,21 +54,15 @@ export function parseHlsDoctor(json: unknown): Parsed<HlsCheck> {
   return parseRecords("hooklinesinker", checkSchema, env.checks);
 }
 
-export function fetchHlsSessions(runner: Runner, ctx: SourceContext): Promise<Parsed<HlsSession>> {
-  return runJsonCommand(runner, {
-    source: "hooklinesinker",
-    ctx,
-    args: ["sessions", "--json"],
-    parse: parseHlsSessions,
-  });
-}
+export const sessions: Invocation<Parsed<HlsSession>> = {
+  source: "hooklinesinker",
+  args: ["sessions", "--json"],
+  parse: parseHlsSessions,
+};
 
-export function fetchHlsDoctor(runner: Runner, ctx: SourceContext): Promise<Parsed<HlsCheck>> {
-  return runJsonCommand(runner, {
-    source: "hooklinesinker",
-    ctx,
-    args: ["doctor", "--json"],
-    okExitCodes: [0, 1],
-    parse: parseHlsDoctor,
-  });
-}
+export const doctor: Invocation<Parsed<HlsCheck>> = {
+  source: "hooklinesinker",
+  args: ["doctor", "--json"],
+  okExitCodes: [0, 1],
+  parse: parseHlsDoctor,
+};

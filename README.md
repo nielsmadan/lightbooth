@@ -28,7 +28,7 @@ All data comes from the `--json` output of the fleet's own CLIs: bellhop, hookli
   - ringleader (`rl`) with `usage --json` and `usage windows --json`.
 - Tailscale on the machine, to serve the port to your tailnet.
 
-A source whose CLI is missing or fails only degrades its own part of the page; the other panels keep working. All commands share a small pool of runner slots, so a hung CLI can delay other sources by up to the timeout while it holds them.
+A source whose CLI is missing or fails only degrades its own part of the page; the other panels keep working. Each CLI has its own small pool of runner slots, so a hung CLI delays only its own commands. Once a part has loaded, a request for an expired value waits at most 2 seconds for the refresh and otherwise gets the previous value, so a slow CLI does not hold up a page either.
 
 ## Install
 
@@ -44,10 +44,10 @@ The launcher follows symlinks to find `lib/server.mjs`. It runs `node` from `PAT
 
 ## Configure
 
-Copy `config.example.toml` to `$XDG_CONFIG_HOME/lightbooth/config.toml` (default `~/.config/lightbooth/config.toml`), or pass `--config FILE`. A missing or invalid config is a fatal error with exit code 2; unknown keys are rejected.
+Copy `config.example.toml` to `$XDG_CONFIG_HOME/lightbooth/config.toml` (default `~/.config/lightbooth/config.toml`), or pass `--config FILE`. A missing or invalid config is a fatal error with exit code 2; unknown keys are rejected. Three keys of 0.1.0 were renamed, and the error for an old one names its new name: `host` is now `bind`, `[commands] rl` is now `[commands] ringleader`, and `source` in `[[usage.homes]]` is now `harness`.
 
 ```toml
-host = "127.0.0.1"
+bind = "127.0.0.1"
 port = 7480
 allowed_logins = ["you@example.com"]
 allowed_hosts = ["*.ts.net"]
@@ -63,17 +63,17 @@ days = 7
 bellhop = "bellhop"
 ```
 
-| Key                     | Meaning                                                                                                                                                        |
-| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `host`                  | Address to bind. Only `127.0.0.1`, `::1` and `localhost` (which binds `127.0.0.1`) are accepted. Default `127.0.0.1`.                                          |
-| `port`                  | TCP port; `0` picks a free one. Default `7480`.                                                                                                                |
-| `allowed_logins`        | Required. Tailscale logins allowed to read anything, matched case-insensitively.                                                                               |
-| `allowed_hosts`         | Host header patterns accepted besides loopback. `*.` matches any subdomain. Default `["*.ts.net"]`.                                                            |
-| `[recent] group`        | Required. Name of the callboard group chat shown in Recently.                                                                                                  |
-| `[recent] clock_handle` | Optional. The scheduler's callboard handle; its latest wake-up per steward is listed. Omit to hide wake-ups.                                                   |
-| `[usage] days`          | Days of usage to total, 1 to 90. Default 7.                                                                                                                    |
-| `[[usage.homes]]`       | Extra harness homes to count, each with `source` (`claude`, `codex` or `pi`) and `dir`.                                                                        |
-| `[commands]`            | Paths of `bellhop`, `hooklinesinker`, `callboard` and `rl`. A bare name is looked up on `PATH`; anything with a `/` is used as is. A leading `~/` is expanded. |
+| Key                     | Meaning                                                                                                                                                                               |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `bind`                  | Address to bind. Only `127.0.0.1`, `::1` and `localhost` (which binds `127.0.0.1`) are accepted. Default `127.0.0.1`.                                                                 |
+| `port`                  | TCP port; `0` picks a free one. Default `7480`.                                                                                                                                       |
+| `allowed_logins`        | Required. Tailscale logins allowed to read anything, matched case-insensitively.                                                                                                      |
+| `allowed_hosts`         | Host header patterns accepted besides loopback. `*.` matches any subdomain. Default `["*.ts.net"]`.                                                                                   |
+| `[recent] group`        | Required. Name of the callboard group chat shown in Recently.                                                                                                                         |
+| `[recent] clock_handle` | Optional. The scheduler's callboard handle; its latest wake-up per steward is listed. Omit to hide wake-ups (`/api/recent` then sends `clock: null`).                                 |
+| `[usage] days`          | Days of usage to total, 1 to 90. Default 7.                                                                                                                                           |
+| `[[usage.homes]]`       | Extra harness homes to count, each with `harness` (`claude`, `codex` or `pi`) and `dir`.                                                                                              |
+| `[commands]`            | Paths of `bellhop`, `hooklinesinker`, `callboard` and `ringleader` (default `rl`). A bare name is looked up on `PATH`; anything with a `/` is used as is. A leading `~/` is expanded. |
 
 ### Harness homes
 
@@ -88,14 +88,14 @@ lightbooth --config ~/.config/lightbooth/config.toml
 tailscale serve --bg http://127.0.0.1:7480
 ```
 
-The `tailscale serve` target must be the address lightbooth binds (`host`; `localhost` binds `127.0.0.1`).
+The `tailscale serve` target must be the address lightbooth binds (`bind`; `localhost` binds `127.0.0.1`).
 
 On macOS the `tailscale` CLI of the App Store and Standalone apps lives inside the app bundle, at `/Applications/Tailscale.app/Contents/MacOS/Tailscale`; those builds can serve local ports.
 
 How access is decided:
 
 - Lightbooth binds only to loopback and refuses to start otherwise. Only `tailscale serve` can reach it from the network.
-- `tailscale serve` removes any `Tailscale-User-Login` header the client sent and sets its own for untagged tailnet users. Lightbooth requires that header to match `allowed_logins`; otherwise it answers 403 with a plain-text body. There is no bypass flag.
+- `tailscale serve` removes any `Tailscale-User-Login` header the client sent and sets its own for untagged tailnet users. Lightbooth requires that header to match `allowed_logins`; otherwise it answers 403 with a JSON body such as `{"error": "forbidden: login not allowed"}`. There is no bypass flag.
 - Tagged devices and a browser on the serving machine itself get no identity header, so they get 403. Open the tailnet URL from another machine.
 - The `Host` header must be loopback or match `allowed_hosts`, otherwise 403. This stops DNS-rebinding pages in a browser from reaching the loopback port.
 - Local processes are trusted. Any process on the machine can reach the port and forge the header, but it could equally run the fleet CLIs directly.

@@ -1,7 +1,10 @@
-import type { FleetResponse, RecentResponse, UsageResponse } from "../shared/api";
+import type { ErrorBody, FleetResponse, RecentResponse, UsageResponse } from "../shared/api";
 
 export class ApiError extends Error {
-  constructor(readonly status: number | null) {
+  constructor(
+    readonly status: number | null,
+    readonly detail: string | null = null,
+  ) {
     super(status === null ? "server unreachable" : `${status}`);
     this.name = "ApiError";
   }
@@ -13,6 +16,19 @@ interface Client {
   usage(signal: AbortSignal): Promise<UsageResponse>;
 }
 
+function isErrorBody(body: unknown): body is ErrorBody {
+  return (
+    typeof body === "object" &&
+    body !== null &&
+    typeof (body as { error?: unknown }).error === "string"
+  );
+}
+
+async function errorDetail(response: Response): Promise<string | null> {
+  const body: unknown = await response.json().catch(() => null);
+  return isErrorBody(body) ? body.error : null;
+}
+
 export function createClient(
   baseUrl = "",
   fetchImpl: typeof fetch = (...a) => fetch(...a),
@@ -22,7 +38,7 @@ export function createClient(
     const response = await fetchImpl(`${base}${path}`, { signal }).catch(() => {
       throw new ApiError(null);
     });
-    if (!response.ok) throw new ApiError(response.status);
+    if (!response.ok) throw new ApiError(response.status, await errorDetail(response));
     return (await response.json()) as T;
   };
   return {
@@ -34,7 +50,8 @@ export function createClient(
 
 export function describeError(error: unknown): string {
   if (error instanceof ApiError && error.status !== null) {
-    return error.status === 403 ? "403: not allowed" : `${error.status}: request failed`;
+    const fallback = error.status === 403 ? "not allowed" : "request failed";
+    return `${error.status}: ${error.detail ?? fallback}`;
   }
   return "server unreachable";
 }

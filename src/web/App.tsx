@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
-import { Alive } from "./Alive";
 import { createClient, describeError } from "./api";
+import { Fleet } from "./Fleet";
 import { Recent } from "./Recent";
-import { Tokens } from "./Tokens";
 import { ago, serverNow } from "./time";
+import { Usage } from "./Usage";
 import { type PollState, usePoll } from "./usePoll";
 
 const FLEET_MS = 10_000;
@@ -58,9 +58,9 @@ export function App({ baseUrl = "" }: { baseUrl?: string }) {
       <Banner errors={[fleet, recent, usage]} localNow={localNow} />
       <main className="layout">
         {fleet.data ? (
-          <Alive fleet={fleet.data} now={nowOf(fleet, localNow)} />
+          <Fleet fleet={fleet.data} now={nowOf(fleet, localNow)} />
         ) : (
-          <Loading name="Alive" area="alive" />
+          <Loading name="Alive" area="fleet" />
         )}
         {recent.data ? (
           <Recent recent={recent.data} now={nowOf(recent, localNow)} />
@@ -68,9 +68,9 @@ export function App({ baseUrl = "" }: { baseUrl?: string }) {
           <Loading name="Recently" area="recent" />
         )}
         {usage.data ? (
-          <Tokens usage={usage.data} now={nowOf(usage, localNow)} />
+          <Usage usage={usage.data} now={nowOf(usage, localNow)} />
         ) : (
-          <Loading name="Tokens" area="tokens" />
+          <Loading name="Tokens" area="usage" />
         )}
       </main>
     </div>

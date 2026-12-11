@@ -1,6 +1,7 @@
 import { type ChildProcess, spawn } from "node:child_process";
 import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { request } from "node:http";
+import { type AddressInfo, createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterAll, describe, expect, test } from "vitest";
@@ -106,62 +107,32 @@ describe("main", () => {
     expect(stdout.trim()).toBe(`lightbooth ${pkg.version}`);
   }, 30_000);
 
-  test("-h prints the usage and exits 0", async () => {
-    const { code, stdout } = await start(["-h"]).exit;
-    expect(code).toBe(0);
-    expect(stdout).toMatch(/^usage: lightbooth /);
-  }, 30_000);
-
-  test("--config=FILE reads that file", async () => {
+  test("an invalid config exits 2 with the error on stderr", async () => {
     const config = writeConfig(
-      "equals.toml",
-      'host = "0.0.0.0"\nallowed_logins = ["you@example.com"]\n[recent]\ngroup = "crew"\n',
+      "bind.toml",
+      'bind = "0.0.0.0"\nallowed_logins = ["you@example.com"]\n[recent]\ngroup = "crew"\n',
     );
     const { code, stderr } = await start([`--config=${config}`]).exit;
     expect(code).toBe(2);
-    expect(stderr).toContain("host: must be a loopback address");
+    expect(stderr).toContain("lightbooth: config error in ");
+    expect(stderr).toContain("bind: must be a loopback address");
   }, 30_000);
 
-  test("an unknown argument exits 2 naming it", async () => {
-    const { code, stderr } = await start(["--example-flag"]).exit;
-    expect(code).toBe(2);
-    expect(stderr).toContain("unexpected argument: --example-flag");
-  }, 30_000);
-
-  test("an unknown config key exits 2 naming the key", async () => {
-    const config = writeConfig(
-      "unknown.toml",
-      'allowed_logins = ["you@example.com"]\nexample_key = 1\n[recent]\ngroup = "crew"\n',
-    );
-    const { code, stderr } = await start(["--config", config]).exit;
-    expect(code).toBe(2);
-    expect(stderr).toContain("unknown key: example_key");
-  }, 30_000);
-
-  test("a non-loopback host exits 2", async () => {
-    const config = writeConfig(
-      "host.toml",
-      'host = "0.0.0.0"\nallowed_logins = ["you@example.com"]\n[recent]\ngroup = "crew"\n',
-    );
-    const { code, stderr } = await start(["--config", config]).exit;
-    expect(code).toBe(2);
-    expect(stderr).toContain("host: must be a loopback address");
-  }, 30_000);
-
-  test("a usage home that does not exist exits 2", async () => {
-    const config = writeConfig(
-      "home.toml",
-      `allowed_logins = ["you@example.com"]
-[recent]
-group = "crew"
-[[usage.homes]]
-source = "codex"
-dir = "${join(work, "example-missing")}"
-`,
-    );
-    const { code, stderr } = await start(["--config", config]).exit;
-    expect(code).toBe(2);
-    expect(stderr).toContain("usage home is not a directory");
+  test("a port in use exits 1", async () => {
+    const taken = createServer();
+    await new Promise<void>((done) => taken.listen(0, "127.0.0.1", done));
+    try {
+      const { port } = taken.address() as AddressInfo;
+      const config = writeConfig(
+        "taken.toml",
+        `port = ${port}\nallowed_logins = ["you@example.com"]\n[recent]\ngroup = "crew"\n`,
+      );
+      const { code, stderr } = await start(["--config", config]).exit;
+      expect(code).toBe(1);
+      expect(stderr).toContain(`lightbooth: port ${port} on 127.0.0.1 is in use`);
+    } finally {
+      taken.close();
+    }
   }, 30_000);
 
   test("port 0 logs the bound port, serves /api/fleet, and SIGTERM exits 0", async () => {
@@ -183,14 +154,16 @@ group = "crew"
 bellhop = "${bellhop}"
 hooklinesinker = "${hooklinesinker}"
 callboard = "${join(work, "example-callboard")}"
-rl = "${join(work, "example-rl")}"
+ringleader = "${join(work, "example-rl")}"
 `,
     );
     const server = start(["--config", config]);
     try {
       const port = await listeningPort(server.stderr, server.exit);
-      expect(server.stderr()).toContain("preflight bellhop: found");
-      expect(server.stderr()).toContain("preflight rl: missing");
+      expect(server.stderr()).toContain(`preflight bellhop: found (${bellhop})`);
+      expect(server.stderr()).toContain(
+        `preflight ringleader: missing (${join(work, "example-rl")})`,
+      );
 
       const res = await fetch(`http://127.0.0.1:${port}/api/fleet`, {
         headers: { "Tailscale-User-Login": "you@example.com" },

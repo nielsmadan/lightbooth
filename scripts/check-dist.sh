@@ -75,7 +75,7 @@ clock_handle = "example-clock"
 bellhop = "$tmp/stubs/bellhop"
 hooklinesinker = "$tmp/stubs/hooklinesinker"
 callboard = "$tmp/stubs/callboard"
-rl = "$tmp/stubs/rl"
+ringleader = "$tmp/stubs/rl"
 TOML
 
 cd /

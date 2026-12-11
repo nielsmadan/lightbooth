@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { ConfigError, defaultConfigPath, expandHome, parseConfig } from "../../src/server/config";
+import { ConfigError, defaultConfigPath, parseConfig } from "../../src/server/config";
 
 const homeDir = "/opt/example/home";
 
@@ -23,19 +23,17 @@ function configError(text: string): ConfigError {
 describe("parseConfig", () => {
   test("fills defaults for a minimal config", () => {
     expect(parseConfig(minimal, homeDir)).toEqual({
-      host: "127.0.0.1",
+      bind: "127.0.0.1",
       port: 7480,
       allowedLogins: ["you@example.com"],
       allowedHosts: ["*.ts.net"],
-      group: "crew",
-      clockHandle: null,
-      usageDays: 7,
-      usageHomes: [],
+      recent: { group: "crew", clockHandle: null },
+      usage: { days: 7, homes: [] },
       commands: {
         bellhop: "bellhop",
         hooklinesinker: "hooklinesinker",
         callboard: "callboard",
-        rl: "rl",
+        ringleader: "rl",
       },
     });
   });
@@ -43,7 +41,7 @@ describe("parseConfig", () => {
   test("reads every key and expands ~ in homes and commands", () => {
     const config = parseConfig(
       `
-host = "::1"
+bind = "::1"
 port = 0
 allowed_logins = ["You@Example.com"]
 allowed_hosts = ["Lightbooth.Example"]
@@ -56,29 +54,27 @@ clock_handle = "example-clock"
 days = 30
 
 [[usage.homes]]
-source = "pi"
+harness = "pi"
 dir = "~/example/pi/agent"
 
 [commands]
 bellhop = "~/example/bin/bellhop"
-rl = "/opt/example/bin/rl"
+ringleader = "/opt/example/bin/rl"
 `,
       homeDir,
     );
     expect(config).toEqual({
-      host: "::1",
+      bind: "::1",
       port: 0,
       allowedLogins: ["you@example.com"],
       allowedHosts: ["lightbooth.example"],
-      group: "crew",
-      clockHandle: "example-clock",
-      usageDays: 30,
-      usageHomes: [{ source: "pi", dir: "/opt/example/home/example/pi/agent" }],
+      recent: { group: "crew", clockHandle: "example-clock" },
+      usage: { days: 30, homes: [{ harness: "pi", dir: "/opt/example/home/example/pi/agent" }] },
       commands: {
         bellhop: "/opt/example/home/example/bin/bellhop",
         hooklinesinker: "hooklinesinker",
         callboard: "callboard",
-        rl: "/opt/example/bin/rl",
+        ringleader: "/opt/example/bin/rl",
       },
     });
   });
@@ -100,13 +96,25 @@ rl = "/opt/example/bin/rl"
     expect(configError('allowed_logins = ["you@example.com"]\n').message).toMatch(/^recent: /);
   });
 
-  test("host localhost binds 127.0.0.1, where tailscale serve connects", () => {
-    expect(parseConfig(`host = "localhost"\n${minimal}`, homeDir).host).toBe("127.0.0.1");
+  test("bind localhost binds 127.0.0.1, where tailscale serve connects", () => {
+    expect(parseConfig(`bind = "localhost"\n${minimal}`, homeDir).bind).toBe("127.0.0.1");
   });
 
-  test("a non-loopback host is rejected", () => {
-    expect(configError(`host = "0.0.0.0"\n${minimal}`).message).toMatch(
-      /^host: must be a loopback address/,
+  test("a non-loopback bind address is rejected", () => {
+    expect(configError(`bind = "0.0.0.0"\n${minimal}`).message).toMatch(
+      /^bind: must be a loopback address/,
+    );
+  });
+
+  test("the 0.1.0 host key is unknown and names its new name", () => {
+    expect(configError(`host = "127.0.0.1"\n${minimal}`).message).toBe(
+      "unknown key: host (renamed to bind)",
+    );
+  });
+
+  test("the 0.1.0 rl command key is unknown and names its new name", () => {
+    expect(configError(`${minimal}\n[commands]\nrl = "rl"\n`).message).toBe(
+      "unknown key: commands.rl (renamed to ringleader)",
     );
   });
 
@@ -114,22 +122,24 @@ rl = "/opt/example/bin/rl"
     expect(configError(`${minimal}\n[usage]\ndays = ${days}\n`).message).toMatch(/^usage\.days: /);
   });
 
-  test("an unknown usage source is rejected", () => {
-    const text = `${minimal}\n[[usage.homes]]\nsource = "gemini"\ndir = "/opt/example/x"\n`;
-    expect(configError(text).message).toMatch(/^usage\.homes\[0\]\.source: /);
+  test("an unknown usage harness is rejected", () => {
+    const text = `${minimal}\n[[usage.homes]]\nharness = "gemini"\ndir = "/opt/example/x"\n`;
+    expect(configError(text).message).toMatch(/^usage\.homes\[0\]\.harness: /);
+  });
+
+  test("a usage home with the 0.1.0 source key names its new name", () => {
+    const text = `${minimal}\n[[usage.homes]]\nharness = "pi"\ndir = "/opt/example/x"\n[[usage.homes]]\nsource = "pi"\nharness = "pi"\ndir = "/opt/example/y"\n`;
+    expect(configError(text).message).toBe(
+      "unknown key: usage.homes[1].source (renamed to harness)",
+    );
+  });
+
+  test("a key named like a renamed one elsewhere gets no rename hint", () => {
+    expect(configError(`${minimal}\nsource = "pi"`).message).toBe("unknown key: recent.source");
   });
 
   test("invalid TOML is a ConfigError", () => {
     expect(configError("allowed_logins = [").message).toMatch(/^invalid TOML: /);
-  });
-});
-
-describe("expandHome", () => {
-  test("expands ~ and ~/ only", () => {
-    expect(expandHome("~", homeDir)).toBe(homeDir);
-    expect(expandHome("~/x/y", homeDir)).toBe("/opt/example/home/x/y");
-    expect(expandHome("~other/x", homeDir)).toBe("~other/x");
-    expect(expandHome("/abs/~/x", homeDir)).toBe("/abs/~/x");
   });
 });
 

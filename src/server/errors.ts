@@ -1,4 +1,5 @@
 import type { SourceError, SourceName } from "../shared/api";
+import { replaceHome } from "./paths";
 
 const MAX_STDERR_LINE = 200;
 
@@ -18,12 +19,6 @@ export class SourceFailure extends Error {
   toSourceError(): SourceError {
     return { source: this.source, command: this.command, message: this.message };
   }
-}
-
-export function replaceHome(text: string, homeDir: string): string {
-  if (homeDir.length <= 1) return text;
-  const escaped = homeDir.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  return text.replace(new RegExp(`${escaped}(?![A-Za-z0-9._-])`, "g"), "~");
 }
 
 export function errorPayloadMessage(json: unknown): string | null {
@@ -60,10 +55,10 @@ export function commandErrorMessage(result: {
   return replaceHome(lastLine, result.homeDir).slice(0, MAX_STDERR_LINE);
 }
 
-export function spawnErrorMessage(error: unknown, command: string, homeDir: string): string {
+export function spawnErrorMessage(error: unknown, executable: string, homeDir: string): string {
   const code = (error as { code?: unknown } | null)?.code;
   if (code === "ENOENT") {
-    return `command not found: ${replaceHome(command, homeDir)}; set [commands] in the config or PATH in the LaunchAgent`;
+    return `command not found: ${replaceHome(executable, homeDir)}; set [commands] in the config or PATH in the LaunchAgent`;
   }
   const message = error instanceof Error ? error.message : String(error);
   return replaceHome(message, homeDir);

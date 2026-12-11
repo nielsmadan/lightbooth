@@ -1,12 +1,19 @@
-import type { FleetResponse, HealthCheck, SessionView, StewardView } from "../shared/api";
+import type {
+  FleetResponse,
+  HealthCheck,
+  Open,
+  Phase,
+  SessionView,
+  StewardView,
+} from "../shared/api";
 import { Part } from "./Part";
 import { ago, clockTime } from "./time";
 
-function phaseClass(phase: string): "working" | "idle" | "other" {
+function phaseClass(phase: Open<Phase>): "working" | "idle" | "other" {
   return phase === "working" ? "working" : phase === "idle" ? "idle" : "other";
 }
 
-function PhaseDot({ phase }: { phase: string }) {
+function PhaseDot({ phase }: { phase: Open<Phase> }) {
   return <span className={`dot ${phaseClass(phase)}`} role="img" aria-label={`phase ${phase}`} />;
 }
 
@@ -110,10 +117,10 @@ function SessionsTable({ sessions, now }: { sessions: SessionView[]; now: number
   );
 }
 
-export function Alive({ fleet, now }: { fleet: FleetResponse; now: number }) {
+export function Fleet({ fleet, now }: { fleet: FleetResponse; now: number }) {
   return (
-    <section className="alive" aria-labelledby="alive-h">
-      <h2 id="alive-h">Alive</h2>
+    <section className="fleet" aria-labelledby="fleet-h">
+      <h2 id="fleet-h">Alive</h2>
       <Part part={fleet.stewards} now={now}>
         {(stewards) => (
           <div className="cards">

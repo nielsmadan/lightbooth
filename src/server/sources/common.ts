@@ -4,16 +4,14 @@ import {
   commandErrorMessage,
   errorPayloadMessage,
   parseJson,
-  replaceHome,
   SourceFailure,
   spawnErrorMessage,
 } from "../errors";
-import type { Runner } from "../run";
-
-const COMMAND_TIMEOUT_MS = 15_000;
+import { replaceHome } from "../paths";
+import { COMMAND_TIMEOUT_MS, type Runner } from "../run";
 
 export interface SourceContext {
-  command: string;
+  executable: string;
   homeDir: string;
 }
 
@@ -22,8 +20,16 @@ export interface Parsed<R> {
   warnings: string[];
 }
 
+export interface Invocation<T extends { warnings: string[] }> {
+  source: SourceName;
+  args: readonly string[];
+  env?: Record<string, string | undefined>;
+  okExitCodes?: readonly number[];
+  parse: (json: unknown) => T;
+}
+
 export function commandLabel(ctx: SourceContext, args: readonly string[]): string {
-  return replaceHome([ctx.command, ...args].join(" "), ctx.homeDir);
+  return replaceHome([ctx.executable, ...args].join(" "), ctx.homeDir);
 }
 
 export const cliWarnings = z.array(z.string()).default([]);
@@ -71,18 +77,12 @@ export function parseEnvelope<S extends z.ZodType>(
   return result.data;
 }
 
-export async function runJsonCommand<T extends { warnings: string[] }>(
+export async function runInvocation<T extends { warnings: string[] }>(
   runner: Runner,
-  request: {
-    source: SourceName;
-    ctx: SourceContext;
-    args: string[];
-    env?: Record<string, string | undefined>;
-    okExitCodes?: readonly number[];
-    parse: (json: unknown) => T;
-  },
+  ctx: SourceContext,
+  invocation: Invocation<T>,
 ): Promise<T> {
-  const { source, ctx, args } = request;
+  const { source, args } = invocation;
   const command = commandLabel(ctx, args);
   const fail = (message: string, exitCode: number | null = null) =>
     new SourceFailure({ source, command, message }, exitCode);
@@ -90,17 +90,17 @@ export async function runJsonCommand<T extends { warnings: string[] }>(
   let result: Awaited<ReturnType<Runner>>;
   try {
     result = await runner({
-      command: ctx.command,
-      args,
-      env: request.env,
+      executable: ctx.executable,
+      args: [...args],
+      env: invocation.env,
       timeoutMs: COMMAND_TIMEOUT_MS,
     });
   } catch (error) {
-    throw fail(spawnErrorMessage(error, ctx.command, ctx.homeDir));
+    throw fail(spawnErrorMessage(error, ctx.executable, ctx.homeDir));
   }
 
   const json = parseJson(result.stdout);
-  const exitOk = (request.okExitCodes ?? [0]).includes(result.exitCode);
+  const exitOk = (invocation.okExitCodes ?? [0]).includes(result.exitCode);
   if (!exitOk) {
     throw fail(commandErrorMessage({ ...result, homeDir: ctx.homeDir }), result.exitCode);
   }
@@ -114,7 +114,7 @@ export async function runJsonCommand<T extends { warnings: string[] }>(
   }
   let parsed: T;
   try {
-    parsed = request.parse(json.value);
+    parsed = invocation.parse(json.value);
   } catch (error) {
     throw fail(replaceHome(error instanceof Error ? error.message : String(error), ctx.homeDir));
   }

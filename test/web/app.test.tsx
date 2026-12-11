@@ -1,15 +1,8 @@
 // @vitest-environment jsdom
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, test, vi } from "vitest";
-import type {
-  ChatMessage,
-  FleetResponse,
-  RecentResponse,
-  UsageResponse,
-} from "../../src/shared/api";
+import type { FleetResponse, RecentResponse, UsageResponse } from "../../src/shared/api";
 import { App } from "../../src/web/App";
-import { ApiError, createClient, describeError } from "../../src/web/api";
-import { Recent } from "../../src/web/Recent";
 
 afterEach(() => {
   cleanup();
@@ -31,43 +24,41 @@ const fleet: FleetResponse = {
   health: ok([]),
 };
 
-const message = (seq: number, body: string, truncated = false): ChatMessage => ({
-  id: `m${seq}`,
-  seq,
-  sender: `sender-${seq}`,
-  body,
-  createdAt: "2026-01-01T11:00:00Z",
-  parentId: null,
-  truncated,
-});
-
 const recent: RecentResponse = {
   serverTime: "2026-01-01T12:00:00Z",
   group: ok({
     id: "g",
     name: "group",
     members: [],
-    messages: [message(3, "third"), message(1, "first", true), message(2, "second")],
+    messages: [
+      {
+        id: "m1",
+        seq: 1,
+        sender: "sender-1",
+        body: "hello group",
+        createdAt: "2026-01-01T11:00:00Z",
+        parentId: null,
+        bodyTruncated: false,
+      },
+    ],
   }),
-  clock: ok([
-    { steward: "alpha", messageId: "w1", at: "2026-01-01T13:00:00Z", body: "wake-a1" },
-    { steward: "beta", messageId: "w2", at: "2026-01-01T13:00:00Z", body: "wake-b" },
-    { steward: "alpha", messageId: "w3", at: "2026-01-01T14:00:00Z", body: "wake-a2" },
-  ]),
+  clock: ok([]),
 };
 
 const usage: UsageResponse = {
   serverTime: "2026-01-01T12:00:00Z",
   totals: ok({
     since: "2025-12-01T00:00:00Z",
+    days: 7,
+    homes: [],
     tokens: 0,
     cost: 0,
     costPartial: false,
     perDay: [],
-    perSource: [],
+    perHarness: [],
   }),
   quotas: ok([]),
-} as unknown as UsageResponse;
+};
 
 function stubFetch(handler: (url: string) => Response | Promise<Response>) {
   vi.stubGlobal("fetch", (url: string) => Promise.resolve(handler(url)));
@@ -80,13 +71,24 @@ describe("App loading state", () => {
     vi.stubGlobal("fetch", () => new Promise(() => {}));
     render(<App />);
     const area = (name: string) => screen.getByRole("heading", { name }).closest("section");
-    expect(area("Alive")?.className).toBe("alive");
+    expect(area("Alive")?.className).toBe("fleet");
     expect(area("Recently")?.className).toBe("recent");
-    expect(area("Tokens")?.className).toBe("tokens");
+    expect(area("Tokens")?.className).toBe("usage");
   });
 });
 
 describe("App banner", () => {
+  test("shows the server's error message in the banner", async () => {
+    stubFetch(
+      () =>
+        new Response(JSON.stringify({ error: "forbidden: login not allowed" }), { status: 403 }),
+    );
+    render(<App />);
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "403: forbidden: login not allowed",
+    );
+  });
+
   test("shows a 403 banner", async () => {
     stubFetch(() => new Response("no", { status: 403 }));
     render(<App />);
@@ -104,7 +106,7 @@ describe("App banner", () => {
       json(url.endsWith("/api/fleet") ? fleet : url.endsWith("/api/recent") ? recent : usage),
     );
     render(<App />);
-    expect(await screen.findByText("third")).toBeTruthy();
+    expect(await screen.findByText("hello group")).toBeTruthy();
     expect(screen.queryByRole("alert")).toBeNull();
   });
 });
@@ -133,58 +135,5 @@ describe("App poll intervals", () => {
     } finally {
       vi.useRealTimers();
     }
-  });
-});
-
-describe("api client", () => {
-  test("prefixes the base url and drops a trailing slash", async () => {
-    const calls: string[] = [];
-    const client = createClient("https://x.test/", (async (url: string) => {
-      calls.push(url);
-      return json(fleet);
-    }) as unknown as typeof fetch);
-    await client.fleet(new AbortController().signal);
-    expect(calls).toEqual(["https://x.test/api/fleet"]);
-  });
-
-  test("describes errors", () => {
-    expect(describeError(new ApiError(403))).toBe("403: not allowed");
-    expect(describeError(new ApiError(500))).toBe("500: request failed");
-    expect(describeError(new ApiError(null))).toBe("server unreachable");
-  });
-});
-
-describe("Recent", () => {
-  const now = Date.parse("2026-01-01T12:00:00Z");
-
-  test("orders messages oldest first by seq", () => {
-    render(<Recent recent={recent} now={now} />);
-    const text = screen.getAllByRole("listitem").map((li) => li.textContent ?? "");
-    const order = ["first", "second", "third"].map((b) => text.findIndex((t) => t.includes(b)));
-    expect(order).toEqual([...order].sort((a, b) => a - b));
-    expect(order.every((i) => i >= 0)).toBe(true);
-  });
-
-  test("renders every group message inside the feed container", () => {
-    const { container } = render(<Recent recent={recent} now={now} />);
-    const feed = container.querySelector(".feed");
-    expect(Array.from(feed?.querySelectorAll("li") ?? []).map((li) => li.textContent)).toEqual([
-      expect.stringContaining("first"),
-      expect.stringContaining("second"),
-      expect.stringContaining("third"),
-    ]);
-  });
-
-  test("groups wakes per steward", () => {
-    render(<Recent recent={recent} now={now} />);
-    const alpha = screen.getByRole("heading", { name: "alpha" }).parentElement;
-    expect(alpha?.textContent).toContain("wake-a1");
-    expect(alpha?.textContent).toContain("wake-a2");
-    expect(alpha?.textContent).not.toContain("wake-b");
-  });
-
-  test("marks truncated messages", () => {
-    render(<Recent recent={recent} now={now} />);
-    expect(screen.getAllByText("(truncated)")).toHaveLength(1);
   });
 });

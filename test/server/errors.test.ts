@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { commandErrorMessage, replaceHome, spawnErrorMessage } from "../../src/server/errors";
+import { commandErrorMessage, spawnErrorMessage } from "../../src/server/errors";
 
 const homeDir = "/opt/example/home";
 
@@ -48,14 +48,6 @@ describe("spawnErrorMessage", () => {
   test("other errors keep their message with home replaced", () => {
     expect(spawnErrorMessage(new Error(`timed out in ${homeDir}`), "rl", homeDir)).toBe(
       "timed out in ~",
-    );
-  });
-});
-
-describe("replaceHome", () => {
-  test("replaces the home directory only at a path boundary", () => {
-    expect(replaceHome(`${homeDir}/x and ${homeDir}y/z and ${homeDir}`, homeDir)).toBe(
-      `~/x and ${homeDir}y/z and ~`,
     );
   });
 });

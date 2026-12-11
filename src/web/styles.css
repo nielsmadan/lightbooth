@@ -80,18 +80,18 @@ h4 {
   .layout {
     grid-template-columns: minmax(0, 1fr) 20rem;
     grid-template-areas:
-      "alive chat"
+      "fleet chat"
       "recent chat"
-      "tokens chat";
+      "usage chat";
   }
-  .alive {
-    grid-area: alive;
+  .fleet {
+    grid-area: fleet;
   }
   .recent {
     grid-area: recent;
   }
-  .tokens {
-    grid-area: tokens;
+  .usage {
+    grid-area: usage;
   }
 }
 

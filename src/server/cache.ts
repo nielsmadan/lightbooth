@@ -2,49 +2,136 @@ export type CacheResult<T> =
   | { ok: true; value: T; loadedAt: number; staleError: unknown | null }
   | { ok: false; error: unknown; loadedAt: number };
 
-export function refreshingCache<T>(options: {
+export interface CacheOptions<T> {
   ttlMs: number;
   failureTtlMs: number;
+  revalidateWaitMs: number;
   now: () => number;
   load: () => Promise<T>;
-}): () => Promise<CacheResult<T>> {
+}
+
+interface CacheEntry<T> {
+  get(): Promise<CacheResult<T>>;
+  invalidate(): void;
+}
+
+function settledWithin<T>(promise: Promise<T>, ms: number, fallback: T): Promise<T> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => resolve(fallback), ms);
+    void promise.then((value) => {
+      clearTimeout(timer);
+      resolve(value);
+    });
+  });
+}
+
+function cacheEntry<T>(options: CacheOptions<T>): CacheEntry<T> {
   let good: { value: T; loadedAt: number } | null = null;
   let failure: { error: unknown; at: number } | null = null;
-  let inflight: Promise<CacheResult<T>> | null = null;
+  let validUntil = Number.NEGATIVE_INFINITY;
+  let outdated = false;
+  let generation = 0;
+  let inflight: { generation: number; result: Promise<CacheResult<T>> } | null = null;
 
   const current = (): CacheResult<T> | null => {
-    if (failure) {
-      if (good) return { ok: true, ...good, staleError: failure.error };
-      return { ok: false, error: failure.error, loadedAt: failure.at };
-    }
-    return good ? { ok: true, ...good, staleError: null } : null;
+    if (good) return { ok: true, ...good, staleError: failure ? failure.error : null };
+    return failure ? { ok: false, error: failure.error, loadedAt: failure.at } : null;
   };
 
-  const reload = async (): Promise<CacheResult<T>> => {
+  const reload = async (startedFor: number): Promise<CacheResult<T>> => {
     try {
-      const value = await Promise.resolve().then(options.load);
-      good = { value, loadedAt: options.now() };
+      const value = await options.load();
+      const at = options.now();
+      good = { value, loadedAt: at };
       failure = null;
+      if (startedFor === generation) {
+        validUntil = at + options.ttlMs;
+        outdated = false;
+      }
       return { ok: true, ...good, staleError: null };
     } catch (error) {
-      failure = { error, at: options.now() };
+      const at = options.now();
+      failure = { error, at };
+      if (startedFor === generation) validUntil = at + options.failureTtlMs;
       if (good) return { ok: true, ...good, staleError: error };
-      return { ok: false, error, loadedAt: failure.at };
+      return { ok: false, error, loadedAt: at };
     }
   };
 
-  return () => {
-    const t = options.now();
-    const result = current();
-    if (failure && t - failure.at < options.failureTtlMs && result) return Promise.resolve(result);
-    if (!failure && good && t - good.loadedAt < options.ttlMs && result) {
-      return Promise.resolve(result);
-    }
-    if (!inflight) {
-      inflight = reload().finally(() => {
-        inflight = null;
+  const refresh = (): Promise<CacheResult<T>> => {
+    if (inflight?.generation === generation) return inflight.result;
+    const startedFor = generation;
+    const previous = inflight?.result ?? Promise.resolve();
+    const result: Promise<CacheResult<T>> = previous
+      .then(() => reload(startedFor))
+      .finally(() => {
+        if (inflight?.result === result) inflight = null;
       });
+    inflight = { generation: startedFor, result };
+    return result;
+  };
+
+  const get = (): Promise<CacheResult<T>> => {
+    const result = current();
+    if (result && options.now() < validUntil) return Promise.resolve(result);
+    const refreshed = refresh();
+    if (result?.ok && !outdated) return settledWithin(refreshed, options.revalidateWaitMs, result);
+    return refreshed;
+  };
+
+  const invalidate = (): void => {
+    generation += 1;
+    outdated = true;
+    validUntil = Number.NEGATIVE_INFINITY;
+  };
+
+  return { get, invalidate };
+}
+
+export function refreshingCache<T>(options: CacheOptions<T>): () => Promise<CacheResult<T>> {
+  return cacheEntry(options).get;
+}
+
+export interface VersionedCache<T> {
+  get(key: string, version: number): Promise<CacheResult<T>>;
+  retain(keys: readonly string[]): void;
+}
+
+export function versionedCache<T>(
+  options: Omit<CacheOptions<T>, "load"> & {
+    load: (key: string) => Promise<T>;
+    observer?: (key: string) => (result: CacheResult<T>) => void;
+  },
+): VersionedCache<T> {
+  const entries = new Map<
+    string,
+    { version: number; cache: CacheEntry<T>; observe: (result: CacheResult<T>) => void }
+  >();
+
+  const entryFor = (key: string, version: number) => {
+    const existing = entries.get(key);
+    if (existing) {
+      if (existing.version !== version) existing.cache.invalidate();
+      return { ...existing, version };
     }
-    return inflight;
+    return {
+      version,
+      cache: cacheEntry({ ...options, load: () => options.load(key) }),
+      observe: options.observer?.(key) ?? (() => {}),
+    };
+  };
+
+  return {
+    get: async (key, version) => {
+      const entry = entryFor(key, version);
+      entries.set(key, entry);
+      const result = await entry.cache.get();
+      entry.observe(result);
+      return result;
+    },
+    retain: (keys) => {
+      const keep = new Set(keys);
+      for (const key of entries.keys()) if (!keep.has(key)) entries.delete(key);
+    },
   };
 }

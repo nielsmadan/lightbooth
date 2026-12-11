@@ -1,4 +1,22 @@
-export type SourceName = "bellhop" | "hooklinesinker" | "callboard" | "ringleader";
+export const SOURCES = ["bellhop", "hooklinesinker", "callboard", "ringleader"] as const;
+
+export type SourceName = (typeof SOURCES)[number];
+
+export const HARNESSES = ["claude", "codex", "pi"] as const;
+
+export type Harness = (typeof HARNESSES)[number];
+
+export type Open<Known extends string> = Known | (string & {});
+
+export type Phase = "idle" | "working" | "permission" | "compacting" | "unknown";
+
+export type BindingState = "starting" | "live" | "failed";
+
+export type QuotaWindowName = "5h" | "weekly";
+
+export interface ErrorBody {
+  error: string;
+}
 
 export interface SourceError {
   source: SourceName;
@@ -12,9 +30,9 @@ export type Sourced<T> =
 
 export interface SessionView {
   id: string;
-  harness: string;
+  harness: Open<Harness>;
   title: string | null;
-  phase: string;
+  phase: Open<Phase>;
   lastEvent: string | null;
   observedAt: string;
   startedAt: string | null;
@@ -28,9 +46,9 @@ export interface SessionView {
 
 export interface StewardView {
   name: string;
-  harness: string | null;
+  harness: Open<Harness> | null;
   configured: boolean;
-  bindingState: string | null;
+  bindingState: Open<BindingState> | null;
   cause: string | null;
   detail: string | null;
   sessionId: string | null;
@@ -59,7 +77,7 @@ export interface ChatMessage {
   body: string;
   createdAt: string;
   parentId: string | null;
-  truncated: boolean;
+  bodyTruncated: boolean;
 }
 
 export interface GroupView {
@@ -79,7 +97,7 @@ export interface ClockWake {
 export interface RecentResponse {
   serverTime: string;
   group: Sourced<GroupView>;
-  clock: Sourced<ClockWake[]>;
+  clock: Sourced<ClockWake[]> | null;
 }
 
 export interface UsageDay {
@@ -87,27 +105,32 @@ export interface UsageDay {
   tokens: number;
 }
 
-export interface UsageBySource {
-  source: string;
+export interface UsageByHarness {
+  harness: Open<Harness>;
   tokens: number;
   cost: number | null;
   costPartial: boolean;
+}
+
+export interface UsageHomeView {
+  harness: Harness;
+  dir: string;
 }
 
 export interface UsageTotals {
   since: string;
   days: number;
-  homes: string[];
+  homes: UsageHomeView[];
   tokens: number;
   cost: number | null;
   costPartial: boolean;
   perDay: UsageDay[];
-  perSource: UsageBySource[];
+  perHarness: UsageByHarness[];
 }
 
 export interface QuotaWindow {
-  provider: string;
-  window: string;
+  harness: Open<Harness>;
+  window: Open<QuotaWindowName>;
   usedPercent: number;
   windowMinutes: number;
   resetsAt: string;

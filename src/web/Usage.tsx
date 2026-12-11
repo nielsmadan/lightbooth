@@ -48,10 +48,10 @@ function Totals({ totals }: { totals: UsageTotals }) {
       </ul>
       <h4>Per harness</h4>
       <ul className="plain">
-        {totals.perSource.map((s) => (
-          <li key={s.source}>
-            <strong>{s.source}</strong> {number.format(s.tokens)} tokens,{" "}
-            {cost(s.cost, s.costPartial)}
+        {totals.perHarness.map((h) => (
+          <li key={h.harness}>
+            <strong>{h.harness}</strong> {number.format(h.tokens)} tokens,{" "}
+            {cost(h.cost, h.costPartial)}
           </li>
         ))}
       </ul>
@@ -64,11 +64,11 @@ function Quotas({ quotas, now }: { quotas: QuotaWindow[]; now: number }) {
   return (
     <ul className="bars quotas">
       {quotas.map((q) => (
-        <li key={`${q.provider}/${q.window}`}>
+        <li key={`${q.harness}/${q.window}`}>
           <span className="label">
-            {q.provider} {q.window}
+            {q.harness} {q.window}
           </span>
-          <Bar fraction={q.usedPercent / 100} label={`${q.provider} ${q.window} used`} />
+          <Bar fraction={q.usedPercent / 100} label={`${q.harness} ${q.window} used`} />
           <span className="value">{Math.round(q.usedPercent)}%</span>
           <span className="muted" title={clockTime(q.resetsAt)}>
             resets {until(q.resetsAt, now)}
@@ -79,10 +79,10 @@ function Quotas({ quotas, now }: { quotas: QuotaWindow[]; now: number }) {
   );
 }
 
-export function Tokens({ usage, now }: { usage: UsageResponse; now: number }) {
+export function Usage({ usage, now }: { usage: UsageResponse; now: number }) {
   return (
-    <section className="tokens" aria-labelledby="tokens-h">
-      <h2 id="tokens-h">Tokens</h2>
+    <section className="usage" aria-labelledby="usage-h">
+      <h2 id="usage-h">Tokens</h2>
       <Part part={usage.totals} now={now}>
         {(totals) => <Totals totals={totals} />}
       </Part>
