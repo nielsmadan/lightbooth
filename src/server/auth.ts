@@ -1,18 +1,26 @@
-import type { MiddlewareHandler } from "hono";
+import { isIPv4 } from "node:net";
+import type { Context, MiddlewareHandler } from "hono";
 import { LOOPBACK_HOSTS } from "./config";
 import { errorResponse } from "./http";
 
-export interface Allowlists {
-  allowedHosts: readonly string[];
-  allowedLogins: readonly string[];
+export type Access =
+  | { auth: "tailscale"; allowedHosts: readonly string[]; allowedLogins: readonly string[] }
+  | { auth: "local" };
+
+export type PeerAddress = (c: Context) => string | undefined;
+
+function hostnameOf(hostHeader: string): string {
+  const host = hostHeader.trim().toLowerCase();
+  return host.startsWith("[") ? host.slice(1, host.indexOf("]")) : host.replace(/:\d*$/, "");
+}
+
+export function loopbackHost(hostHeader: string): boolean {
+  return LOOPBACK_HOSTS.includes(hostnameOf(hostHeader));
 }
 
 export function hostAllowed(hostHeader: string, allowedHosts: readonly string[]): boolean {
-  const host = hostHeader.trim().toLowerCase();
-  const hostname = host.startsWith("[")
-    ? host.slice(1, host.indexOf("]"))
-    : host.replace(/:\d*$/, "");
-  if (LOOPBACK_HOSTS.includes(hostname)) return true;
+  if (loopbackHost(hostHeader)) return true;
+  const hostname = hostnameOf(hostHeader);
   return allowedHosts.some((pattern) =>
     pattern.startsWith("*.")
       ? hostname.endsWith(pattern.slice(1)) && hostname.length > pattern.length - 1
@@ -28,15 +36,31 @@ export function loginAllowed(
   return login !== undefined && login !== "" && allowedLogins.includes(login);
 }
 
-export function requireAccess(allowlists: Allowlists): MiddlewareHandler {
+export function loopbackPeer(address: string | undefined): boolean {
+  const lower = address?.toLowerCase() ?? "";
+  const ipv4 = lower.startsWith("::ffff:") ? lower.slice("::ffff:".length) : lower;
+  return lower === "::1" || (isIPv4(ipv4) && ipv4.startsWith("127."));
+}
+
+const hostOf = (c: Context): string => c.req.header("host") ?? new URL(c.req.url).host;
+
+function refusal(c: Context, access: Access, peerAddress: PeerAddress): string | null {
+  if (access.auth === "local") {
+    if (!loopbackPeer(peerAddress(c))) return "forbidden: peer not loopback";
+    if (!loopbackHost(hostOf(c))) return "forbidden: host not loopback";
+    return null;
+  }
+  if (!hostAllowed(hostOf(c), access.allowedHosts)) return "forbidden: host not allowed";
+  if (!loginAllowed(c.req.header("tailscale-user-login"), access.allowedLogins)) {
+    return "forbidden: login not allowed";
+  }
+  return null;
+}
+
+export function requireAccess(access: Access, peerAddress: PeerAddress): MiddlewareHandler {
   return async (c, next) => {
-    const host = c.req.header("host") ?? new URL(c.req.url).host;
-    if (!hostAllowed(host, allowlists.allowedHosts)) {
-      return errorResponse(c, 403, "forbidden: host not allowed");
-    }
-    if (!loginAllowed(c.req.header("tailscale-user-login"), allowlists.allowedLogins)) {
-      return errorResponse(c, 403, "forbidden: login not allowed");
-    }
+    const refused = refusal(c, access, peerAddress);
+    if (refused !== null) return errorResponse(c, 403, refused);
     await next();
   };
 }

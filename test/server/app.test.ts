@@ -67,6 +67,7 @@ function setup(appConfig = config) {
   const app = createApp({
     config: appConfig,
     runners: { bellhop: runner, hooklinesinker: runner, callboard: runner, ringleader: runner },
+    peerAddress: () => "127.0.0.1",
     now: () => {
       if (clockBroken) throw new Error("clock broke");
       return t;
@@ -124,6 +125,14 @@ describe("auth", () => {
     const { get } = setup();
     const res = await get("/api/fleet", { Host: "x.tailnet-example.ts.net" });
     expect(res.status).toBe(200);
+  });
+
+  test("local mode serves /api/fleet to a loopback browser without the identity header", async () => {
+    const local = parseConfig(`auth = "local"\n[recent]\ngroup = "crew"\n`, homeDir);
+    const { get } = setup(local);
+    const res = await get("/api/fleet", { Host: "localhost:7480", "Tailscale-User-Login": null });
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as FleetResponse).stewards.ok).toBe(true);
   });
 
   test("static files are behind auth too", async () => {

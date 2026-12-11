@@ -1,13 +1,16 @@
 # Copy to ~/.config/lightbooth/config.toml (or pass --config FILE).
 
+# "local" serves only loopback connections with a loopback Host and no login check (no Tailscale needed).
+# auth = "local"
+
 # Loopback address to bind; only 127.0.0.1, ::1 and localhost (binds 127.0.0.1) are accepted.
 # The `tailscale serve` target must use this same address.
 bind = "127.0.0.1"
 # TCP port; 0 picks a free one.
 port = 7480
-# Required: Tailscale logins allowed to read the API (matched case-insensitively).
+# Required in tailscale mode: Tailscale logins allowed to read the API (matched case-insensitively).
 allowed_logins = ["you@example.com"]
-# Host header patterns accepted besides loopback.
+# Host header patterns accepted besides loopback (tailscale mode only).
 allowed_hosts = ["*.ts.net"]
 
 [recent]

@@ -1,6 +1,12 @@
 import { Hono } from "hono";
 import { describe, expect, test } from "vitest";
-import { hostAllowed, loginAllowed, requireAccess } from "../../src/server/auth";
+import {
+  hostAllowed,
+  loginAllowed,
+  loopbackHost,
+  loopbackPeer,
+  requireAccess,
+} from "../../src/server/auth";
 
 const LOGIN = "you@example.com";
 
@@ -41,9 +47,48 @@ describe("loginAllowed", () => {
   });
 });
 
-describe("requireAccess", () => {
+describe("loopbackHost", () => {
+  test.each([
+    ["127.0.0.1", true],
+    ["127.0.0.1:7480", true],
+    ["localhost", true],
+    ["LocalHost:7480", true],
+    ["[::1]:7480", true],
+    ["[::1]", true],
+    ["x.tailnet-example.ts.net", false],
+    ["127.0.0.1.example", false],
+    ["localhost.example:7480", false],
+  ])("%s is %s", (host, loopback) => {
+    expect(loopbackHost(host)).toBe(loopback);
+  });
+});
+
+describe("loopbackPeer", () => {
+  test.each([
+    ["127.0.0.1", true],
+    ["127.8.9.10", true],
+    ["::1", true],
+    ["::ffff:127.0.0.1", true],
+    ["::FFFF:127.0.0.1", true],
+    ["100.64.0.1", false],
+    ["::ffff:100.64.0.1", false],
+    ["fd7a:115c:a1e0::1", false],
+    ["128.0.0.1", false],
+    ["", false],
+    [undefined, false],
+  ])("%s is %s", (address, loopback) => {
+    expect(loopbackPeer(address)).toBe(loopback);
+  });
+});
+
+describe("requireAccess in tailscale mode", () => {
   const app = new Hono();
-  app.use(requireAccess({ allowedHosts: ["*.ts.net"], allowedLogins: [LOGIN] }));
+  app.use(
+    requireAccess(
+      { auth: "tailscale", allowedHosts: ["*.ts.net"], allowedLogins: [LOGIN] },
+      () => undefined,
+    ),
+  );
   app.get("*", (c) => c.text("through"));
   const get = (headers: Record<string, string>) => app.request("/", { headers });
 
@@ -69,5 +114,59 @@ describe("requireAccess", () => {
       headers: { "Tailscale-User-Login": LOGIN },
     });
     expect(await res.json()).toEqual({ error: "forbidden: host not allowed" });
+  });
+});
+
+describe("requireAccess in local mode", () => {
+  function localApp(peer: string | undefined) {
+    const app = new Hono();
+    app.use(requireAccess({ auth: "local" }, () => peer));
+    app.get("*", (c) => c.text("through"));
+    return (host: string) => app.request("/", { headers: { Host: host } });
+  }
+
+  test.each([
+    ["a browser on the machine at 127.0.0.1:7480", "127.0.0.1", "127.0.0.1:7480"],
+    ["a browser on the machine at localhost:7480", "127.0.0.1", "localhost:7480"],
+    ["a browser on the machine at localhost:7480 over IPv6", "::1", "localhost:7480"],
+    ["a browser on the machine at 127.0.0.1:7480 over IPv6", "::1", "127.0.0.1:7480"],
+    ["an SSH tunnel to localhost", "127.0.0.1", "localhost"],
+    ["a request to [::1]:7480", "::1", "[::1]:7480"],
+    ["an IPv4-mapped loopback peer", "::ffff:127.0.0.1", "127.0.0.1:7480"],
+  ])("%s reaches the route without a login", async (_, peer, host) => {
+    const res = await localApp(peer)(host);
+    expect(res.status).toBe(200);
+    expect(await res.text()).toBe("through");
+  });
+
+  test("a non-loopback peer is a 403 JSON error", async () => {
+    const res = await localApp("100.64.0.1")("127.0.0.1:7480");
+    expect(res.status).toBe(403);
+    expect(await res.json()).toEqual({ error: "forbidden: peer not loopback" });
+  });
+
+  test("a missing peer address is a 403 JSON error", async () => {
+    const res = await localApp(undefined)("127.0.0.1:7480");
+    expect(res.status).toBe(403);
+    expect(await res.json()).toEqual({ error: "forbidden: peer not loopback" });
+  });
+
+  test.each(["lightbooth.tailnet-example.ts.net", "evil.example:7480"])(
+    "Host %s from a loopback peer is a 403 JSON error",
+    async (host) => {
+      const res = await localApp("127.0.0.1")(host);
+      expect(res.status).toBe(403);
+      expect(await res.json()).toEqual({ error: "forbidden: host not loopback" });
+    },
+  );
+
+  test("a login header does not get a tailnet host through", async () => {
+    const app = new Hono();
+    app.use(requireAccess({ auth: "local" }, () => "127.0.0.1"));
+    app.get("*", (c) => c.text("through"));
+    const res = await app.request("/", {
+      headers: { Host: "lightbooth.tailnet-example.ts.net", "Tailscale-User-Login": LOGIN },
+    });
+    expect(await res.json()).toEqual({ error: "forbidden: host not loopback" });
   });
 });

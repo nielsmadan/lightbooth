@@ -23,6 +23,7 @@ function configError(text: string): ConfigError {
 describe("parseConfig", () => {
   test("fills defaults for a minimal config", () => {
     expect(parseConfig(minimal, homeDir)).toEqual({
+      auth: "tailscale",
       bind: "127.0.0.1",
       port: 7480,
       allowedLogins: ["you@example.com"],
@@ -41,6 +42,7 @@ describe("parseConfig", () => {
   test("reads every key and expands ~ in homes and commands", () => {
     const config = parseConfig(
       `
+auth = "tailscale"
 bind = "::1"
 port = 0
 allowed_logins = ["You@Example.com"]
@@ -64,6 +66,7 @@ ringleader = "/opt/example/bin/rl"
       homeDir,
     );
     expect(config).toEqual({
+      auth: "tailscale",
       bind: "::1",
       port: 0,
       allowedLogins: ["you@example.com"],
@@ -90,6 +93,49 @@ ringleader = "/opt/example/bin/rl"
   test("allowed_logins must not be empty", () => {
     const error = configError('allowed_logins = []\n[recent]\ngroup = "crew"\n');
     expect(error.message).toMatch(/^allowed_logins: /);
+  });
+
+  test("auth defaults to tailscale", () => {
+    expect(parseConfig(minimal, homeDir).auth).toBe("tailscale");
+  });
+
+  test("an unknown auth mode names the allowed ones", () => {
+    expect(configError(`auth = "none"\n${minimal}`).message).toBe(
+      'auth: must be one of "tailscale", "local"',
+    );
+  });
+
+  test("tailscale mode requires allowed_logins", () => {
+    const error = configError('auth = "tailscale"\n[recent]\ngroup = "crew"\n');
+    expect(error.message).toMatch(/^allowed_logins: /);
+  });
+
+  test("local mode parses without allowed_logins", () => {
+    expect(parseConfig('auth = "local"\n[recent]\ngroup = "crew"\n', homeDir)).toEqual({
+      auth: "local",
+      bind: "127.0.0.1",
+      port: 7480,
+      recent: { group: "crew", clockHandle: null },
+      usage: { days: 7, homes: [] },
+      commands: {
+        bellhop: "bellhop",
+        hooklinesinker: "hooklinesinker",
+        callboard: "callboard",
+        ringleader: "rl",
+      },
+    });
+  });
+
+  test("local mode accepts and drops allowed_logins and allowed_hosts", () => {
+    const config = parseConfig(`auth = "local"\nallowed_hosts = ["*.ts.net"]\n${minimal}`, homeDir);
+    expect(config).toMatchObject({ auth: "local", recent: { group: "crew" } });
+    expect(Object.keys(config)).toEqual(["auth", "bind", "port", "recent", "usage", "commands"]);
+  });
+
+  test("local mode keeps the loopback-only bind check", () => {
+    expect(
+      configError('auth = "local"\nbind = "0.0.0.0"\n[recent]\ngroup = "crew"\n').message,
+    ).toMatch(/^bind: must be a loopback address/);
   });
 
   test("a missing group is reported", () => {

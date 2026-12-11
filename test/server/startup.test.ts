@@ -3,6 +3,7 @@ import { resolve } from "node:path";
 import { describe, expect, test } from "vitest";
 import { parseConfig } from "../../src/server/config";
 import {
+  authModeLine,
   listeningLine,
   preflightLines,
   resolveCommand,
@@ -187,6 +188,17 @@ describe("server", () => {
     expect(serverErrorMessage(new Error("listen EACCES"), config)).toBe(
       "server error: listen EACCES",
     );
+  });
+
+  test("local mode announces itself and what it accepts", () => {
+    const local = parseConfig('auth = "local"\n[recent]\ngroup = "crew"\n', homeDir);
+    expect(authModeLine(local)).toBe(
+      'WARNING: auth = "local": no login check; any request from a loopback peer with a loopback Host (127.0.0.1, ::1, localhost) is served; allowed_logins and allowed_hosts are ignored if set',
+    );
+  });
+
+  test("tailscale mode adds no auth line", () => {
+    expect(authModeLine(config)).toBeNull();
   });
 
   test("the listening line brackets an IPv6 bind address", () => {

@@ -13,49 +13,67 @@ export const LOOPBACK_HOSTS = ["127.0.0.1", "::1", "localhost"];
 
 const nonEmpty = z.string().min(1);
 
+const AUTH_MODES = ["tailscale", "local"] as const;
+
 function configSchema(homeDir: string) {
   const path = nonEmpty.transform((value) => expandHome(value, homeDir));
   const lowercase = nonEmpty.transform((value) => value.toLowerCase());
-  return camelKeys(
+  const common = {
+    bind: nonEmpty
+      .refine((bind) => LOOPBACK_HOSTS.includes(bind), {
+        message: `must be a loopback address (${LOOPBACK_HOSTS.join(", ")})`,
+      })
+      .default("127.0.0.1")
+      // Node binds "localhost" to ::1 only on macOS, which `tailscale serve http://127.0.0.1:PORT` cannot reach.
+      .transform((bind) => (bind === "localhost" ? "127.0.0.1" : bind)),
+    port: z.number().int().min(0).max(65535).default(7480),
+    recent: camelKeys(z.object({ group: nonEmpty, clock_handle: orNull(nonEmpty) }).strict()),
+    usage: z
+      .object({
+        days: z.number().int().min(1).max(90).default(7),
+        homes: z
+          .array(
+            usageHomeSchema.transform((home) => ({
+              ...home,
+              dir: expandHome(home.dir, homeDir),
+            })),
+          )
+          .default([]),
+      })
+      .strict()
+      .prefault({}),
+    commands: z
+      .object({
+        bellhop: path.default("bellhop"),
+        hooklinesinker: path.default("hooklinesinker"),
+        callboard: path.default("callboard"),
+        ringleader: path.default("rl"),
+      })
+      .strict()
+      .prefault({}),
+  };
+  const tailscale = camelKeys(
     z
       .object({
-        bind: nonEmpty
-          .refine((bind) => LOOPBACK_HOSTS.includes(bind), {
-            message: `must be a loopback address (${LOOPBACK_HOSTS.join(", ")})`,
-          })
-          .default("127.0.0.1")
-          // Node binds "localhost" to ::1 only on macOS, which `tailscale serve http://127.0.0.1:PORT` cannot reach.
-          .transform((bind) => (bind === "localhost" ? "127.0.0.1" : bind)),
-        port: z.number().int().min(0).max(65535).default(7480),
+        auth: z.literal("tailscale").default("tailscale"),
         allowed_logins: z.array(lowercase).min(1),
         allowed_hosts: z.array(lowercase).default(["*.ts.net"]),
-        recent: camelKeys(z.object({ group: nonEmpty, clock_handle: orNull(nonEmpty) }).strict()),
-        usage: z
-          .object({
-            days: z.number().int().min(1).max(90).default(7),
-            homes: z
-              .array(
-                usageHomeSchema.transform((home) => ({
-                  ...home,
-                  dir: expandHome(home.dir, homeDir),
-                })),
-              )
-              .default([]),
-          })
-          .strict()
-          .prefault({}),
-        commands: z
-          .object({
-            bellhop: path.default("bellhop"),
-            hooklinesinker: path.default("hooklinesinker"),
-            callboard: path.default("callboard"),
-            ringleader: path.default("rl"),
-          })
-          .strict()
-          .prefault({}),
+        ...common,
       })
       .strict(),
   );
+  const local = z
+    .object({
+      auth: z.literal("local"),
+      allowed_logins: z.array(z.string()).optional(),
+      allowed_hosts: z.array(z.string()).optional(),
+      ...common,
+    })
+    .strict()
+    .transform(({ allowed_logins, allowed_hosts, ...rest }) => rest);
+  return z.discriminatedUnion("auth", [tailscale, local], {
+    error: `must be one of ${AUTH_MODES.map((mode) => `"${mode}"`).join(", ")}`,
+  });
 }
 
 export type Config = z.output<ReturnType<typeof configSchema>>;

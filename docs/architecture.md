@@ -45,7 +45,7 @@ A failed command's message is the JSON error's `error.message` if stdout parses 
 | ---------------------------------------------- | ---------------------------------------------------------------------------------------- |
 | `main.ts`, `startup.ts`                        | arguments, config loading, preflight lines, the runner pools, listening and shutdown     |
 | `app.ts`                                       | `createApp`: wires the middleware, the three routes, static files and the error handlers |
-| `auth.ts`                                      | the Host and login allowlists as middleware                                              |
+| `auth.ts`                                      | the access checks of both auth modes as middleware                                       |
 | `static.ts`                                    | serving the built UI from the web root; a path or symlink that leads outside it is 404   |
 | `feeds.ts`                                     | `createFeeds`: one cache per command, the history cache and the usage runs               |
 | `routes.ts`                                    | one function per route: read the feeds it needs and assemble the response                |
@@ -125,14 +125,27 @@ Every CLI runs through a runner from `src/server/run.ts`, one pool per source:
 
 ## Auth model
 
-Every route, static files included, passes two checks in order (`src/server/auth.ts`), and either failing returns a 403 with a JSON error body:
+Every route, static files included, passes the checks of the configured `auth` mode (`src/server/auth.ts`), and a failed check returns a 403 with a JSON error body. In both modes the server refuses to start unless `bind` is loopback, so nothing off the machine reaches the port except through something running on it (`tailscale serve`, an SSH tunnel).
+
+### Tailscale mode (default)
+
+Two checks, in order:
 
 1. **Host.** The `Host` header's hostname must be loopback or match `allowed_hosts` (`*.` matches any subdomain). This stops DNS rebinding: a web page cannot make a browser send `evil.example` requests to the loopback port and read the answer.
 2. **Login.** `Tailscale-User-Login`, lower-cased, must equal an entry of `allowed_logins`.
 
-The server refuses to start unless `bind` is loopback, so the only network path in is `tailscale serve`. Serve strips identity headers a client supplies and sets them itself for untagged tailnet users. It sends none for tagged devices or for requests from the serving machine itself, and those get 403 here. There is no bypass flag.
+The only network path in is `tailscale serve`. Serve strips identity headers a client supplies and sets them itself for untagged tailnet users. It sends none for tagged devices or for requests from the serving machine itself, and those get 403 here. There is no bypass flag.
 
 Local processes are trusted. Any local process can reach the port and send the header, but it can already run the same CLIs directly.
+
+### Local mode
+
+`auth = "local"` is for a machine without Tailscale: a browser on the machine itself at `http://127.0.0.1:7480` or `http://localhost:7480`, or one elsewhere through an SSH tunnel to the port. No identity header is read, and `allowed_logins` and `allowed_hosts` are ignored. Two checks, in order:
+
+1. **Peer.** The TCP peer address must be loopback: `127.0.0.0/8`, `::1` or `::ffff:127.x.x.x`. `main.ts` reads it with `getConnInfo` from `@hono/node-server/conninfo` and passes the lookup to `createApp` as `peerAddress`, so tests supply their own. A request without a peer address is refused.
+2. **Host.** The `Host` header's hostname must be `127.0.0.1`, `::1` or `localhost`. This is the DNS-rebinding guard, and since `allowed_hosts` is not consulted it also refuses requests relayed by `tailscale serve`, whose `Host` is the tailnet name.
+
+Local mode trusts every process on the machine and anyone who can open an SSH tunnel to it, the same set that can already run the fleet CLIs. The server logs one `WARNING: auth = "local"` line at startup.
 
 ## Why the UI talks only to `/api`
 

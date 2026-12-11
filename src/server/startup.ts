@@ -1,6 +1,6 @@
 import { basename, delimiter, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { type Config, ConfigError, defaultConfigPath, parseConfig } from "./config";
+import { type Config, ConfigError, defaultConfigPath, LOOPBACK_HOSTS, parseConfig } from "./config";
 import { type ResolveDir, usageHomeProblem } from "./harness";
 import { expandHome, replaceHome } from "./paths";
 import { VERSION } from "./version";
@@ -116,6 +116,12 @@ export function preflightLines(
       ? `preflight ${name}: missing (${replaceHome(executable, io.homeDir)})`
       : `preflight ${name}: found (${replaceHome(found, io.homeDir)})`;
   });
+}
+
+export function authModeLine(config: Config): string | null {
+  return config.auth === "local"
+    ? `WARNING: auth = "local": no login check; any request from a loopback peer with a loopback Host (${LOOPBACK_HOSTS.join(", ")}) is served; allowed_logins and allowed_hosts are ignored if set`
+    : null;
 }
 
 export function serverErrorMessage(error: NodeJS.ErrnoException, config: Config): string {

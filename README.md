@@ -4,7 +4,7 @@ A read-only web view of a Slime Mold fleet: is it alive and well, what happened 
 
 ## Scope and goal
 
-Lightbooth shows three panels for a fleet of agents (stewards are bellhop agents; the scheduler, or clock, is the callboard handle that wakes them): **Alive** (each steward's binding and session, other sessions on the machine, health checks), **Recently** (the latest messages in one callboard group chat and the last scheduler wake-up per steward) and **Tokens** (token and cost totals for the last few days, plus rate-limit windows). It is served on a tailnet only, behind `tailscale serve`. It only reads: it sends no messages, approves nothing and starts nothing.
+Lightbooth shows three panels for a fleet of agents (stewards are bellhop agents; the scheduler, or clock, is the callboard handle that wakes them): **Alive** (each steward's binding and session, other sessions on the machine, health checks), **Recently** (the latest messages in one callboard group chat and the last scheduler wake-up per steward) and **Tokens** (token and cost totals for the last few days, plus rate-limit windows). It is served on a tailnet behind `tailscale serve`, or in [local mode](#local-mode) only to the machine itself. It only reads: it sends no messages, approves nothing and starts nothing.
 
 All data comes from the `--json` output of the fleet's own CLIs: bellhop, hooklinesinker, callboard and ringleader. Lightbooth never opens their SQLite files or private state.
 
@@ -26,7 +26,7 @@ All data comes from the `--json` output of the fleet's own CLIs: bellhop, hookli
   - hooklinesinker with `sessions --json` and `doctor --json` (protocol 1).
   - callboard 0.3.0 or newer, for `admin conversations --json` and `admin history --json`.
   - ringleader (`rl`) with `usage --json` and `usage windows --json`.
-- Tailscale on the machine, to serve the port to your tailnet.
+- Tailscale on the machine, to serve the port to your tailnet (not needed in [local mode](#local-mode)).
 
 A source whose CLI is missing or fails only degrades its own part of the page; the other panels keep working. Each CLI has its own small pool of runner slots, so a hung CLI delays only its own commands. Once a part has loaded, a request for an expired value waits at most 2 seconds for the refresh and otherwise gets the previous value, so a slow CLI does not hold up a page either.
 
@@ -47,6 +47,7 @@ The launcher follows symlinks to find `lib/server.mjs`. It runs `node` from `PAT
 Copy `config.example.toml` to `$XDG_CONFIG_HOME/lightbooth/config.toml` (default `~/.config/lightbooth/config.toml`), or pass `--config FILE`. A missing or invalid config is a fatal error with exit code 2; unknown keys are rejected. Three keys of 0.1.0 were renamed, and the error for an old one names its new name: `host` is now `bind`, `[commands] rl` is now `[commands] ringleader`, and `source` in `[[usage.homes]]` is now `harness`.
 
 ```toml
+auth = "tailscale"
 bind = "127.0.0.1"
 port = 7480
 allowed_logins = ["you@example.com"]
@@ -63,17 +64,18 @@ days = 7
 bellhop = "bellhop"
 ```
 
-| Key                     | Meaning                                                                                                                                                                               |
-| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `bind`                  | Address to bind. Only `127.0.0.1`, `::1` and `localhost` (which binds `127.0.0.1`) are accepted. Default `127.0.0.1`.                                                                 |
-| `port`                  | TCP port; `0` picks a free one. Default `7480`.                                                                                                                                       |
-| `allowed_logins`        | Required. Tailscale logins allowed to read anything, matched case-insensitively.                                                                                                      |
-| `allowed_hosts`         | Host header patterns accepted besides loopback. `*.` matches any subdomain. Default `["*.ts.net"]`.                                                                                   |
-| `[recent] group`        | Required. Name of the callboard group chat shown in Recently.                                                                                                                         |
-| `[recent] clock_handle` | Optional. The scheduler's callboard handle; its latest wake-up per steward is listed. Omit to hide wake-ups (`/api/recent` then sends `clock: null`).                                 |
-| `[usage] days`          | Days of usage to total, 1 to 90. Default 7.                                                                                                                                           |
-| `[[usage.homes]]`       | Extra harness homes to count, each with `harness` (`claude`, `codex` or `pi`) and `dir`.                                                                                              |
-| `[commands]`            | Paths of `bellhop`, `hooklinesinker`, `callboard` and `ringleader` (default `rl`). A bare name is looked up on `PATH`; anything with a `/` is used as is. A leading `~/` is expanded. |
+| Key                     | Meaning                                                                                                                                                                                     |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `auth`                  | `"tailscale"` (default) checks the Tailscale identity header; `"local"` serves only loopback connections, with no login check (see [Local mode](#local-mode)). Any other value is an error. |
+| `bind`                  | Address to bind. Only `127.0.0.1`, `::1` and `localhost` (which binds `127.0.0.1`) are accepted. Default `127.0.0.1`.                                                                       |
+| `port`                  | TCP port; `0` picks a free one. Default `7480`.                                                                                                                                             |
+| `allowed_logins`        | Required in tailscale mode. Tailscale logins allowed to read anything, matched case-insensitively. Ignored in local mode.                                                                   |
+| `allowed_hosts`         | Host header patterns accepted besides loopback. `*.` matches any subdomain. Default `["*.ts.net"]`. Ignored in local mode.                                                                  |
+| `[recent] group`        | Required. Name of the callboard group chat shown in Recently.                                                                                                                               |
+| `[recent] clock_handle` | Optional. The scheduler's callboard handle; its latest wake-up per steward is listed. Omit to hide wake-ups (`/api/recent` then sends `clock: null`).                                       |
+| `[usage] days`          | Days of usage to total, 1 to 90. Default 7.                                                                                                                                                 |
+| `[[usage.homes]]`       | Extra harness homes to count, each with `harness` (`claude`, `codex` or `pi`) and `dir`.                                                                                                    |
+| `[commands]`            | Paths of `bellhop`, `hooklinesinker`, `callboard` and `ringleader` (default `rl`). A bare name is looked up on `PATH`; anything with a `/` is used as is. A leading `~/` is expanded.       |
 
 ### Harness homes
 
@@ -92,13 +94,27 @@ The `tailscale serve` target must be the address lightbooth binds (`bind`; `loca
 
 On macOS the `tailscale` CLI of the App Store and Standalone apps lives inside the app bundle, at `/Applications/Tailscale.app/Contents/MacOS/Tailscale`; those builds can serve local ports.
 
-How access is decided:
+How access is decided in tailscale mode:
 
 - Lightbooth binds only to loopback and refuses to start otherwise. Only `tailscale serve` can reach it from the network.
 - `tailscale serve` removes any `Tailscale-User-Login` header the client sent and sets its own for untagged tailnet users. Lightbooth requires that header to match `allowed_logins`; otherwise it answers 403 with a JSON body such as `{"error": "forbidden: login not allowed"}`. There is no bypass flag.
-- Tagged devices and a browser on the serving machine itself get no identity header, so they get 403. Open the tailnet URL from another machine.
+- Tagged devices and a browser on the serving machine itself get no identity header, so they get 403. Open the tailnet URL from another machine, or use [local mode](#local-mode).
 - The `Host` header must be loopback or match `allowed_hosts`, otherwise 403. This stops DNS-rebinding pages in a browser from reaching the loopback port.
 - Local processes are trusted. Any process on the machine can reach the port and forge the header, but it could equally run the fleet CLIs directly.
+
+## Local mode
+
+Set `auth = "local"` when the machine has no Tailscale, or to view lightbooth without it:
+
+- **A browser on the machine itself** (at its console or over Screen Sharing): open <http://127.0.0.1:7480> or <http://localhost:7480>.
+- **An SSH tunnel** from another machine: run `ssh -L 7480:127.0.0.1:7480 studio` (with your own host name) and open <http://localhost:7480> there.
+
+In local mode lightbooth reads no identity header and ignores `allowed_logins` and `allowed_hosts`. It serves a request only when both of these hold, and otherwise answers 403 with a JSON error:
+
+- The connection comes from a loopback address (`127.0.0.0/8`, `::1` or an IPv4-mapped `::ffff:127.x.x.x`). Connections through an SSH tunnel arrive from loopback too.
+- The `Host` header names a loopback host (`127.0.0.1`, `[::1]` or `localhost`, with or without a port). This keeps out DNS-rebinding pages, and it refuses requests relayed by `tailscale serve`, whose `Host` is the tailnet name.
+
+Local mode therefore trusts every process on the machine and anyone with an SSH tunnel to it: the same set that can already run the fleet CLIs directly. At startup it logs a `WARNING: auth = "local"` line saying so. Tailscale mode stays the default and is the way to reach lightbooth from the rest of a tailnet.
 
 ## Side effects of reading
 
@@ -119,7 +135,7 @@ just check-dist # unpack the tarball and smoke-test it with stub CLIs
 just release    # cut a signed release tag with curtains; GitHub Actions publishes it
 ```
 
-`just dev` needs a config like any run. The Vite dev server adds the identity header to proxied `/api` requests from `LIGHTBOOTH_DEV_LOGIN`, which must be one of `allowed_logins`; `LIGHTBOOTH_DEV_PORT` changes the server port it proxies to.
+`just dev` needs a config like any run. The Vite dev server adds the identity header to proxied `/api` requests from `LIGHTBOOTH_DEV_LOGIN`, which must be one of `allowed_logins` (local mode needs none); `LIGHTBOOTH_DEV_PORT` changes the server port it proxies to.
 
 Tests use fixtures of real CLI output. Raw captures are made outside the repo and never committed; `scripts/scrub-fixture.mjs` rewrites them to placeholders, keeping only an allowlist of enum-like values, timestamps, day keys and numbers. `test/fixtures.guard.test.ts` fails if a fixture holds any other string. Fixtures named `hand-*` are written by hand for cases not seen live.
 

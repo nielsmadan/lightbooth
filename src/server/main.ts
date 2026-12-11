@@ -1,10 +1,12 @@
 import { accessSync, constants, readFileSync, realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { serve } from "@hono/node-server";
+import { getConnInfo } from "@hono/node-server/conninfo";
 import { createApp } from "./app";
 import type { Config } from "./config";
 import { createSourceRunners, sourceSlots } from "./run";
 import {
+  authModeLine,
   listeningLine,
   preflightLines,
   type StartupEnv,
@@ -55,6 +57,7 @@ function serveApp(config: Config, homeDir: string): void {
   const app = createApp({
     config,
     runners,
+    peerAddress: (c) => getConnInfo(c).remote.address,
     now: Date.now,
     webRoot: webRootOf(import.meta.url),
     log,
@@ -89,6 +92,8 @@ function main(argv: readonly string[]): void {
     isExecutableFile,
   });
   for (const line of lines) log(line);
+  const authLine = authModeLine(outcome.config);
+  if (authLine !== null) log(authLine);
   serveApp(outcome.config, homeDir);
 }
 
