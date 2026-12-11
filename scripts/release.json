@@ -12,7 +12,7 @@
   "stages": [
     {
       "files": ["package.json", "package-lock.json"],
-      "commands": [["npm", "version", "{version}", "--no-git-tag-version"]],
+      "commands": [["npm", "version", "{version}", "--no-git-tag-version", "--allow-same-version"]],
       "checks": [["just", "check-dist"]],
       "message": "chore: release {version}"
     }
