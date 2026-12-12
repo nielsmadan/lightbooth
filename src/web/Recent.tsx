@@ -77,10 +77,10 @@ export function Recent({ recent, now }: { recent: RecentResponse; now: number })
   return (
     <section className="recent" aria-labelledby="recent-h">
       <h2 id="recent-h">Recently</h2>
-      {recent.clock ? (
+      {recent.clockWakes ? (
         <>
           <h3>Clock wakes</h3>
-          <Part part={recent.clock} now={now}>
+          <Part part={recent.clockWakes} now={now}>
             {(wakes) => <Wakes wakes={wakes} />}
           </Part>
         </>

@@ -299,3 +299,169 @@ td {
     grid-template-columns: 5.5rem minmax(0, 1fr) 6.5rem;
   }
 }
+
+.top {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+}
+
+.views {
+  display: flex;
+  gap: 4px;
+}
+
+.views a {
+  color: var(--text);
+  text-decoration: none;
+  padding: 4px 10px;
+  border-radius: 6px;
+}
+
+.views a[aria-current="page"] {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  font-weight: 600;
+}
+
+.clock-layout {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+@media (min-width: 1100px) {
+  .clock-layout {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-areas:
+      "health triggers"
+      "runs runs";
+  }
+  .clock-health {
+    grid-area: health;
+  }
+  .clock-triggers {
+    grid-area: triggers;
+  }
+  .clock-runs {
+    grid-area: runs;
+  }
+}
+
+.dot.bad {
+  background: var(--bad);
+}
+
+.fail-text {
+  color: var(--bad);
+}
+
+.reason {
+  margin: 0 0 6px;
+}
+
+.outcome {
+  padding: 0 6px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  font-size: 0.8rem;
+}
+
+.outcome.ok {
+  color: var(--good);
+  border-color: var(--good);
+}
+
+.outcome.error {
+  color: var(--bad);
+  border-color: var(--bad);
+}
+
+.outcome.pending,
+.outcome.skipped {
+  color: var(--warn-text);
+  border-color: var(--warn-text);
+}
+
+.decision {
+  margin: 0 0 6px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+}
+
+.decision.allowed {
+  border-color: var(--good);
+}
+
+.decision.held {
+  border-color: var(--warn);
+  color: var(--warn-text);
+  font-weight: 600;
+}
+
+ul.triggers,
+ol.actions {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.trigger-item {
+  border-bottom: 1px solid var(--border);
+}
+
+button.trigger {
+  display: block;
+  width: 100%;
+  text-align: left;
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  padding: 6px 2px;
+  cursor: pointer;
+}
+
+button.trigger[aria-expanded="true"] {
+  font-weight: 600;
+}
+
+.trace-id {
+  margin: 0 0 4px;
+  font-size: 0.8rem;
+}
+
+.trace {
+  padding: 0 0 8px 12px;
+  border-left: 2px solid var(--accent);
+  margin-bottom: 8px;
+}
+
+.action-item {
+  padding: 4px 0;
+}
+
+.actions dl,
+dl.links {
+  font-size: 0.85rem;
+  margin-top: 2px;
+}
+
+dl.links {
+  margin-top: 8px;
+}
+
+.older {
+  margin-top: 10px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.older button {
+  font: inherit;
+  padding: 4px 12px;
+}

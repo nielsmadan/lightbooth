@@ -1,0 +1,43 @@
+{
+  "schema_version": 1,
+  "status": "ok",
+  "entries": [
+    {
+      "id": "event:4",
+      "at": 1797000005,
+      "run_id": "example-run-0002",
+      "trigger_id": null,
+      "action": "tick",
+      "target": null,
+      "outcome": "paused",
+      "outcome_class": "skipped",
+      "detail": "text-0002",
+      "decision": "paused"
+    },
+    {
+      "id": "event:3",
+      "at": 1797000004,
+      "run_id": "example-run-0003",
+      "trigger_id": "slot:gamma__20261211-2000",
+      "action": "restart",
+      "target": "gamma",
+      "outcome": "awaiting_exit",
+      "outcome_class": "pending",
+      "detail": null
+    },
+    {
+      "id": "event:2",
+      "at": 1797000003,
+      "run_id": "example-run-0003",
+      "trigger_id": null,
+      "action": "run-start",
+      "target": null,
+      "outcome": "started",
+      "outcome_class": "pending",
+      "detail": null,
+      "job": "clock-tick"
+    }
+  ],
+  "warnings": [],
+  "next_before": null
+}

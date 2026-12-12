@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { ago, clockTime, serverNow, until } from "../../src/web/time";
+import { ago, clockTime, duration, serverNow, unixIso, until } from "../../src/web/time";
 
 describe("time", () => {
   test("serverNow adds local elapsed time to the server time", () => {
@@ -30,5 +30,23 @@ describe("time", () => {
 describe("clockTime", () => {
   test("formats in the given locale and time zone", () => {
     expect(clockTime("2026-03-05T13:07:00Z", "en-US", "UTC")).toBe("Mar 5, 01:07 PM");
+  });
+});
+
+describe("unixIso", () => {
+  test("converts Unix seconds to an ISO time", () => {
+    expect(unixIso(1767268800)).toBe("2026-01-01T12:00:00.000Z");
+  });
+});
+
+describe("duration", () => {
+  test.each([
+    [250, "250 ms"],
+    [4200, "4.2 s"],
+    [42_000, "42 s"],
+    [125_000, "2 min 5 s"],
+    [7_500_000, "2 h 5 min"],
+  ])("formats %d ms as %s", (ms, text) => {
+    expect(duration(ms)).toBe(text);
   });
 });

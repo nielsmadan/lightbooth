@@ -3,7 +3,16 @@ import { type PeerAddress, requireAccess } from "./auth";
 import type { Config } from "./config";
 import { createFeeds, type FeedDeps } from "./feeds";
 import { errorResponse } from "./http";
-import { fleetResponse, recentResponse, usageResponse } from "./routes";
+import {
+  clockLogResponse,
+  clockResponse,
+  clockTraceResponse,
+  clockTriggersResponse,
+  fleetResponse,
+  recentResponse,
+  usageResponse,
+} from "./routes";
+import { isLogCursor } from "./sources/slimemold";
 import { staticFiles } from "./static";
 
 export interface AppDeps extends FeedDeps {
@@ -21,6 +30,20 @@ export function createApp(deps: AppDeps): Hono {
   app.get("/api/fleet", async (c) => c.json(await fleetResponse(feeds, now)));
   app.get("/api/recent", async (c) => c.json(await recentResponse(feeds, config.recent, now)));
   app.get("/api/usage", async (c) => c.json(await usageResponse(feeds, now)));
+  app.get("/api/clock", async (c) => c.json(await clockResponse(feeds, now)));
+  app.get("/api/clock/log", async (c) => {
+    const before = c.req.queries("before") ?? [];
+    const cursor = before.length === 1 ? before[0] : undefined;
+    if (cursor === undefined || !isLogCursor(cursor)) {
+      return errorResponse(c, 400, "before must be one log cursor such as event:123");
+    }
+    return c.json(await clockLogResponse(feeds, cursor, now));
+  });
+  app.get("/api/clock/triggers", async (c) => c.json(await clockTriggersResponse(feeds, now)));
+  app.get("/api/clock/trace/:id", async (c) => {
+    const body = await clockTraceResponse(feeds, c.req.param("id"), now);
+    return body === null ? errorResponse(c, 404, "trigger not found") : c.json(body);
+  });
   app.all("/api/*", (c) => errorResponse(c, 404, "not found"));
   app.get("*", staticFiles(deps.webRoot));
   app.notFound((c) => errorResponse(c, 404, "not found"));

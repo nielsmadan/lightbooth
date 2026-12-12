@@ -1,11 +1,17 @@
 import type {
   ChatMessage,
+  ClockHealth,
+  ClockLogPage,
+  ClockSelfCheck,
+  ClockTrace,
+  ClockTriggers,
   ClockWake,
   GroupView,
   HealthCheck,
   QuotaWindow,
   SessionView,
   Sourced,
+  StartCheck,
   StewardView,
   UsageTotals,
 } from "../shared/api";
@@ -19,6 +25,12 @@ import {
   sortQuotas,
   sortWakes,
   toChatMessages,
+  toClockHealth,
+  toClockSelfCheck,
+  toClockTrace,
+  toClockTriggers,
+  toLogPage,
+  toStartCheck,
   wakeFromHistory,
 } from "./model";
 import { type Fetched, failedPart, sourced, toSourceError, valueOrNull } from "./sourced";
@@ -27,6 +39,14 @@ import type { Conversation, History } from "./sources/callboard";
 import type { Parsed } from "./sources/common";
 import type { HlsCheck, HlsSession } from "./sources/hooklinesinker";
 import type { RlWindow } from "./sources/ringleader";
+import type {
+  SmHealth,
+  SmLogPage,
+  SmSelfCheck,
+  SmStartCheck,
+  SmStatus,
+  SmTrace,
+} from "./sources/slimemold";
 
 export type GetHistory = (conversationId: string, seq: number) => Promise<Fetched<History>>;
 
@@ -100,7 +120,7 @@ export async function groupPart(
   );
 }
 
-export async function clockPart(
+export async function clockWakesPart(
   conversations: Fetched<Parsed<Conversation>>,
   agents: Fetched<Parsed<BellhopAgent>>,
   clockHandle: string,
@@ -142,5 +162,39 @@ export function totalsPart(usage: Fetched<UsageFeed>): Sourced<UsageTotals> {
 export function quotasPart(windows: Fetched<Parsed<RlWindow>>): Sourced<QuotaWindow[]> {
   return sourced({ required: { windows }, optional: {} }, (required) =>
     sortQuotas(required.windows.value.records),
+  );
+}
+
+export function clockHealthPart(health: Fetched<SmHealth>): Sourced<ClockHealth> {
+  return sourced({ required: { health }, optional: {} }, (required) =>
+    toClockHealth(required.health.value),
+  );
+}
+
+export function selfCheckPart(selfCheck: Fetched<SmSelfCheck>): Sourced<ClockSelfCheck> {
+  return sourced({ required: { selfCheck }, optional: {} }, (required) =>
+    toClockSelfCheck(required.selfCheck.value),
+  );
+}
+
+export function pausePart(startCheck: Fetched<SmStartCheck>): Sourced<StartCheck> {
+  return sourced({ required: { startCheck }, optional: {} }, (required) =>
+    toStartCheck(required.startCheck.value),
+  );
+}
+
+export function logPart(log: Fetched<SmLogPage>): Sourced<ClockLogPage> {
+  return sourced({ required: { log }, optional: {} }, (required) => toLogPage(required.log.value));
+}
+
+export function triggersPart(status: Fetched<SmStatus>): Sourced<ClockTriggers> {
+  return sourced({ required: { status }, optional: {} }, (required) =>
+    toClockTriggers(required.status.value),
+  );
+}
+
+export function tracePart(trace: Fetched<SmTrace>): Sourced<ClockTrace> {
+  return sourced({ required: { trace }, optional: {} }, (required) =>
+    toClockTrace(required.trace.value),
   );
 }

@@ -4,9 +4,9 @@ A read-only web view of a Slime Mold fleet: is it alive and well, what happened 
 
 ## Scope and goal
 
-Lightbooth shows three panels for a fleet of agents (stewards are bellhop agents; the scheduler, or clock, is the callboard handle that wakes them): **Alive** (each steward's binding and session, other sessions on the machine, health checks), **Recently** (the latest messages in one callboard group chat and the last scheduler wake-up per steward) and **Tokens** (token and cost totals for the last few days, plus rate-limit windows). It is served on a tailnet behind `tailscale serve`, or in [local mode](#local-mode) only to the machine itself. It only reads: it sends no messages, approves nothing and starts nothing.
+Lightbooth shows three panels for a fleet of agents (stewards are bellhop agents; the scheduler, or clock, is the callboard handle that wakes them): **Alive** (each steward's binding and session, other sessions on the machine, health checks), **Recently** (the latest messages in one callboard group chat and the last scheduler wake-up per steward) and **Tokens** (token and cost totals for the last few days, plus rate-limit windows). A second view, [Clock](#clock-view), shows Slime Mold's own clock. It is served on a tailnet behind `tailscale serve`, or in [local mode](#local-mode) only to the machine itself. It only reads: it sends no messages, approves nothing and starts nothing.
 
-All data comes from the `--json` output of the fleet's own CLIs: bellhop, hooklinesinker, callboard and ringleader. Lightbooth never opens their SQLite files or private state.
+All data comes from the `--json` output of the fleet's own CLIs: bellhop, hooklinesinker, callboard, ringleader and Slime Mold (`slimemold`). Lightbooth never opens their SQLite files or private state.
 
 **Long-term goal:** anyone can install lightbooth against their own fleet. Nothing in this repository is specific to one machine or person; the machine-specific parts (logins, group name, command paths) live in a config file.
 
@@ -26,6 +26,7 @@ All data comes from the `--json` output of the fleet's own CLIs: bellhop, hookli
   - hooklinesinker with `sessions --json` and `doctor --json` (protocol 1).
   - callboard 0.3.0 or newer, for `admin conversations --json` and `admin history --json`.
   - ringleader (`rl`) with `usage --json` and `usage windows --json`.
+  - Slime Mold 0.2.0 or newer, for `health`, `selfcheck`, `policy start-check`, `status`, `log` and `trace` with `--json`.
 - Tailscale on the machine, to serve the port to your tailnet (not needed in [local mode](#local-mode)).
 
 A source whose CLI is missing or fails only degrades its own part of the page; the other panels keep working. Each CLI has its own small pool of runner slots, so a hung CLI delays only its own commands. Once a part has loaded, a request for an expired value waits at most 2 seconds for the refresh and otherwise gets the previous value, so a slow CLI does not hold up a page either.
@@ -64,18 +65,18 @@ days = 7
 bellhop = "bellhop"
 ```
 
-| Key                     | Meaning                                                                                                                                                                                     |
-| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `auth`                  | `"tailscale"` (default) checks the Tailscale identity header; `"local"` serves only loopback connections, with no login check (see [Local mode](#local-mode)). Any other value is an error. |
-| `bind`                  | Address to bind. Only `127.0.0.1`, `::1` and `localhost` (which binds `127.0.0.1`) are accepted. Default `127.0.0.1`.                                                                       |
-| `port`                  | TCP port; `0` picks a free one. Default `7480`.                                                                                                                                             |
-| `allowed_logins`        | Required in tailscale mode. Tailscale logins allowed to read anything, matched case-insensitively. Ignored in local mode.                                                                   |
-| `allowed_hosts`         | Host header patterns accepted besides loopback. `*.` matches any subdomain. Default `["*.ts.net"]`. Ignored in local mode.                                                                  |
-| `[recent] group`        | Required. Name of the callboard group chat shown in Recently.                                                                                                                               |
-| `[recent] clock_handle` | Optional. The scheduler's callboard handle; its latest wake-up per steward is listed. Omit to hide wake-ups (`/api/recent` then sends `clock: null`).                                       |
-| `[usage] days`          | Days of usage to total, 1 to 90. Default 7.                                                                                                                                                 |
-| `[[usage.homes]]`       | Extra harness homes to count, each with `harness` (`claude`, `codex` or `pi`) and `dir`.                                                                                                    |
-| `[commands]`            | Paths of `bellhop`, `hooklinesinker`, `callboard` and `ringleader` (default `rl`). A bare name is looked up on `PATH`; anything with a `/` is used as is. A leading `~/` is expanded.       |
+| Key                     | Meaning                                                                                                                                                                                            |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `auth`                  | `"tailscale"` (default) checks the Tailscale identity header; `"local"` serves only loopback connections, with no login check (see [Local mode](#local-mode)). Any other value is an error.        |
+| `bind`                  | Address to bind. Only `127.0.0.1`, `::1` and `localhost` (which binds `127.0.0.1`) are accepted. Default `127.0.0.1`.                                                                              |
+| `port`                  | TCP port; `0` picks a free one. Default `7480`.                                                                                                                                                    |
+| `allowed_logins`        | Required in tailscale mode. Tailscale logins allowed to read anything, matched case-insensitively. Ignored in local mode.                                                                          |
+| `allowed_hosts`         | Host header patterns accepted besides loopback. `*.` matches any subdomain. Default `["*.ts.net"]`. Ignored in local mode.                                                                         |
+| `[recent] group`        | Required. Name of the callboard group chat shown in Recently.                                                                                                                                      |
+| `[recent] clock_handle` | Optional. The scheduler's callboard handle; its latest wake-up per steward is listed. Omit to hide wake-ups (`/api/recent` then sends `clockWakes: null`).                                         |
+| `[usage] days`          | Days of usage to total, 1 to 90. Default 7.                                                                                                                                                        |
+| `[[usage.homes]]`       | Extra harness homes to count, each with `harness` (`claude`, `codex` or `pi`) and `dir`.                                                                                                           |
+| `[commands]`            | Paths of `bellhop`, `hooklinesinker`, `callboard`, `ringleader` (default `rl`) and `slimemold`. A bare name is looked up on `PATH`; anything with a `/` is used as is. A leading `~/` is expanded. |
 
 ### Harness homes
 
@@ -116,6 +117,10 @@ In local mode lightbooth reads no identity header and ignores `allowed_logins` a
 
 Local mode therefore trusts every process on the machine and anyone with an SSH tunnel to it: the same set that can already run the fleet CLIs directly. At startup it logs a `WARNING: auth = "local"` line saying so. Tailscale mode stays the default and is the way to reach lightbooth from the rest of a tailnet.
 
+## Clock view
+
+The Clock view reads Slime Mold's control-plane commands and has three panels: **Clock health** (each scheduled job's health, last run and success, errors, missed slots and history gaps, plus the self-check), **Restarts and phases** (each agent's last trigger and the recent triggers; a trigger opens its trace with every action and the linked session and message ids) and **Runs and pause** (the current start decision, recent runs grouped by run id, and the ticks and nudges held by a pause; older log pages load on request). Open it with the Clock link at the top, or at `/#clock`. A missing or failing `slimemold` turns only these panels into errors.
+
 ## Side effects of reading
 
 Lightbooth runs only the read commands listed in [`docs/architecture.md`](docs/architecture.md). Even so, every `bellhop agents` and `bellhop sessions` call does bellhop's own housekeeping, as it does for any caller: it may start bellhop's delivery drainer when work is due, and `agents` may persist refreshed bindings. Lightbooth accepts this for now and keeps it infrequent: the fleet data is cached for 15 seconds, and nothing runs while no browser is open. A side-effect-free read mode has been requested from bellhop.
@@ -143,7 +148,7 @@ Tests use fixtures of real CLI output. Raw captures are made outside the repo an
 
 ## Later
 
-- The Slime Mold control plane (`status`, `health` and `log` with `--json`) as a source for health and a log panel, replacing the hooklinesinker doctor.
+- Slime Mold health in place of the hooklinesinker doctor on the first screen.
 - Chat.
 - An Electron app that loads the served tailnet URL.
 

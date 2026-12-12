@@ -1,0 +1,32 @@
+{
+  "schema_version": 1,
+  "status": "ok",
+  "warnings": [],
+  "trigger": {
+    "id": "nudge:gamma__1797061787-59870b4a",
+    "at": 1797061787,
+    "kind": "idle",
+    "source": "clock",
+    "target": "gamma",
+    "actions": ["event:1093"]
+  },
+  "actions": [
+    {
+      "id": "event:1093",
+      "at": 1797061787,
+      "run_id": "example-run-0106",
+      "trigger_id": "nudge:gamma__1797061787-59870b4a",
+      "action": "nudge",
+      "target": "gamma",
+      "outcome": "sent",
+      "outcome_class": "ok",
+      "detail": null,
+      "message": "cb_example_0002"
+    }
+  ],
+  "links": {
+    "bellhop_session_ids": [],
+    "bellhop_message_ids": [],
+    "callboard_message_ids": ["cb_example_0002"]
+  }
+}

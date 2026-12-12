@@ -32,3 +32,16 @@ export function clockTime(iso: string, locale?: string, timeZone?: string): stri
     minute: "2-digit",
   });
 }
+
+export function unixIso(seconds: number): string {
+  return new Date(seconds * 1000).toISOString();
+}
+
+export function duration(ms: number): string {
+  if (ms < 1000) return `${Math.max(0, Math.round(ms))} ms`;
+  const seconds = ms / 1000;
+  if (seconds < 60) return `${seconds.toFixed(seconds < 10 ? 1 : 0)} s`;
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) return `${minutes} min ${Math.round(seconds % 60)} s`;
+  return `${Math.floor(minutes / 60)} h ${minutes % 60} min`;
+}

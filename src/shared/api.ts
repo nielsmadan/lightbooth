@@ -1,4 +1,10 @@
-export const SOURCES = ["bellhop", "hooklinesinker", "callboard", "ringleader"] as const;
+export const SOURCES = [
+  "bellhop",
+  "hooklinesinker",
+  "callboard",
+  "ringleader",
+  "slimemold",
+] as const;
 
 export type SourceName = (typeof SOURCES)[number];
 
@@ -18,10 +24,18 @@ export interface ErrorBody {
   error: string;
 }
 
+export type CliErrorCode =
+  | "store_unreadable"
+  | "invalid_cursor"
+  | "invalid_limit"
+  | "trigger_not_found"
+  | "trigger_unreadable";
+
 export interface SourceError {
   source: SourceName;
   command: string;
   message: string;
+  code?: Open<CliErrorCode>;
 }
 
 export type Sourced<T> =
@@ -97,7 +111,7 @@ export interface ClockWake {
 export interface RecentResponse {
   serverTime: string;
   group: Sourced<GroupView>;
-  clock: Sourced<ClockWake[]> | null;
+  clockWakes: Sourced<ClockWake[]> | null;
 }
 
 export interface UsageDay {
@@ -142,4 +156,148 @@ export interface UsageResponse {
   serverTime: string;
   totals: Sourced<UsageTotals>;
   quotas: Sourced<QuotaWindow[]>;
+}
+
+export type StartDecision = "allowed" | "paused" | "unavailable";
+
+export type ClockAction = "run-start" | "run-finish" | "tick" | "nudge" | "restart" | "phase";
+
+export type OutcomeClass = "ok" | "error" | "skipped" | "pending";
+
+export type ClockOutcome =
+  | "started"
+  | "finished"
+  | "failed"
+  | "error"
+  | "paused"
+  | "busy"
+  | "waiting"
+  | "sent"
+  | "fired";
+
+export type TriggerKind = "schedule" | "idle";
+
+export type TriggerSource = "clock";
+
+export type SelfCheckName = "binary_starts" | "config_parses" | "store_opens" | "jobs_loaded";
+
+export interface ClockJob {
+  name: string;
+  expectedIntervalSecs: number | null;
+  lastRunAt: number | null;
+  lastSuccessAt: number | null;
+  lastError: { at: number; message: string } | null;
+  launchdLastExit: number | null;
+  failedRuns: { startedAt: number; exit: number }[] | null;
+  missedSlots: number[];
+  unobservedSlots: number[] | null;
+  healthy: boolean;
+  reason: string | null;
+}
+
+export interface ClockHealth {
+  version: string;
+  commit: string | null;
+  generatedAt: number;
+  jobs: ClockJob[];
+}
+
+export interface SelfCheck {
+  name: Open<SelfCheckName>;
+  pass: boolean;
+  message: string | null;
+}
+
+export interface ClockSelfCheck {
+  version: string;
+  commit: string | null;
+  generatedAt: number;
+  checks: SelfCheck[];
+}
+
+export interface StartCheck {
+  decision: Open<StartDecision>;
+  reason: string | null;
+}
+
+export interface ClockLogEntry {
+  id: string;
+  at: number;
+  runId: string;
+  triggerId: string | null;
+  action: Open<ClockAction>;
+  target: string | null;
+  outcome: Open<ClockOutcome>;
+  outcomeClass: Open<OutcomeClass>;
+  detail: string | null;
+  job: string | null;
+  exit: number | null;
+  durationMs: number | null;
+  decision: Open<StartDecision> | null;
+  sessionId: string | null;
+  bellhopMessageId: string | null;
+  message: string | null;
+  cause: string | null;
+}
+
+export interface ClockLogPage {
+  entries: ClockLogEntry[];
+  nextBefore: string | null;
+}
+
+export interface ClockAgent {
+  agent: string;
+  phase: Open<Phase> | null;
+  sessionId: string | null;
+  lastTriggerId: string | null;
+  lastActionAt: number | null;
+}
+
+export interface ClockTrigger {
+  id: string;
+  at: number;
+  kind: Open<TriggerKind> | null;
+  source: Open<TriggerSource> | null;
+  target: string | null;
+  actions: string[];
+}
+
+export interface ClockTriggers {
+  agents: ClockAgent[];
+  triggers: ClockTrigger[];
+}
+
+export interface TraceLinks {
+  bellhopSessionIds: string[] | null;
+  bellhopMessageIds: string[] | null;
+  callboardMessageIds: string[] | null;
+}
+
+export interface ClockTrace {
+  trigger: ClockTrigger;
+  actions: ClockLogEntry[];
+  links: TraceLinks;
+}
+
+export interface ClockResponse {
+  serverTime: string;
+  health: Sourced<ClockHealth>;
+  selfcheck: Sourced<ClockSelfCheck>;
+  pause: Sourced<StartCheck>;
+  log: Sourced<ClockLogPage>;
+}
+
+export interface ClockLogResponse {
+  serverTime: string;
+  log: Sourced<ClockLogPage>;
+}
+
+export interface ClockTriggersResponse {
+  serverTime: string;
+  triggers: Sourced<ClockTriggers>;
+}
+
+export interface ClockTraceResponse {
+  serverTime: string;
+  trace: Sourced<ClockTrace>;
 }

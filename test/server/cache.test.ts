@@ -1,5 +1,10 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { type CacheResult, refreshingCache, versionedCache } from "../../src/server/cache";
+import {
+  type CacheResult,
+  recencySet,
+  refreshingCache,
+  versionedCache,
+} from "../../src/server/cache";
 
 function setup(loads: (() => Promise<string>)[]) {
   const clock = { t: 1_000 };
@@ -349,5 +354,15 @@ describe("versionedCache", () => {
     c.cache.retain([]);
     await c.cache.get("k", 1);
     expect(c.observed.map((o) => o.observer)).toEqual([1, 2]);
+  });
+});
+
+describe("recencySet", () => {
+  test("keeps the most recently touched keys up to its limit, oldest first", () => {
+    const set = recencySet(3);
+    for (const key of ["a", "b", "c", "a", "d"]) set.touch(key);
+    expect(set.keys()).toEqual(["c", "a", "d"]);
+    expect(set.has("b")).toBe(false);
+    expect(set.has("a")).toBe(true);
   });
 });

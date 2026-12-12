@@ -42,7 +42,7 @@ const recent: RecentResponse = {
       },
     ],
   }),
-  clock: ok([]),
+  clockWakes: ok([]),
 };
 
 const usage: UsageResponse = {

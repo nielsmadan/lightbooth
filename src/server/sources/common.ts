@@ -2,6 +2,7 @@ import { z } from "zod";
 import type { SourceName } from "../../shared/api";
 import {
   commandErrorMessage,
+  errorPayload,
   errorPayloadMessage,
   parseJson,
   SourceFailure,
@@ -25,6 +26,8 @@ export interface Invocation<T extends { warnings: string[] }> {
   args: readonly string[];
   env?: Record<string, string | undefined>;
   okExitCodes?: readonly number[];
+  codedErrors?: boolean;
+  checkVersion?: (json: unknown) => void;
   parse: (json: unknown) => T;
 }
 
@@ -84,8 +87,11 @@ export async function runInvocation<T extends { warnings: string[] }>(
 ): Promise<T> {
   const { source, args } = invocation;
   const command = commandLabel(ctx, args);
-  const fail = (message: string, exitCode: number | null = null) =>
-    new SourceFailure({ source, command, message }, exitCode);
+  const fail = (message: string, exitCode: number | null = null, code: string | null = null) =>
+    new SourceFailure(
+      code === null ? { source, command, message } : { source, command, message, code },
+      exitCode,
+    );
 
   let result: Awaited<ReturnType<Runner>>;
   try {
@@ -100,6 +106,18 @@ export async function runInvocation<T extends { warnings: string[] }>(
   }
 
   const json = parseJson(result.stdout);
+  if (json.ok && invocation.checkVersion) {
+    try {
+      invocation.checkVersion(json.value);
+    } catch (error) {
+      throw fail(error instanceof Error ? error.message : String(error), result.exitCode);
+    }
+  }
+  const coded = invocation.codedErrors && json.ok ? errorPayload(json.value) : null;
+  if (coded?.code) {
+    const message = `${coded.code}: ${coded.message}`;
+    throw fail(replaceHome(message, ctx.homeDir), result.exitCode, coded.code);
+  }
   const exitOk = (invocation.okExitCodes ?? [0]).includes(result.exitCode);
   if (!exitOk) {
     throw fail(commandErrorMessage({ ...result, homeDir: ctx.homeDir }), result.exitCode);

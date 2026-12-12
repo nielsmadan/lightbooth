@@ -1,0 +1,54 @@
+{
+  "schema_version": 1,
+  "status": "ok",
+  "agents": [
+    {
+      "agent": "alpha",
+      "phase": null,
+      "session_id": null,
+      "last_trigger_id": null,
+      "last_action_at": 95
+    },
+    {
+      "agent": "beta",
+      "phase": null,
+      "session_id": null,
+      "last_trigger_id": "slot:beta__20261210-2000",
+      "last_action_at": 90
+    },
+    {
+      "agent": "gamma",
+      "phase": null,
+      "session_id": null,
+      "last_trigger_id": "slot:gamma__20261211-2000",
+      "last_action_at": 130
+    }
+  ],
+  "triggers": [
+    {
+      "id": "slot:gamma__20261211-2000",
+      "at": 100,
+      "kind": "schedule",
+      "source": "clock",
+      "target": "gamma",
+      "actions": ["event:2", "event:3", "event:1", "event:6", "event:7", "event:5"]
+    },
+    {
+      "id": "slot:beta__20261210-2000",
+      "at": 90,
+      "kind": "schedule",
+      "source": "clock",
+      "target": "beta",
+      "actions": ["event:4"]
+    },
+    {
+      "id": "example-id-0001",
+      "at": 10,
+      "kind": null,
+      "source": null,
+      "target": null,
+      "actions": ["event:10"]
+    }
+  ],
+  "warnings": ["text-0001"]
+}

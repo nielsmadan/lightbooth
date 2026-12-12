@@ -1,0 +1,90 @@
+{
+  "schema_version": 1,
+  "status": "ok",
+  "warnings": [],
+  "trigger": {
+    "id": "slot:gamma__20261211-2000",
+    "at": 100,
+    "kind": "schedule",
+    "source": "clock",
+    "target": "gamma",
+    "actions": ["event:2", "event:3", "event:1", "event:6", "event:7", "event:5"]
+  },
+  "actions": [
+    {
+      "id": "event:2",
+      "at": 100,
+      "run_id": "example-run-0004",
+      "trigger_id": "slot:gamma__20261211-2000",
+      "action": "phase",
+      "target": "gamma",
+      "outcome": "notice-stored",
+      "outcome_class": "pending",
+      "detail": null,
+      "message": "cb_example_0001"
+    },
+    {
+      "id": "event:3",
+      "at": 100,
+      "run_id": "example-run-0004",
+      "trigger_id": "slot:gamma__20261211-2000",
+      "action": "phase",
+      "target": "gamma",
+      "outcome": "ring-accepted",
+      "outcome_class": "pending",
+      "detail": null,
+      "message": "cb_example_0001",
+      "bellhop_message_id": "bh_example_0001"
+    },
+    {
+      "id": "event:1",
+      "at": 101,
+      "run_id": "example-run-0004",
+      "trigger_id": "slot:gamma__20261211-2000",
+      "action": "restart",
+      "target": "gamma",
+      "outcome": "awaiting_exit",
+      "outcome_class": "pending",
+      "detail": null
+    },
+    {
+      "id": "event:6",
+      "at": 105,
+      "run_id": "example-run-0005",
+      "trigger_id": "slot:gamma__20261211-2000",
+      "action": "phase",
+      "target": "gamma",
+      "outcome": "old-gone",
+      "outcome_class": "pending",
+      "detail": null
+    },
+    {
+      "id": "event:7",
+      "at": 108,
+      "run_id": "example-run-0005",
+      "trigger_id": "slot:gamma__20261211-2000",
+      "action": "phase",
+      "target": "gamma",
+      "outcome": "fresh-bound",
+      "outcome_class": "pending",
+      "detail": null
+    },
+    {
+      "id": "event:5",
+      "at": 120,
+      "run_id": "example-run-0005",
+      "trigger_id": "slot:gamma__20261211-2000",
+      "action": "restart",
+      "target": "gamma",
+      "outcome": "fired",
+      "outcome_class": "ok",
+      "detail": null,
+      "session_id": "text-0003"
+    }
+  ],
+  "links": {
+    "bellhop_session_ids": ["text-0003", "text-0004"],
+    "bellhop_message_ids": ["bh_example_0001"],
+    "callboard_message_ids": ["cb_example_0001"]
+  }
+}

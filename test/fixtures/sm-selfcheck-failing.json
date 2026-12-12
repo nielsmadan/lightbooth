@@ -1,0 +1,28 @@
+{
+  "schema_version": 1,
+  "version": "0.2.0",
+  "commit": null,
+  "generated_at": 1797015007,
+  "checks": [
+    {
+      "name": "binary_starts",
+      "pass": true,
+      "message": "text-0012"
+    },
+    {
+      "name": "config_parses",
+      "pass": false,
+      "message": "text-0013"
+    },
+    {
+      "name": "store_opens",
+      "pass": true,
+      "message": "text-0014"
+    },
+    {
+      "name": "jobs_loaded",
+      "pass": false,
+      "message": "text-0015"
+    }
+  ]
+}

@@ -1,0 +1,299 @@
+import { z } from "zod";
+import { camelKeys, orNull } from "../schema";
+import { cliWarnings, type Invocation, parseEnvelope, parseRecords } from "./common";
+
+const STATUS_LIMIT = 50;
+const LOG_LIMIT = 200;
+const MAX_CURSOR = 9223372036854775807n;
+const CURSOR = /^event:([1-9][0-9]{0,18})$/;
+
+const optionalString = orNull(z.string());
+const optionalNumber = orNull(z.number());
+
+const jobSchema = camelKeys(
+  z.object({
+    name: z.string(),
+    expected_interval_secs: optionalNumber,
+    last_run_at: optionalNumber,
+    last_success_at: optionalNumber,
+    last_error: orNull(z.object({ at: z.number(), message: z.string() })),
+    launchd_last_exit: optionalNumber,
+    failed_runs: orNull(z.array(camelKeys(z.object({ started_at: z.number(), exit: z.number() })))),
+    missed_slots: z.array(z.number()),
+    unobserved_slots: orNull(z.array(z.number())),
+    healthy: z.boolean(),
+    reason: optionalString,
+  }),
+);
+
+const checkSchema = z.object({ name: z.string(), pass: z.boolean(), message: optionalString });
+
+const entrySchema = camelKeys(
+  z.object({
+    id: z.string(),
+    at: z.number(),
+    run_id: z.string(),
+    trigger_id: optionalString,
+    action: z.string(),
+    target: optionalString,
+    outcome: z.string(),
+    outcome_class: z.string(),
+    detail: optionalString,
+    job: optionalString,
+    exit: optionalNumber,
+    duration_ms: optionalNumber,
+    decision: optionalString,
+    session_id: optionalString,
+    bellhop_message_id: optionalString,
+    message: optionalString,
+    cause: optionalString,
+  }),
+);
+
+const agentSchema = camelKeys(
+  z.object({
+    agent: z.string(),
+    phase: optionalString,
+    session_id: optionalString,
+    last_trigger_id: optionalString,
+    last_action_at: optionalNumber,
+  }),
+);
+
+const triggerSchema = z.object({
+  id: z.string(),
+  at: z.number(),
+  kind: optionalString,
+  source: optionalString,
+  target: optionalString,
+  actions: z.array(z.string()),
+});
+
+const linksSchema = camelKeys(
+  z.object({
+    bellhop_session_ids: orNull(z.array(z.string())),
+    bellhop_message_ids: orNull(z.array(z.string())),
+    callboard_message_ids: orNull(z.array(z.string())),
+  }),
+);
+
+export type SmJob = z.output<typeof jobSchema>;
+export type SmCheck = z.output<typeof checkSchema>;
+export type SmEntry = z.output<typeof entrySchema>;
+export type SmAgent = z.output<typeof agentSchema>;
+export type SmTrigger = z.output<typeof triggerSchema>;
+export type SmLinks = z.output<typeof linksSchema>;
+
+export interface SmHealth {
+  version: string;
+  commit: string | null;
+  generatedAt: number;
+  jobs: SmJob[];
+  warnings: string[];
+}
+
+export interface SmSelfCheck {
+  version: string;
+  commit: string | null;
+  generatedAt: number;
+  checks: SmCheck[];
+  warnings: string[];
+}
+
+export interface SmStartCheck {
+  decision: string;
+  reason: string | null;
+  warnings: string[];
+}
+
+export interface SmStatus {
+  agents: SmAgent[];
+  triggers: SmTrigger[];
+  warnings: string[];
+}
+
+export interface SmLogPage {
+  entries: SmEntry[];
+  nextBefore: string | null;
+  warnings: string[];
+}
+
+export interface SmTrace {
+  trigger: SmTrigger;
+  actions: SmEntry[];
+  links: SmLinks;
+  warnings: string[];
+}
+
+const healthEnvelope = z.object({
+  version: z.string(),
+  commit: optionalString,
+  generated_at: z.number(),
+  warnings: cliWarnings,
+  jobs: z.array(z.unknown()),
+});
+
+const selfcheckEnvelope = z.object({
+  version: z.string(),
+  commit: optionalString,
+  generated_at: z.number(),
+  checks: z.array(z.unknown()),
+});
+
+const startCheckEnvelope = z.object({ decision: z.string(), reason: optionalString });
+
+const statusEnvelope = z.object({
+  warnings: cliWarnings,
+  agents: z.array(z.unknown()),
+  triggers: z.array(z.unknown()),
+});
+
+const logEnvelope = z.object({
+  warnings: cliWarnings,
+  entries: z.array(z.unknown()),
+  next_before: optionalString,
+});
+
+const traceEnvelope = z.object({
+  warnings: cliWarnings,
+  trigger: triggerSchema,
+  actions: z.array(z.unknown()),
+  links: linksSchema,
+});
+
+export function checkSchemaVersion(json: unknown): void {
+  const version =
+    typeof json === "object" && json !== null
+      ? (json as Record<string, unknown>).schema_version
+      : undefined;
+  if (version !== 1) {
+    throw new Error(`unsupported schema_version ${JSON.stringify(version) ?? "missing"}`);
+  }
+}
+
+function document<S extends z.ZodType>(schema: S, json: unknown): z.output<S> {
+  checkSchemaVersion(json);
+  return parseEnvelope("slimemold", schema, json, null);
+}
+
+export function parseHealth(json: unknown): SmHealth {
+  const env = document(healthEnvelope, json);
+  const jobs = parseRecords("slimemold", jobSchema, env.jobs);
+  return {
+    version: env.version,
+    commit: env.commit,
+    generatedAt: env.generated_at,
+    jobs: jobs.records,
+    warnings: [...env.warnings, ...jobs.warnings],
+  };
+}
+
+export function parseSelfCheck(json: unknown): SmSelfCheck {
+  const env = document(selfcheckEnvelope, json);
+  const checks = parseRecords("slimemold", checkSchema, env.checks);
+  return {
+    version: env.version,
+    commit: env.commit,
+    generatedAt: env.generated_at,
+    checks: checks.records,
+    warnings: checks.warnings,
+  };
+}
+
+export function parseStartCheck(json: unknown): SmStartCheck {
+  const env = document(startCheckEnvelope, json);
+  return { decision: env.decision, reason: env.reason, warnings: [] };
+}
+
+export function parseStatus(json: unknown): SmStatus {
+  const env = document(statusEnvelope, json);
+  const agents = parseRecords("slimemold", agentSchema, env.agents);
+  const triggers = parseRecords("slimemold", triggerSchema, env.triggers);
+  return {
+    agents: agents.records,
+    triggers: triggers.records,
+    warnings: [...env.warnings, ...agents.warnings, ...triggers.warnings],
+  };
+}
+
+export function parseLog(json: unknown): SmLogPage {
+  const env = document(logEnvelope, json);
+  const entries = parseRecords("slimemold", entrySchema, env.entries);
+  return {
+    entries: entries.records,
+    nextBefore: env.next_before,
+    warnings: [...env.warnings, ...entries.warnings],
+  };
+}
+
+export function parseTrace(json: unknown): SmTrace {
+  const env = document(traceEnvelope, json);
+  const actions = parseRecords("slimemold", entrySchema, env.actions);
+  return {
+    trigger: env.trigger,
+    actions: actions.records,
+    links: env.links,
+    warnings: [...env.warnings, ...actions.warnings],
+  };
+}
+
+export function isLogCursor(value: string): boolean {
+  const digits = CURSOR.exec(value)?.[1];
+  return digits !== undefined && BigInt(digits) <= MAX_CURSOR;
+}
+
+export const health: Invocation<SmHealth> = {
+  source: "slimemold",
+  args: ["health", "--json"],
+  okExitCodes: [0, 1],
+  codedErrors: true,
+  checkVersion: checkSchemaVersion,
+  parse: parseHealth,
+};
+
+export const selfcheck: Invocation<SmSelfCheck> = {
+  source: "slimemold",
+  args: ["selfcheck", "--json"],
+  okExitCodes: [0, 1],
+  codedErrors: true,
+  checkVersion: checkSchemaVersion,
+  parse: parseSelfCheck,
+};
+
+export const startCheck: Invocation<SmStartCheck> = {
+  source: "slimemold",
+  args: ["policy", "start-check", "--json"],
+  okExitCodes: [0, 75, 69],
+  codedErrors: true,
+  checkVersion: checkSchemaVersion,
+  parse: parseStartCheck,
+};
+
+export const status: Invocation<SmStatus> = {
+  source: "slimemold",
+  args: ["status", "--json", "--limit", String(STATUS_LIMIT)],
+  codedErrors: true,
+  checkVersion: checkSchemaVersion,
+  parse: parseStatus,
+};
+
+export function log(before: string | null): Invocation<SmLogPage> {
+  const cursor = before === null ? [] : [`--before=${before}`];
+  return {
+    source: "slimemold",
+    args: ["log", "--json", "--limit", String(LOG_LIMIT), ...cursor],
+    codedErrors: true,
+    checkVersion: checkSchemaVersion,
+    parse: parseLog,
+  };
+}
+
+export function trace(id: string): Invocation<SmTrace> {
+  return {
+    source: "slimemold",
+    args: ["trace", "--json", "--", id],
+    codedErrors: true,
+    checkVersion: checkSchemaVersion,
+    parse: parseTrace,
+  };
+}

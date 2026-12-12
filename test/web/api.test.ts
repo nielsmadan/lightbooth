@@ -27,6 +27,22 @@ describe("createClient", () => {
     ]);
   });
 
+  test("requests the clock endpoints with the cursor and trace id encoded", async () => {
+    const { calls, fetchImpl } = recordingFetch(() => json({}));
+    const client = createClient("", fetchImpl);
+    const signal = new AbortController().signal;
+    await client.clock(signal);
+    await client.clockTriggers(signal);
+    await client.clockLog("event:42", signal);
+    await client.clockTrace("slot:alpha__20260101-1200", signal);
+    expect(calls.map((c) => c.url)).toEqual([
+      "/api/clock",
+      "/api/clock/triggers",
+      "/api/clock/log?before=event%3A42",
+      "/api/clock/trace/slot%3Aalpha__20260101-1200",
+    ]);
+  });
+
   test("uses relative paths by default", async () => {
     const { calls, fetchImpl } = recordingFetch(() => json({}));
     await createClient(undefined, fetchImpl).fleet(new AbortController().signal);

@@ -48,6 +48,7 @@ function configSchema(homeDir: string) {
         hooklinesinker: path.default("hooklinesinker"),
         callboard: path.default("callboard"),
         ringleader: path.default("rl"),
+        slimemold: path.default("slimemold"),
       })
       .strict()
       .prefault({}),

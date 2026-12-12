@@ -204,7 +204,7 @@ const group = {
 const recent: RecentResponse = {
   serverTime: "2026-01-01T12:00:00Z",
   group: ok(group),
-  clock: ok([
+  clockWakes: ok([
     { steward: "alpha", messageId: "w1", at: "2026-01-01T13:00:00Z", body: "wake-a1" },
     { steward: "beta", messageId: "w2", at: "2026-01-01T13:00:00Z", body: "wake-b" },
     { steward: "alpha", messageId: "w3", at: "2026-01-01T14:00:00Z", body: "wake-a2" },
@@ -242,7 +242,7 @@ describe("recent section", () => {
 
   test("renders a clock error while still showing the group", () => {
     const part = failed({ source: "callboard", command: "callboard history", message: "boom" });
-    render(<Recent recent={{ ...recent, clock: part }} now={NOW} />);
+    render(<Recent recent={{ ...recent, clockWakes: part }} now={NOW} />);
     const alert = screen.getByRole("alert");
     expect(within(alert).getByText("callboard history")).toBeTruthy();
     expect(screen.getByText("third")).toBeTruthy();
@@ -262,7 +262,7 @@ describe("recent section", () => {
   test("says when there are no messages or wakes", () => {
     render(
       <Recent
-        recent={{ ...recent, group: ok({ ...group, messages: [] }), clock: ok([]) }}
+        recent={{ ...recent, group: ok({ ...group, messages: [] }), clockWakes: ok([]) }}
         now={NOW}
       />,
     );
@@ -271,7 +271,7 @@ describe("recent section", () => {
   });
 
   test("omits the clock section when the server has no clock handle", () => {
-    render(<Recent recent={{ ...recent, clock: null }} now={NOW} />);
+    render(<Recent recent={{ ...recent, clockWakes: null }} now={NOW} />);
     expect(screen.getAllByRole("heading").map((h) => h.textContent)).toEqual([
       "Recently",
       "Group messages",

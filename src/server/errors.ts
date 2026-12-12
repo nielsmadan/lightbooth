@@ -7,6 +7,7 @@ export class SourceFailure extends Error {
   readonly source: SourceName;
   readonly command: string;
   readonly exitCode: number | null;
+  readonly code: string | null;
 
   constructor(error: SourceError, exitCode: number | null = null) {
     super(error.message);
@@ -14,19 +15,31 @@ export class SourceFailure extends Error {
     this.source = error.source;
     this.command = error.command;
     this.exitCode = exitCode;
+    this.code = error.code ?? null;
   }
 
   toSourceError(): SourceError {
-    return { source: this.source, command: this.command, message: this.message };
+    const { source, command, message, code } = this;
+    return code === null ? { source, command, message } : { source, command, message, code };
   }
 }
 
-export function errorPayloadMessage(json: unknown): string | null {
+export interface ErrorPayload {
+  code: string | null;
+  message: string;
+}
+
+export function errorPayload(json: unknown): ErrorPayload | null {
   if (typeof json !== "object" || json === null) return null;
   const { status, error } = json as { status?: unknown; error?: unknown };
   if (status !== "error" || typeof error !== "object" || error === null) return null;
-  const { message } = error as { message?: unknown };
-  return typeof message === "string" ? message : null;
+  const { code, message } = error as { code?: unknown; message?: unknown };
+  if (typeof message !== "string") return null;
+  return { code: typeof code === "string" ? code : null, message };
+}
+
+export function errorPayloadMessage(json: unknown): string | null {
+  return errorPayload(json)?.message ?? null;
 }
 
 export function parseJson(text: string): { ok: true; value: unknown } | { ok: false } {

@@ -172,6 +172,7 @@ describe("preflight", () => {
       "preflight hooklinesinker: missing (hooklinesinker)",
       "preflight callboard: missing (callboard)",
       "preflight ringleader: found (~/bin/rl)",
+      "preflight slimemold: missing (slimemold)",
     ]);
   });
 });
