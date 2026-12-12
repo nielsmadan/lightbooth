@@ -32,4 +32,4 @@ check-dist:
 # Cut a release with curtains: --dry-run, patch|minor|major or X.Y.Z, --yes.
 [positional-arguments]
 release *args:
-    @curtains "$@"
+    @LEFTHOOK=0 curtains "$@"
