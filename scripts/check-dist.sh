@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+root=$PWD
 version=$(cd "$root" && node -p 'require("./package.json").version')
 node_abs=$(command -v node)
 fixtures=$root/test/fixtures

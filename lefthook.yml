@@ -1,9 +1,12 @@
 pre-commit:
   commands:
     biome:
+      glob: "*.{ts,tsx,js,mjs,json,css,html}"
       run: npx biome check --no-errors-on-unmatched --files-ignore-unknown=true {staged_files}
 
 pre-push:
+  piped: true
   commands:
     check:
-      run: just check
+      run: curtains run -- just check
+      priority: 1

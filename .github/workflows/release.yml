@@ -28,12 +28,12 @@ jobs:
       release-commit: ${{ steps.identity.outputs.release-commit }}
       version: ${{ steps.project.outputs.version }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
           ref: ${{ github.sha }}
-      - uses: nielsmadan/curtaincall@0095974aee23a164162192d9346f176457395788 # v2.4.0
+      - uses: nielsmadan/curtaincall@v2.4.0
       - name: Validate annotated tag and ancestry
         id: identity
         run: |
@@ -48,15 +48,15 @@ jobs:
           fi
           echo "release-commit=$RELEASE_COMMIT" >> "$GITHUB_OUTPUT"
       - name: Check out the exact release source
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
           ref: ${{ steps.identity.outputs.release-commit }}
           path: release-source
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      - uses: actions/setup-node@v7.2.0
         with:
           node-version: "24"
-      - uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4.0.0
+      - uses: extractions/setup-just@v4.0.0
         with:
           just-version: "1.58.0"
       - name: Validate project version
@@ -74,10 +74,10 @@ jobs:
         run: npm ci
       - name: Typecheck, lint and tests
         working-directory: release-source
-        run: just check
+        run: just --justfile ../Justfile --working-directory . check
       - name: Build and smoke-test the tarball
         working-directory: release-source
-        run: just check-dist
+        run: just --justfile ../Justfile --working-directory . check-dist
       - name: Generate release notes and checksums
         env:
           VERSION: ${{ steps.project.outputs.version }}
@@ -92,7 +92,7 @@ jobs:
             sha256sum ./*.tar.gz > SHA256SUMS
           )
       - name: Save verified release bundle
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: release-bundle
           path: ${{ runner.temp }}/release-bundle
@@ -105,19 +105,19 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
           ref: ${{ github.sha }}
-      - uses: nielsmadan/curtaincall@0095974aee23a164162192d9346f176457395788 # v2.4.0
+      - uses: nielsmadan/curtaincall@v2.4.0
       - name: Revalidate release commit
         env:
           RELEASE_COMMIT: ${{ needs.verify.outputs.release-commit }}
         run: |
           test "$(curtains ci validate-tag "$RELEASE_TAG" "$RELEASE_COMMIT")" = "$RELEASE_COMMIT"
       - name: Download verified release bundle
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        uses: actions/download-artifact@v8.0.2
         with:
           name: release-bundle
           path: release-bundle
