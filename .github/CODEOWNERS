@@ -1,6 +1,8 @@
 /.github/CODEOWNERS @nielsmadan
 /.github/workflows/ @nielsmadan
-/scripts/ @nielsmadan
+/scripts/build.mjs @nielsmadan
+/scripts/check-dist.sh @nielsmadan
+/scripts/release.json @nielsmadan
 /Justfile @nielsmadan
 /bin/ @nielsmadan
 /deploy/ @nielsmadan
