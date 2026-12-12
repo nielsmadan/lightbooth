@@ -2,7 +2,15 @@ import { describe, expect, test } from "vitest";
 import { createApp } from "../../src/server/app";
 import { parseConfig } from "../../src/server/config";
 import type { Runner, RunRequest, RunResult } from "../../src/server/run";
-import type { FleetResponse, RecentResponse, UsageResponse } from "../../src/shared/api";
+import type {
+  ClockLogResponse,
+  ClockResponse,
+  ClockTraceResponse,
+  ClockTriggersResponse,
+  FleetResponse,
+  RecentResponse,
+  UsageResponse,
+} from "../../src/shared/api";
 import { fixtureText, ok } from "./fixture";
 
 const homeDir = "/opt/example/home";
@@ -33,6 +41,14 @@ const FIXTURES: Record<string, string> = {
   "hooklinesinker doctor --json": "hls-doctor.json",
   "callboard admin conversations --json": "cb-conversations.json",
   "rl usage windows --json": "rl-windows.json",
+  "slimemold health --json": "sm-health.json",
+  "slimemold selfcheck --json": "sm-selfcheck.json",
+  "slimemold policy start-check --json": "sm-start-check.json",
+  "slimemold status --json --limit 50": "sm-status.json",
+  "slimemold log --json --limit 200": "sm-log-page1.json",
+  "slimemold log --json --limit 200 --before=event:1215": "sm-log-page2.json",
+  "slimemold trace --json -- slot:gamma__20261212-1305": "sm-trace-slot.json",
+  "slimemold trace --json -- nudge:gamma__1797061787-59870b4a": "sm-trace-nudge.json",
 };
 
 function keyOf(req: RunRequest): string {
@@ -48,6 +64,9 @@ function defaultResponse(req: RunRequest): RunResult {
   }
   if (key.startsWith("callboard admin history")) return ok(fixtureText("cb-history-clock.json"));
   if (key.startsWith("rl usage --since")) return ok(fixtureText("rl-usage.json"));
+  if (key.startsWith("slimemold trace --json -- ")) {
+    return { exitCode: 2, stdout: fixtureText("sm-trace-not-found.json"), stderr: "" };
+  }
   throw new Error(`unexpected command: ${key}`);
 }
 
@@ -66,7 +85,13 @@ function setup(appConfig = config) {
   };
   const app = createApp({
     config: appConfig,
-    runners: { bellhop: runner, hooklinesinker: runner, callboard: runner, ringleader: runner },
+    runners: {
+      bellhop: runner,
+      hooklinesinker: runner,
+      callboard: runner,
+      ringleader: runner,
+      slimemold: runner,
+    },
     peerAddress: () => "127.0.0.1",
     now: () => {
       if (clockBroken) throw new Error("clock broke");
@@ -299,14 +324,14 @@ describe("/api/recent", () => {
     const { json } = setup();
     const body = await json<RecentResponse>("/api/recent");
     expect(body.group.ok).toBe(true);
-    if (!body.group.ok || !body.clock?.ok) throw new Error("expected ok parts");
+    if (!body.group.ok || !body.clockWakes?.ok) throw new Error("expected ok parts");
     expect(body.group.data).toMatchObject({
       id: "example-id-0009",
       name: "crew",
       members: ["alpha", "beta", "gamma", "delta"],
     });
     expect(body.group.data.messages).toHaveLength(30);
-    expect(body.clock.data.map((w) => w.steward)).toEqual(["gamma", "beta", "alpha"]);
+    expect(body.clockWakes.data.map((w) => w.steward)).toEqual(["gamma", "beta", "alpha"]);
   });
 
   test("group history is refetched only when last.seq changes", async () => {
@@ -384,12 +409,12 @@ describe("/api/recent", () => {
       historyOf("example-id-0008", "from-alpha"),
     );
     const body = await json<RecentResponse>("/api/recent");
-    if (!body.clock?.ok) throw new Error("expected ok clock");
+    if (!body.clockWakes?.ok) throw new Error("expected ok clock");
     expect(calls.filter((c) => /^callboard admin history example-id-000[78] /.test(c))).toEqual([
       "callboard admin history example-id-0007 --limit 30 --json --messages-only",
       "callboard admin history example-id-0008 --limit 30 --json --messages-only",
     ]);
-    expect(body.clock.data.map((w) => [w.steward, w.body])).toEqual([
+    expect(body.clockWakes.data.map((w) => [w.steward, w.body])).toEqual([
       ["gamma", "text-0055"],
       ["alpha", "from-alpha"],
       ["beta", "from-beta"],
@@ -404,11 +429,11 @@ describe("/api/recent", () => {
     overrides.set("callboard admin conversations", () => ok(JSON.stringify(convs)));
     overrides.set("callboard admin history example-id-0007", () => fail("callboard: locked"));
     const body = await json<RecentResponse>("/api/recent");
-    if (!body.clock?.ok) throw new Error("expected ok clock");
-    expect(body.clock.warnings).toEqual([
+    if (!body.clockWakes?.ok) throw new Error("expected ok clock");
+    expect(body.clockWakes.warnings).toEqual([
       "callboard history for beta unavailable: callboard: locked",
     ]);
-    expect(body.clock.data.map((w) => w.steward)).toEqual(["gamma", "alpha"]);
+    expect(body.clockWakes.data.map((w) => w.steward)).toEqual(["gamma", "alpha"]);
   });
 
   test("group history is refetched after five minutes even when last.seq is unchanged", async () => {
@@ -438,7 +463,7 @@ describe("/api/recent", () => {
         message: "group not found: crew",
       },
     });
-    expect(body.clock?.ok).toBe(true);
+    expect(body.clockWakes?.ok).toBe(true);
   });
 
   test("without a clock handle the clock is null and bellhop is not run", async () => {
@@ -448,7 +473,7 @@ describe("/api/recent", () => {
     );
     const { json, calls } = setup(noClock);
     const body = await json<RecentResponse>("/api/recent");
-    expect(body.clock).toBeNull();
+    expect(body.clockWakes).toBeNull();
     expect(body.group.ok).toBe(true);
     expect(calls.filter((c) => c.startsWith("bellhop"))).toEqual([]);
   });
@@ -508,6 +533,236 @@ describe("/api/usage isolation", () => {
       error: { source: "ringleader", message: "rl: windows unavailable" },
     });
     expect(body.totals.ok).toBe(true);
+  });
+});
+
+describe("/api/clock", () => {
+  const slimemoldCalls = (calls: string[]) => calls.filter((c) => c.startsWith("slimemold"));
+
+  test("serves health, self-check, pause and the first log page", async () => {
+    const { json, calls } = setup();
+    const body = await json<ClockResponse>("/api/clock");
+    if (!body.health.ok || !body.selfcheck.ok || !body.pause.ok || !body.log.ok) {
+      throw new Error("expected ok parts");
+    }
+    expect(body.serverTime).toBe("2026-12-10T22:30:00.000Z");
+    expect(body.health.data.jobs.map((j) => j.name)).toEqual(["clock-tick", "clock-nudge"]);
+    expect(body.selfcheck.data.checks.every((c) => c.pass)).toBe(true);
+    expect(body.pause.data).toEqual({ decision: "allowed", reason: "text-0010" });
+    expect(body.log.data.entries).toHaveLength(200);
+    expect(body.log.data.nextBefore).toBe("event:1215");
+    expect(calls.toSorted()).toEqual([
+      "slimemold health --json",
+      "slimemold log --json --limit 200",
+      "slimemold policy start-check --json",
+      "slimemold selfcheck --json",
+    ]);
+  });
+
+  test.each([
+    [75, "hand-sm-start-paused.json", "paused"],
+    [69, "hand-sm-start-unavailable.json", "unavailable"],
+  ])("start-check exit %i shows the %s decision", async (exitCode, name, decision) => {
+    const { json, overrides } = setup();
+    overrides.set("slimemold policy start-check", () => ({
+      exitCode,
+      stdout: fixtureText(name),
+      stderr: "",
+    }));
+    const body = await json<ClockResponse>("/api/clock");
+    expect(body.pause).toMatchObject({ ok: true, data: { decision } });
+  });
+
+  test("an unreadable store fails health with its code while the other parts stay ok", async () => {
+    const { json, overrides } = setup();
+    overrides.set("slimemold health", () => ({
+      exitCode: 2,
+      stdout: fixtureText("sm-health-unreadable.json"),
+      stderr: "",
+    }));
+    const body = await json<ClockResponse>("/api/clock");
+    expect(body.health).toMatchObject({
+      ok: false,
+      error: {
+        source: "slimemold",
+        command: "slimemold health --json",
+        message: "store_unreadable: text-0011",
+        code: "store_unreadable",
+      },
+    });
+    expect([body.selfcheck.ok, body.pause.ok, body.log.ok]).toEqual([true, true, true]);
+  });
+
+  test("a missing slimemold fails only the clock parts", async () => {
+    const { json, overrides } = setup();
+    overrides.set("slimemold", () => {
+      throw Object.assign(new Error("spawn slimemold ENOENT"), { code: "ENOENT" });
+    });
+    const clock = await json<ClockResponse>("/api/clock");
+    expect(clock.health).toMatchObject({ ok: false, error: { source: "slimemold" } });
+    expect(clock.log.ok).toBe(false);
+    const fleet = await json<FleetResponse>("/api/fleet");
+    expect([fleet.stewards.ok, fleet.health.ok]).toEqual([true, true]);
+  });
+
+  test("an unknown schema_version fails that part", async () => {
+    const { json, overrides } = setup();
+    overrides.set("slimemold selfcheck", () =>
+      ok(JSON.stringify({ ...JSON.parse(fixtureText("sm-selfcheck.json")), schema_version: 2 })),
+    );
+    const body = await json<ClockResponse>("/api/clock");
+    expect(body.selfcheck).toMatchObject({
+      ok: false,
+      error: { message: "unsupported schema_version 2" },
+    });
+  });
+
+  test("polling every 30 s reruns the log and start-check but not health or self-check", async () => {
+    const { json, calls, advance } = setup();
+    await json("/api/clock");
+    advance(30_000);
+    await json("/api/clock");
+    expect(slimemoldCalls(calls).toSorted()).toEqual([
+      "slimemold health --json",
+      "slimemold log --json --limit 200",
+      "slimemold log --json --limit 200",
+      "slimemold policy start-check --json",
+      "slimemold policy start-check --json",
+      "slimemold selfcheck --json",
+    ]);
+  });
+});
+
+describe("/api/clock/log", () => {
+  test("serves the page before a cursor", async () => {
+    const { json } = setup();
+    const body = await json<ClockLogResponse>("/api/clock/log?before=event:1215");
+    expect(body.log.ok && body.log.data.entries[0]?.id).toBe("event:1214");
+    expect(body.log.ok && body.log.data.nextBefore).toBe("event:1015");
+  });
+
+  test.each([
+    "",
+    "?before=",
+    "?before=event:0",
+    "?before=event:01",
+    "?before=event:9223372036854775808",
+    "?before=1215",
+    "?before=event:1215%20--limit",
+    "?before=--state-dir%3D%2Ftmp",
+    "?before=event:1&before=event:2",
+  ])("a bad cursor %j is a 400 that runs nothing", async (query) => {
+    const { get, calls } = setup();
+    const res = await get(`/api/clock/log${query}`);
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({
+      error: "before must be one log cursor such as event:123",
+    });
+    expect(calls).toEqual([]);
+  });
+
+  test("the largest cursor is passed through unchanged", async () => {
+    const { get, calls, overrides } = setup();
+    overrides.set("slimemold log", () => ok(fixtureText("sm-log-last.json")));
+    expect((await get("/api/clock/log?before=event:9223372036854775807")).status).toBe(200);
+    expect(calls).toEqual(["slimemold log --json --limit 200 --before=event:9223372036854775807"]);
+  });
+
+  test("a cursor the CLI rejects is an error part with the invalid_cursor code", async () => {
+    const { json, overrides } = setup();
+    overrides.set("slimemold log", () => ({
+      exitCode: 2,
+      stdout: fixtureText("sm-log-invalid-cursor.json"),
+      stderr: "",
+    }));
+    const body = await json<ClockLogResponse>("/api/clock/log?before=event:5");
+    expect(body.log).toEqual({
+      ok: false,
+      error: {
+        source: "slimemold",
+        command: "slimemold log --json --limit 200 --before=event:5",
+        message: "invalid_cursor: text-0011",
+        code: "invalid_cursor",
+      },
+      fetchedAt: "2026-12-10T22:30:00.000Z",
+      warnings: [],
+    });
+  });
+});
+
+describe("/api/clock/triggers", () => {
+  test("serves agents and triggers newest first with the status warning", async () => {
+    const { json, calls } = setup();
+    const body = await json<ClockTriggersResponse>("/api/clock/triggers");
+    if (!body.triggers.ok) throw new Error("expected ok triggers");
+    expect(body.triggers.warnings).toEqual(["text-0001"]);
+    expect(body.triggers.data.agents.map((a) => a.agent)).toEqual(["alpha", "beta", "gamma"]);
+    const ats = body.triggers.data.triggers.map((t) => t.at);
+    expect(ats).toEqual(ats.toSorted((a, b) => b - a));
+    expect(calls).toEqual(["slimemold status --json --limit 50"]);
+  });
+});
+
+describe("/api/clock/trace", () => {
+  const tracePath = (id: string) => `/api/clock/trace/${encodeURIComponent(id)}`;
+
+  test("an id no status or log page named is a 404 that runs nothing", async () => {
+    const { get, calls } = setup();
+    const res = await get(tracePath("slot:gamma__20261212-1305"));
+    expect(res.status).toBe(404);
+    expect(await res.json()).toEqual({ error: "trigger not found" });
+    expect(calls).toEqual([]);
+  });
+
+  test("a trigger listed by status is traced with its id after --", async () => {
+    const { get, json, calls } = setup();
+    await json("/api/clock/triggers");
+    const body = await json<ClockTraceResponse>(tracePath("slot:gamma__20261212-1305"));
+    expect(calls).toEqual([
+      "slimemold status --json --limit 50",
+      "slimemold trace --json -- slot:gamma__20261212-1305",
+    ]);
+    if (!body.trace.ok) throw new Error("expected ok trace");
+    expect(body.trace.warnings).toEqual(["text-0003"]);
+    expect(body.trace.data.links.bellhopMessageIds).toBeNull();
+    expect(body.trace.data.actions.map((a) => a.id)).toEqual([
+      "event:1403",
+      "event:1404",
+      "event:1405",
+      "event:1406",
+      "event:1402",
+    ]);
+    expect((await get(tracePath("slot:gamma__20261212-9999"))).status).toBe(404);
+    expect(calls).toHaveLength(2);
+  });
+
+  test("a trigger named only on an older log page is traced", async () => {
+    const { json } = setup();
+    await json("/api/clock/log?before=event:1215");
+    const body = await json<ClockTraceResponse>(tracePath("nudge:gamma__1797061787-59870b4a"));
+    expect(body.trace.ok && body.trace.data.links.bellhopMessageIds).toEqual([]);
+  });
+
+  test("a listed trigger the CLI no longer finds is a 404", async () => {
+    const { get, json, overrides } = setup();
+    const status = JSON.parse(fixtureText("sm-status.json"));
+    status.triggers[0].id = "example-id-0001";
+    overrides.set("slimemold status", () => ok(JSON.stringify(status)));
+    await json("/api/clock/triggers");
+    const res = await get(tracePath("example-id-0001"));
+    expect(res.status).toBe(404);
+    expect(await res.json()).toEqual({ error: "trigger not found" });
+  });
+
+  test("an id with a slash or option-like text is passed as one argument", async () => {
+    const { get, json, calls, overrides } = setup();
+    const status = JSON.parse(fixtureText("sm-status.json"));
+    status.triggers[0].id = "--state-dir=/opt/example/x";
+    overrides.set("slimemold status", () => ok(JSON.stringify(status)));
+    overrides.set("slimemold trace", () => ok(fixtureText("sm-trace-slot.json")));
+    await json("/api/clock/triggers");
+    expect((await get(tracePath("--state-dir=/opt/example/x"))).status).toBe(200);
+    expect(calls.at(-1)).toBe("slimemold trace --json -- --state-dir=/opt/example/x");
   });
 });
 

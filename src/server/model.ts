@@ -1,9 +1,17 @@
 import type {
   ChatMessage,
+  ClockHealth,
+  ClockLogEntry,
+  ClockLogPage,
+  ClockSelfCheck,
+  ClockTrace,
+  ClockTrigger,
+  ClockTriggers,
   ClockWake,
   HealthCheck,
   QuotaWindow,
   SessionView,
+  StartCheck,
   StewardView,
   UsageByHarness,
   UsageDay,
@@ -14,6 +22,16 @@ import type { BellhopAgent, BellhopSession } from "./sources/bellhop";
 import type { CallboardMessage, Conversation } from "./sources/callboard";
 import type { HlsCheck, HlsSession } from "./sources/hooklinesinker";
 import type { RlWindow, UsageRun } from "./sources/ringleader";
+import type {
+  SmEntry,
+  SmHealth,
+  SmLogPage,
+  SmSelfCheck,
+  SmStartCheck,
+  SmStatus,
+  SmTrace,
+  SmTrigger,
+} from "./sources/slimemold";
 import { DAY_MS, dayKey, usageSince } from "./usage-window";
 
 function byKey<T>(items: readonly T[], key: (item: T) => string): Map<string, T> {
@@ -251,4 +269,53 @@ export function sortQuotas(windows: readonly RlWindow[]): QuotaWindow[] {
   return windows.toSorted(
     (a, b) => a.harness.localeCompare(b.harness) || a.window.localeCompare(b.window),
   );
+}
+
+export function toClockHealth(health: SmHealth): ClockHealth {
+  return {
+    version: health.version,
+    commit: health.commit,
+    generatedAt: health.generatedAt,
+    jobs: health.jobs.map((job) => ({ ...job })),
+  };
+}
+
+export function toClockSelfCheck(selfCheck: SmSelfCheck): ClockSelfCheck {
+  return {
+    version: selfCheck.version,
+    commit: selfCheck.commit,
+    generatedAt: selfCheck.generatedAt,
+    checks: selfCheck.checks.map(({ name, pass, message }) => ({ name, pass, message })),
+  };
+}
+
+export function toStartCheck(check: SmStartCheck): StartCheck {
+  return { decision: check.decision, reason: check.reason };
+}
+
+function toLogEntry(entry: SmEntry): ClockLogEntry {
+  return { ...entry };
+}
+
+export function toLogPage(page: SmLogPage): ClockLogPage {
+  return { entries: page.entries.map(toLogEntry), nextBefore: page.nextBefore };
+}
+
+function toTrigger(trigger: SmTrigger): ClockTrigger {
+  return { ...trigger, actions: [...trigger.actions] };
+}
+
+export function toClockTriggers(status: SmStatus): ClockTriggers {
+  return {
+    agents: status.agents.map((agent) => ({ ...agent })),
+    triggers: status.triggers.map(toTrigger).toSorted((a, b) => b.at - a.at),
+  };
+}
+
+export function toClockTrace(trace: SmTrace): ClockTrace {
+  return {
+    trigger: toTrigger(trace.trigger),
+    actions: trace.actions.map(toLogEntry),
+    links: { ...trace.links },
+  };
 }

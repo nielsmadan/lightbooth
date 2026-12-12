@@ -1,0 +1,43 @@
+{
+  "schema_version": 1,
+  "version": "0.2.0",
+  "generated_at": 1796953632,
+  "status": "ok",
+  "warnings": ["text-0007"],
+  "jobs": [
+    {
+      "name": "clock-tick",
+      "expected_interval_secs": 300,
+      "last_run_at": 1796952631,
+      "last_success_at": null,
+      "last_error": {
+        "at": 1796952636,
+        "message": "text-0008"
+      },
+      "launchd_last_exit": null,
+      "failed_runs": [
+        {
+          "started_at": 1796952631,
+          "exit": 1
+        }
+      ],
+      "missed_slots": [],
+      "unobserved_slots": [1796952931, 1796953231],
+      "healthy": false,
+      "reason": "text-0009"
+    },
+    {
+      "name": "clock-nudge",
+      "expected_interval_secs": 300,
+      "last_run_at": null,
+      "last_success_at": null,
+      "last_error": null,
+      "launchd_last_exit": null,
+      "failed_runs": [],
+      "missed_slots": [],
+      "unobserved_slots": [],
+      "healthy": false,
+      "reason": "text-0010"
+    }
+  ]
+}

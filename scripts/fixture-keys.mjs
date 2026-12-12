@@ -10,6 +10,11 @@ export const ENUM_KEYS = new Set([
   "by",
   "code",
   "plan_type",
+  "action",
+  "outcome",
+  "outcome_class",
+  "decision",
+  "job",
 ]);
 export const KNOWN_KEYS = new Set([
   "id",
@@ -121,8 +126,51 @@ export const KNOWN_KEYS = new Set([
   "claude_expired",
   "claude",
   "by",
+  "commit",
+  "generated_at",
+  "jobs",
+  "expected_interval_secs",
+  "last_run_at",
+  "last_success_at",
+  "last_error",
+  "launchd_last_exit",
+  "failed_runs",
+  "started_at",
+  "exit",
+  "missed_slots",
+  "unobserved_slots",
+  "healthy",
+  "pass",
+  "entries",
+  "at",
+  "run_id",
+  "trigger_id",
+  "action",
+  "target",
+  "outcome",
+  "outcome_class",
+  "decision",
+  "job",
+  "duration_ms",
+  "next_before",
+  "last_trigger_id",
+  "last_action_at",
+  "triggers",
+  "trigger",
+  "actions",
+  "links",
+  "bellhop_session_ids",
+  "bellhop_message_ids",
+  "callboard_message_ids",
+  "bellhop_message_id",
 ]);
 export const HARNESS_KEYS = new Set(["agent", "sources", "key"]);
 export const HARNESSES = new Set(["claude", "codex", "pi", "opencode", "droid", "devin", "cursor"]);
 export const TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$/;
 export const DAY = /^\d{4}-\d{2}-\d{2}$/;
+export const VERSION = /^\d+\.\d+\.\d+$/;
+export const EVENT_ID = /^event:\d+$/;
+export const TRIGGER_IDS = [
+  /^(slot):([a-z0-9][a-z0-9_-]*)__(\d{8}-\d{4})$/,
+  /^(nudge):([a-z0-9][a-z0-9_-]*)__(\d+-[0-9a-f]+)$/,
+];

@@ -1,0 +1,80 @@
+{
+  "schema_version": 1,
+  "status": "ok",
+  "warnings": ["text-0003"],
+  "trigger": {
+    "id": "slot:gamma__20261212-1305",
+    "at": 1797077138,
+    "kind": "schedule",
+    "source": "clock",
+    "target": "gamma",
+    "actions": ["event:1403", "event:1404", "event:1405", "event:1406", "event:1402"]
+  },
+  "actions": [
+    {
+      "id": "event:1403",
+      "at": 1797077138,
+      "run_id": "example-run-0003",
+      "trigger_id": "slot:gamma__20261212-1305",
+      "action": "phase",
+      "target": "gamma",
+      "outcome": "notice-stored",
+      "outcome_class": "pending",
+      "detail": null,
+      "message": "cb_example_0001"
+    },
+    {
+      "id": "event:1404",
+      "at": 1797077138,
+      "run_id": "example-run-0003",
+      "trigger_id": "slot:gamma__20261212-1305",
+      "action": "phase",
+      "target": "gamma",
+      "outcome": "ring-accepted",
+      "outcome_class": "pending",
+      "detail": null,
+      "message": "cb_example_0001",
+      "bellhop_message_id": "bh_example_0001"
+    },
+    {
+      "id": "event:1405",
+      "at": 1797077277,
+      "run_id": "example-run-0003",
+      "trigger_id": "slot:gamma__20261212-1305",
+      "action": "phase",
+      "target": "gamma",
+      "outcome": "old-gone",
+      "outcome_class": "pending",
+      "detail": null
+    },
+    {
+      "id": "event:1406",
+      "at": 1797077278,
+      "run_id": "example-run-0003",
+      "trigger_id": "slot:gamma__20261212-1305",
+      "action": "phase",
+      "target": "gamma",
+      "outcome": "launch-requested",
+      "outcome_class": "pending",
+      "detail": null,
+      "cause": "text-0002"
+    },
+    {
+      "id": "event:1402",
+      "at": 1797077280,
+      "run_id": "example-run-0003",
+      "trigger_id": "slot:gamma__20261212-1305",
+      "action": "restart",
+      "target": "gamma",
+      "outcome": "fired",
+      "outcome_class": "ok",
+      "detail": null,
+      "session_id": "sess-0001"
+    }
+  ],
+  "links": {
+    "bellhop_session_ids": ["sess-0001", "sess-0002"],
+    "bellhop_message_ids": null,
+    "callboard_message_ids": ["cb_example_0001"]
+  }
+}

@@ -35,6 +35,7 @@ describe("parseConfig", () => {
         hooklinesinker: "hooklinesinker",
         callboard: "callboard",
         ringleader: "rl",
+        slimemold: "slimemold",
       },
     });
   });
@@ -78,6 +79,7 @@ ringleader = "/opt/example/bin/rl"
         hooklinesinker: "hooklinesinker",
         callboard: "callboard",
         ringleader: "/opt/example/bin/rl",
+        slimemold: "slimemold",
       },
     });
   });
@@ -122,6 +124,7 @@ ringleader = "/opt/example/bin/rl"
         hooklinesinker: "hooklinesinker",
         callboard: "callboard",
         ringleader: "rl",
+        slimemold: "slimemold",
       },
     });
   });

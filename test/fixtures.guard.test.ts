@@ -4,20 +4,26 @@ import { describe, expect, test } from "vitest";
 import {
   DAY,
   ENUM_KEYS,
+  EVENT_ID,
   HARNESS_KEYS,
   HARNESSES,
   KNOWN_KEYS,
   TIMESTAMP,
+  TRIGGER_IDS,
+  VERSION,
 } from "../scripts/fixture-keys.mjs";
 
 const FIXTURES = resolve(import.meta.dirname, "fixtures");
 
 const ENUM_TOKEN = /^[A-Za-z][A-Za-z0-9_-]{0,39}$/;
+const HANDLE = /^(alpha|beta|gamma|delta|example-[a-z0-9-]+)$/;
 const PLACEHOLDERS = [
   /^(alpha|beta|gamma|delta|crew|you@example\.com)$/,
   /^example-[a-z0-9-]+$/,
   /^sess-\d{4}$/,
   /^cb_example_\d{4}$/,
+  /^bh_example_\d{4}$/,
+  EVENT_ID,
   /^text-\d{4}$/,
   /^\/opt\/example(\/[A-Za-z0-9._-]+)*$/,
   /^~\/example(\/[A-Za-z0-9._-]+)*$/,
@@ -25,22 +31,28 @@ const PLACEHOLDERS = [
 
 type Json = string | number | boolean | null | Json[] | { [key: string]: Json };
 
-function isDoctorCheck(parent: Json): boolean {
+function isNamedCheck(parent: Json): boolean {
+  if (typeof parent !== "object" || parent === null || Array.isArray(parent)) return false;
   return (
-    typeof parent === "object" &&
-    parent !== null &&
-    !Array.isArray(parent) &&
-    typeof parent.ok === "boolean" &&
-    "detail" in parent
+    (typeof parent.ok === "boolean" && "detail" in parent) ||
+    typeof parent.pass === "boolean" ||
+    typeof parent.healthy === "boolean"
   );
+}
+
+function isPlaceholderTrigger(value: string): boolean {
+  const match = TRIGGER_IDS.map((pattern) => pattern.exec(value)).find((m) => m !== null);
+  return match?.[2] !== undefined && HANDLE.test(match[2]);
 }
 
 function stringAllowed(value: string, key: string | null, parent: Json): boolean {
   if (TIMESTAMP.test(value) || DAY.test(value)) return true;
   if (key !== null && HARNESS_KEYS.has(key) && HARNESSES.has(value)) return true;
+  if (key === "version" && VERSION.test(value)) return true;
   if (PLACEHOLDERS.some((pattern) => pattern.test(value))) return true;
+  if (isPlaceholderTrigger(value)) return true;
   if (key !== null && ENUM_KEYS.has(key)) return ENUM_TOKEN.test(value);
-  return key === "name" && isDoctorCheck(parent) && ENUM_TOKEN.test(value);
+  return key === "name" && isNamedCheck(parent) && ENUM_TOKEN.test(value);
 }
 
 function keyAllowed(key: string): boolean {
@@ -96,6 +108,24 @@ describe("fixture guard", () => {
   test("flags an object key that is not a known field", () => {
     const sample: Json = { sessions: { "my-laptop": { state: "idle" } }, agent: "claude" };
     expect(offendingStrings(sample, null, null, "")).toEqual(["sessions.my-laptop: key"]);
+  });
+
+  test("flags a trigger id that embeds a real handle", () => {
+    const sample: Json = {
+      trigger_id: "slot:somebody__20261212-0440",
+      last_trigger_id: "nudge:beta__1797054569-c767edd2",
+    };
+    expect(offendingStrings(sample, null, null, "")).toEqual([
+      'trigger_id: "slot:somebody__20261212-0440"',
+    ]);
+  });
+
+  test("flags a job or check name that is not enum-like", () => {
+    const sample: Json = {
+      jobs: [{ name: "clock-tick", healthy: true }],
+      checks: [{ name: "/home/somebody", pass: false }],
+    };
+    expect(offendingStrings(sample, null, null, "")).toEqual(['checks[0].name: "/home/somebody"']);
   });
 
   test("flags a hostname-shaped value under an enum key", () => {

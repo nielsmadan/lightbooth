@@ -1,4 +1,13 @@
-import type { ErrorBody, FleetResponse, RecentResponse, UsageResponse } from "../shared/api";
+import type {
+  ClockLogResponse,
+  ClockResponse,
+  ClockTraceResponse,
+  ClockTriggersResponse,
+  ErrorBody,
+  FleetResponse,
+  RecentResponse,
+  UsageResponse,
+} from "../shared/api";
 
 export class ApiError extends Error {
   constructor(
@@ -10,10 +19,14 @@ export class ApiError extends Error {
   }
 }
 
-interface Client {
+export interface Client {
   fleet(signal: AbortSignal): Promise<FleetResponse>;
   recent(signal: AbortSignal): Promise<RecentResponse>;
   usage(signal: AbortSignal): Promise<UsageResponse>;
+  clock(signal: AbortSignal): Promise<ClockResponse>;
+  clockLog(before: string, signal: AbortSignal): Promise<ClockLogResponse>;
+  clockTriggers(signal: AbortSignal): Promise<ClockTriggersResponse>;
+  clockTrace(id: string, signal: AbortSignal): Promise<ClockTraceResponse>;
 }
 
 function isErrorBody(body: unknown): body is ErrorBody {
@@ -45,6 +58,10 @@ export function createClient(
     fleet: (signal) => get("/api/fleet", signal),
     recent: (signal) => get("/api/recent", signal),
     usage: (signal) => get("/api/usage", signal),
+    clock: (signal) => get("/api/clock", signal),
+    clockLog: (before, signal) => get(`/api/clock/log?${new URLSearchParams({ before })}`, signal),
+    clockTriggers: (signal) => get("/api/clock/triggers", signal),
+    clockTrace: (id, signal) => get(`/api/clock/trace/${encodeURIComponent(id)}`, signal),
   };
 }
 

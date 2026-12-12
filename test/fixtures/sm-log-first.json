@@ -1,0 +1,43 @@
+{
+  "schema_version": 1,
+  "status": "ok",
+  "entries": [
+    {
+      "id": "event:11",
+      "at": 1797013593,
+      "run_id": "example-run-0001",
+      "trigger_id": null,
+      "action": "run-finish",
+      "target": null,
+      "outcome": "finished",
+      "outcome_class": "ok",
+      "detail": null,
+      "exit": 0
+    },
+    {
+      "id": "event:10",
+      "at": 1797013593,
+      "run_id": "example-run-0001",
+      "trigger_id": null,
+      "action": "tick",
+      "target": null,
+      "outcome": "finished",
+      "outcome_class": "ok",
+      "detail": null
+    },
+    {
+      "id": "event:9",
+      "at": 1797013593,
+      "run_id": "example-run-0001",
+      "trigger_id": null,
+      "action": "run-start",
+      "target": null,
+      "outcome": "started",
+      "outcome_class": "pending",
+      "detail": null,
+      "job": "clock-tick"
+    }
+  ],
+  "warnings": [],
+  "next_before": "event:9"
+}

@@ -61,6 +61,11 @@ write_stub callboard \
 write_stub rl \
   "'usage windows --json') cat '$fixtures/rl-windows.json' ;;" \
   "'usage --since '*) cat '$fixtures/rl-usage.json' ;;"
+write_stub slimemold \
+  "'health --json') cat '$fixtures/sm-health.json' ;;" \
+  "'selfcheck --json') cat '$fixtures/sm-selfcheck.json' ;;" \
+  "'policy start-check --json') cat '$fixtures/sm-start-check.json' ;;" \
+  "'log --json --limit 200') cat '$fixtures/sm-log-page1.json' ;;"
 
 login=you@example.com
 cat >"$tmp/config.toml" <<TOML
@@ -76,6 +81,7 @@ bellhop = "$tmp/stubs/bellhop"
 hooklinesinker = "$tmp/stubs/hooklinesinker"
 callboard = "$tmp/stubs/callboard"
 ringleader = "$tmp/stubs/rl"
+slimemold = "$tmp/stubs/slimemold"
 TOML
 
 cd /
@@ -102,6 +108,9 @@ status() {
 node -e 'const b = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")); process.exit(b.stewards && b.stewards.ok === true ? 0 : 1)' "$tmp/body" \
   || fail "stewards.ok is not true"
 [ "$(status "$base/api/fleet")" = 403 ] || fail "/api/fleet without login not 403"
+[ "$(status -H "Tailscale-User-Login: $login" "$base/api/clock")" = 200 ] || fail "/api/clock with login not 200"
+node -e 'const b = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")); process.exit(["health", "selfcheck", "pause", "log"].every((p) => b[p] && b[p].ok === true) ? 0 : 1)' "$tmp/body" \
+  || fail "a /api/clock part is not ok"
 [ "$(status -H "Tailscale-User-Login: $login" "$base/")" = 200 ] || fail "/ not 200"
 grep -qi '<!doctype html' "$tmp/body" || fail "/ is not HTML"
 asset=$(sed -n 's|.*src="\(/[^"]*\.js\)".*|\1|p' "$tmp/body" | head -n 1)

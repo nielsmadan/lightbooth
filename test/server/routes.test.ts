@@ -1,10 +1,24 @@
 import { describe, expect, test } from "vitest";
+import { SourceFailure } from "../../src/server/errors";
 import type { Feeds } from "../../src/server/feeds";
-import { fleetResponse, recentResponse } from "../../src/server/routes";
+import {
+  clockLogResponse,
+  clockResponse,
+  clockTraceResponse,
+  fleetResponse,
+  recentResponse,
+} from "../../src/server/routes";
 import type { Feed, Fetched } from "../../src/server/sourced";
 import { parseBellhopAgents, parseBellhopSessions } from "../../src/server/sources/bellhop";
 import { parseConversations, parseHistory } from "../../src/server/sources/callboard";
 import { parseHlsDoctor, parseHlsSessions } from "../../src/server/sources/hooklinesinker";
+import {
+  parseHealth,
+  parseLog,
+  parseSelfCheck,
+  parseStartCheck,
+  parseTrace,
+} from "../../src/server/sources/slimemold";
 import { fixture } from "./fixture";
 
 const T0 = Date.parse("2026-12-10T22:30:00Z");
@@ -35,6 +49,12 @@ function feeds(overrides: Partial<Feeds>): Feeds & { retained: string[][] } {
     },
     usage: unused("usage"),
     windows: unused("windows"),
+    clockHealth: unused("clockHealth"),
+    clockSelfCheck: unused("clockSelfCheck"),
+    startCheck: unused("startCheck"),
+    clockStatus: unused("clockStatus"),
+    clockLog: unused("clockLog"),
+    clockTrace: unused("clockTrace"),
     ...overrides,
     retained,
   };
@@ -83,5 +103,98 @@ describe("fleetResponse", () => {
     const body = await fleetResponse(f, () => t);
     expect(body.serverTime).toBe("2026-12-10T22:30:04.000Z");
     expect(body.health.fetchedAt).toBe("2026-12-10T22:30:04.000Z");
+  });
+});
+
+const failedWith = <T>(message: string, code?: string): Fetched<T> => {
+  const command = "slimemold example";
+  const error = new SourceFailure(
+    code === undefined
+      ? { source: "slimemold", command, message }
+      : { source: "slimemold", command, message, code },
+    2,
+  );
+  return { ok: false, error, loadedAt: T0, feed: { source: "slimemold", command } };
+};
+
+describe("clockResponse", () => {
+  const clockFeeds = (overrides: Partial<Feeds> = {}) =>
+    feeds({
+      clockHealth: async () => good(parseHealth(fixture("sm-health.json")), "slimemold"),
+      clockSelfCheck: async () => good(parseSelfCheck(fixture("sm-selfcheck.json")), "slimemold"),
+      startCheck: async () => good(parseStartCheck(fixture("sm-start-check.json")), "slimemold"),
+      clockLog: async () => good(parseLog(fixture("sm-log-page1.json")), "slimemold"),
+      ...overrides,
+    });
+
+  test("serves health, self-check, pause and the first log page", async () => {
+    const body = await clockResponse(clockFeeds(), () => T0);
+    expect(body.serverTime).toBe("2026-12-10T22:30:00.000Z");
+    expect(body.health.ok && body.health.data.jobs).toHaveLength(2);
+    expect(body.selfcheck.ok && body.selfcheck.data.checks).toHaveLength(4);
+    expect(body.pause.ok && body.pause.data.decision).toBe("allowed");
+    expect(body.log.ok && body.log.data.nextBefore).toBe("event:1215");
+  });
+
+  test("a failing health command fails only the health part", async () => {
+    const body = await clockResponse(
+      clockFeeds({ clockHealth: async () => failedWith("store_unreadable: text-0011") }),
+      () => T0,
+    );
+    expect(body.health).toMatchObject({ ok: false, error: { source: "slimemold" } });
+    expect([body.selfcheck.ok, body.pause.ok, body.log.ok]).toEqual([true, true, true]);
+  });
+});
+
+describe("clockLogResponse", () => {
+  test("reads the page before the given cursor", async () => {
+    const asked: (string | null)[] = [];
+    const f = feeds({
+      clockLog: async (before) => {
+        asked.push(before);
+        return good(parseLog(fixture("sm-log-page2.json")), "slimemold");
+      },
+    });
+    const body = await clockLogResponse(f, "event:1215", () => T0);
+    expect(asked).toEqual(["event:1215"]);
+    expect(body.log.ok && body.log.data.nextBefore).toBe("event:1015");
+  });
+
+  test("an invalid cursor is an error part carrying its code", async () => {
+    const f = feeds({
+      clockLog: async () => failedWith("invalid_cursor: text-0011", "invalid_cursor"),
+    });
+    const body = await clockLogResponse(f, "event:1", () => T0);
+    expect(body.log).toMatchObject({ ok: false, error: { code: "invalid_cursor" } });
+  });
+});
+
+describe("clockTraceResponse", () => {
+  test("serves the trace of an allowed trigger", async () => {
+    const f = feeds({
+      clockTrace: async () => good(parseTrace(fixture("sm-trace-nudge.json")), "slimemold"),
+    });
+    const body = await clockTraceResponse(f, "nudge:gamma__1797061787-59870b4a", () => T0);
+    expect(body?.trace.ok && body.trace.data.trigger.id).toBe("nudge:gamma__1797061787-59870b4a");
+  });
+
+  test("a trigger the feeds refuse is not found", async () => {
+    const f = feeds({ clockTrace: async () => null });
+    expect(await clockTraceResponse(f, "example-id-0001", () => T0)).toBeNull();
+  });
+
+  test("a trigger the CLI does not know is not found", async () => {
+    const f = feeds({
+      clockTrace: async () => failedWith("trigger_not_found: text-0012", "trigger_not_found"),
+    });
+    expect(await clockTraceResponse(f, "example-id-0001", () => T0)).toBeNull();
+  });
+
+  test("any other trace failure is an error part", async () => {
+    const f = feeds({
+      clockTrace: async () => failedWith("store_unreadable: text-0016", "store_unreadable"),
+    });
+    const body = await clockTraceResponse(f, "example-id-0001", () => T0);
+    expect(body?.trace).toMatchObject({ ok: false, error: { code: "store_unreadable" } });
   });
 });

@@ -1,5 +1,5 @@
 import type { SourceName, UsageTotals } from "../shared/api";
-import { type CacheResult, refreshingCache, versionedCache } from "./cache";
+import { type CacheResult, recencySet, refreshingCache, versionedCache } from "./cache";
 import type { Config } from "./config";
 import { SourceFailure } from "./errors";
 import { usageHomeView } from "./harness";
@@ -17,16 +17,26 @@ import {
 } from "./sources/common";
 import * as hooklinesinker from "./sources/hooklinesinker";
 import * as ringleader from "./sources/ringleader";
+import * as slimemold from "./sources/slimemold";
 import { usageSince } from "./usage-window";
 
 const FLEET_TTL_MS = 15_000;
 const RECENT_TTL_MS = 25_000;
 const USAGE_TTL_MS = 270_000;
 const HISTORY_TTL_MS = 300_000;
+const START_CHECK_TTL_MS = 15_000;
+const CLOCK_TTL_MS = 30_000;
+const CLOCK_HEALTH_TTL_MS = 60_000;
+const SELFCHECK_TTL_MS = 300_000;
+const KNOWN_TRIGGERS = 2_000;
+const CACHED_LOG_PAGES = 50;
+const CACHED_TRACES = 100;
 const FAILURE_TTL_MS = 10_000;
 const REVALIDATE_WAIT_MS = 2_000;
 
 export type Get<T> = () => Promise<Fetched<T>>;
+
+type GetKeyed<T> = (key: string) => Promise<Fetched<T>>;
 
 export interface HistoryFeed {
   get(conversationId: string, seq: number): Promise<Fetched<callboard.History>>;
@@ -46,6 +56,12 @@ export interface Feeds {
   history: HistoryFeed;
   usage: Get<UsageFeed>;
   windows: Get<Parsed<ringleader.RlWindow>>;
+  clockHealth: Get<slimemold.SmHealth>;
+  clockSelfCheck: Get<slimemold.SmSelfCheck>;
+  startCheck: Get<slimemold.SmStartCheck>;
+  clockStatus: Get<slimemold.SmStatus>;
+  clockLog(before: string | null): Promise<Fetched<slimemold.SmLogPage>>;
+  clockTrace(triggerId: string): Promise<Fetched<slimemold.SmTrace> | null>;
 }
 
 export interface FeedDeps {
@@ -126,6 +142,58 @@ export function createFeeds(config: Config, deps: FeedDeps): Feeds {
     },
   });
 
+  const loadThen =
+    <T extends WithWarnings>(invocation: Invocation<T>, loaded: (value: T) => void) =>
+    async (): Promise<T> => {
+      const value = await run(invocation);
+      loaded(value);
+      return value;
+    };
+  const keyedRun = <T extends WithWarnings>(
+    invocationFor: (key: string) => Invocation<T>,
+    ttlMs: number,
+    limit: number,
+    loaded: (value: T) => void,
+  ): GetKeyed<T> => {
+    const kept = recencySet(limit);
+    const caches = versionedCache<T>({
+      ttlMs,
+      failureTtlMs: FAILURE_TTL_MS,
+      revalidateWaitMs: REVALIDATE_WAIT_MS,
+      now,
+      load: (key) => loadThen(invocationFor(key), loaded)(),
+      observer: (key) => {
+        const observe = transitionLogger(log);
+        return (result) => observe(result, feedOf(invocationFor(key)));
+      },
+    });
+    return async (key) => {
+      kept.touch(key);
+      caches.retain(kept.keys());
+      return { ...(await caches.get(key, 0)), feed: feedOf(invocationFor(key)) };
+    };
+  };
+
+  const knownTriggers = recencySet(KNOWN_TRIGGERS);
+  const remember = (ids: readonly (string | null)[]): void => {
+    for (const id of ids) if (id !== null) knownTriggers.touch(id);
+  };
+  const rememberStatus = (status: slimemold.SmStatus): void =>
+    remember([...status.triggers.map((t) => t.id), ...status.agents.map((a) => a.lastTriggerId)]);
+  const rememberLog = (page: slimemold.SmLogPage): void =>
+    remember(page.entries.map((e) => e.triggerId));
+
+  const firstLogPage = slimemold.log(null);
+  const clockLogFirst = cached(
+    () => feedOf(firstLogPage),
+    CLOCK_TTL_MS,
+    loadThen(firstLogPage, rememberLog),
+  );
+  const clockLogBefore = keyedRun(slimemold.log, CLOCK_TTL_MS, CACHED_LOG_PAGES, rememberLog);
+  const traces = keyedRun(slimemold.trace, CLOCK_TTL_MS, CACHED_TRACES, (trace) =>
+    remember([trace.trigger.id]),
+  );
+
   const since = (at: number): string => usageSince(at, config.usage.days);
   const loadUsage = async (): Promise<UsageFeed> => {
     const at = now();
@@ -155,5 +223,19 @@ export function createFeeds(config: Config, deps: FeedDeps): Feeds {
     },
     usage: cached(() => feedOf(ringleader.usage(since(now()), null)), USAGE_TTL_MS, loadUsage),
     windows: cachedRun(ringleader.windows, USAGE_TTL_MS),
+    clockHealth: cachedRun(slimemold.health, CLOCK_HEALTH_TTL_MS),
+    clockSelfCheck: cachedRun(slimemold.selfcheck, SELFCHECK_TTL_MS),
+    startCheck: cachedRun(slimemold.startCheck, START_CHECK_TTL_MS),
+    clockStatus: cached(
+      () => feedOf(slimemold.status),
+      CLOCK_TTL_MS,
+      loadThen(slimemold.status, rememberStatus),
+    ),
+    clockLog: (before) => (before === null ? clockLogFirst() : clockLogBefore(before)),
+    clockTrace: async (triggerId) => {
+      if (!knownTriggers.has(triggerId)) return null;
+      knownTriggers.touch(triggerId);
+      return traces(triggerId);
+    },
   };
 }

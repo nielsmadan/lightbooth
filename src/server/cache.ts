@@ -135,3 +135,23 @@ export function versionedCache<T>(
     },
   };
 }
+
+export interface RecencySet {
+  touch(key: string): void;
+  has(key: string): boolean;
+  keys(): string[];
+}
+
+export function recencySet(limit: number): RecencySet {
+  const entries = new Set<string>();
+  return {
+    touch: (key) => {
+      entries.delete(key);
+      entries.add(key);
+      const oldest = entries.values().next();
+      if (entries.size > limit && !oldest.done) entries.delete(oldest.value);
+    },
+    has: (key) => entries.has(key),
+    keys: () => [...entries],
+  };
+}

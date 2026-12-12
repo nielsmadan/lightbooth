@@ -20,6 +20,7 @@ bellhop = "/opt/example/bin/bellhop"
 hooklinesinker = "/opt/example/bin/hls"
 callboard = "/opt/example/bin/cb"
 ringleader = "/opt/example/bin/rl"
+slimemold = "/opt/example/bin/slimemold"
 `,
   homeDir,
 );
@@ -34,8 +35,25 @@ const FIXTURES: Record<string, string> = {
   "usage --since": "rl-usage.json",
 };
 
+const SLIMEMOLD: Record<string, string> = {
+  "health --json": "sm-health.json",
+  "selfcheck --json": "sm-selfcheck.json",
+  "policy start-check --json": "sm-start-check.json",
+  "status --json --limit 50": "sm-status.json",
+  "log --json --limit 200": "sm-log-page1.json",
+  "log --json --limit 200 --before=event:1215": "sm-log-page2.json",
+};
+
+function respondSlimemold(args: string): RunResult {
+  if (args.startsWith("trace --json -- ")) return ok(fixtureText("sm-trace-slot.json"));
+  const name = SLIMEMOLD[args];
+  if (!name) throw new Error(`unexpected command: ${args}`);
+  return ok(fixtureText(name));
+}
+
 function respond(source: SourceName, req: RunRequest): RunResult {
   const args = req.args.join(" ");
+  if (source === "slimemold") return respondSlimemold(args);
   if (source === "hooklinesinker" && args === "sessions --json") {
     return ok(fixtureText("hls-sessions.json"));
   }
@@ -48,15 +66,18 @@ function setup() {
   let t = START;
   const logs: string[] = [];
   const failing = new Set<SourceName>();
+  const overrides = new Map<string, () => RunResult>();
   const fake = (source: SourceName) =>
-    fakeRunner((req) =>
-      failing.has(source) ? { exitCode: 1, stdout: "", stderr: "down" } : respond(source, req),
-    );
+    fakeRunner((req) => {
+      if (failing.has(source)) return { exitCode: 1, stdout: "", stderr: "down" };
+      return overrides.get(req.args.join(" "))?.() ?? respond(source, req);
+    });
   const runners = {
     bellhop: fake("bellhop"),
     hooklinesinker: fake("hooklinesinker"),
     callboard: fake("callboard"),
     ringleader: fake("ringleader"),
+    slimemold: fake("slimemold"),
   };
   const feeds = createFeeds(config, {
     runners: {
@@ -64,6 +85,7 @@ function setup() {
       hooklinesinker: runners.hooklinesinker.runner,
       callboard: runners.callboard.runner,
       ringleader: runners.ringleader.runner,
+      slimemold: runners.slimemold.runner,
     },
     now: () => t,
     log: (line) => logs.push(line),
@@ -74,6 +96,7 @@ function setup() {
     runners,
     logs,
     failing,
+    overrides,
     advance: (ms: number) => {
       t += ms;
     },
@@ -92,6 +115,11 @@ describe("createFeeds", () => {
       feeds.history.get("example-id-0009", 1),
       feeds.usage(),
       feeds.windows(),
+      feeds.clockHealth(),
+      feeds.clockSelfCheck(),
+      feeds.startCheck(),
+      feeds.clockStatus(),
+      feeds.clockLog(null),
     ]);
     const seen = Object.fromEntries(
       Object.entries(runners).map(([source, { calls }]) => [
@@ -104,6 +132,13 @@ describe("createFeeds", () => {
       hooklinesinker: ["/opt/example/bin/hls sessions", "/opt/example/bin/hls doctor"],
       callboard: ["/opt/example/bin/cb admin", "/opt/example/bin/cb admin"],
       ringleader: ["/opt/example/bin/rl usage", "/opt/example/bin/rl usage"],
+      slimemold: [
+        "/opt/example/bin/slimemold health",
+        "/opt/example/bin/slimemold selfcheck",
+        "/opt/example/bin/slimemold policy",
+        "/opt/example/bin/slimemold status",
+        "/opt/example/bin/slimemold log",
+      ],
     });
   });
 
@@ -146,5 +181,112 @@ describe("createFeeds", () => {
       `source failed: ${command} (exit 1): down`,
       `source recovered: ${command}`,
     ]);
+  });
+});
+
+describe("clock feeds", () => {
+  const slimemoldCalls = (runners: ReturnType<typeof setup>["runners"]) =>
+    runners.slimemold.calls.map((c) => c.args.join(" "));
+
+  const statusWith = (triggerIds: string[]): RunResult =>
+    ok(
+      JSON.stringify({
+        schema_version: 1,
+        status: "ok",
+        warnings: [],
+        agents: [],
+        triggers: triggerIds.map((id) => ({
+          id,
+          at: 1,
+          kind: null,
+          source: null,
+          target: null,
+          actions: [],
+        })),
+      }),
+    );
+
+  test.each([
+    ["clockHealth", 60_000],
+    ["clockSelfCheck", 300_000],
+    ["startCheck", 15_000],
+    ["clockStatus", 30_000],
+  ] as const)("%s is cached for %i ms", async (name, ttl) => {
+    const { feeds, runners, advance } = setup();
+    await feeds[name]();
+    advance(ttl - 1);
+    await feeds[name]();
+    expect(runners.slimemold.calls).toHaveLength(1);
+    advance(1);
+    await feeds[name]();
+    expect(runners.slimemold.calls).toHaveLength(2);
+  });
+
+  test("each log page is cached for 30 s under its own cursor", async () => {
+    const { feeds, runners, advance } = setup();
+    await feeds.clockLog(null);
+    const older = await feeds.clockLog("event:1215");
+    await feeds.clockLog("event:1215");
+    advance(29_999);
+    await feeds.clockLog(null);
+    await feeds.clockLog("event:1215");
+    expect(slimemoldCalls(runners)).toEqual([
+      "log --json --limit 200",
+      "log --json --limit 200 --before=event:1215",
+    ]);
+    expect(older.feed).toEqual({
+      source: "slimemold",
+      command: "/opt/example/bin/slimemold log --json --limit 200 --before=event:1215",
+    });
+    advance(1);
+    await feeds.clockLog("event:1215");
+    expect(slimemoldCalls(runners)).toHaveLength(3);
+  });
+
+  test("a trace is refused without a run until status or a log page names its trigger", async () => {
+    const { feeds, runners } = setup();
+    expect(await feeds.clockTrace("slot:gamma__20261212-1305")).toBeNull();
+    expect(runners.slimemold.calls).toEqual([]);
+    await feeds.clockStatus();
+    const traced = await feeds.clockTrace("slot:gamma__20261212-1305");
+    expect(traced?.ok).toBe(true);
+    expect(slimemoldCalls(runners)).toEqual([
+      "status --json --limit 50",
+      "trace --json -- slot:gamma__20261212-1305",
+    ]);
+  });
+
+  test("status agents' last triggers and log entries' triggers are allowed", async () => {
+    const { feeds, overrides } = setup();
+    const agentsOnly = JSON.parse(fixtureText("sm-status.json"));
+    agentsOnly.triggers = [];
+    overrides.set("status --json --limit 50", () => ok(JSON.stringify(agentsOnly)));
+    expect(await feeds.clockTrace("nudge:alpha__1797054569-c767edd2")).toBeNull();
+    await feeds.clockStatus();
+    expect(await feeds.clockTrace("nudge:alpha__1797054569-c767edd2")).not.toBeNull();
+    expect(await feeds.clockTrace("nudge:gamma__1797061787-59870b4a")).toBeNull();
+    await feeds.clockLog("event:1215");
+    expect(await feeds.clockTrace("nudge:gamma__1797061787-59870b4a")).not.toBeNull();
+  });
+
+  test("a trigger stays allowed after a later status no longer lists it", async () => {
+    const { feeds, overrides, advance } = setup();
+    await feeds.clockStatus();
+    overrides.set("status --json --limit 50", () => statusWith(["example-id-0001"]));
+    advance(30_000);
+    await feeds.clockStatus();
+    expect(await feeds.clockTrace("slot:gamma__20261212-1305")).not.toBeNull();
+  });
+
+  test("the oldest of more than 2000 known triggers is forgotten", async () => {
+    const { feeds, overrides, advance } = setup();
+    const ids = Array.from({ length: 2_001 }, (_, i) => `example-id-${i}`);
+    overrides.set("status --json --limit 50", () => statusWith(ids.slice(0, 1)));
+    await feeds.clockStatus();
+    overrides.set("status --json --limit 50", () => statusWith(ids.slice(1)));
+    advance(30_000);
+    await feeds.clockStatus();
+    expect(await feeds.clockTrace("example-id-0")).toBeNull();
+    expect(await feeds.clockTrace("example-id-1")).not.toBeNull();
   });
 });

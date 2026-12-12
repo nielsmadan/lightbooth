@@ -1,0 +1,268 @@
+{
+  "schema_version": 1,
+  "status": "ok",
+  "agents": [
+    {
+      "agent": "alpha",
+      "phase": null,
+      "session_id": null,
+      "last_trigger_id": "nudge:alpha__1797054569-c767edd2",
+      "last_action_at": 1797054569
+    },
+    {
+      "agent": "beta",
+      "phase": null,
+      "session_id": null,
+      "last_trigger_id": "nudge:beta__1797050960-4801e2fb",
+      "last_action_at": 1797050960
+    },
+    {
+      "agent": "gamma",
+      "phase": null,
+      "session_id": null,
+      "last_trigger_id": "slot:gamma__20261212-1305",
+      "last_action_at": 1797077280
+    }
+  ],
+  "triggers": [
+    {
+      "id": "slot:gamma__20261212-1305",
+      "at": 1797077138,
+      "kind": "schedule",
+      "source": "clock",
+      "target": "gamma",
+      "actions": ["event:1403", "event:1404", "event:1405", "event:1406", "event:1402"]
+    },
+    {
+      "id": "nudge:gamma__1797061787-59870b4a",
+      "at": 1797061787,
+      "kind": "idle",
+      "source": "clock",
+      "target": "gamma",
+      "actions": ["event:1093"]
+    },
+    {
+      "id": "nudge:alpha__1797054569-c767edd2",
+      "at": 1797054569,
+      "kind": "idle",
+      "source": "clock",
+      "target": "alpha",
+      "actions": ["event:949"]
+    },
+    {
+      "id": "nudge:beta__1797050960-4801e2fb",
+      "at": 1797050960,
+      "kind": "idle",
+      "source": "clock",
+      "target": "beta",
+      "actions": ["event:877"]
+    },
+    {
+      "id": "nudge:gamma__1797049155-21ed9159",
+      "at": 1797049155,
+      "kind": "idle",
+      "source": "clock",
+      "target": "gamma",
+      "actions": ["event:841"]
+    },
+    {
+      "id": "slot:gamma__20261212-0440",
+      "at": 1797046504,
+      "kind": "schedule",
+      "source": "clock",
+      "target": "gamma",
+      "actions": [
+        "event:785",
+        "event:786",
+        "event:784",
+        "event:795",
+        "event:794",
+        "event:803",
+        "event:810",
+        "event:817",
+        "event:824",
+        "event:831"
+      ]
+    },
+    {
+      "id": "slot:alpha__20261212-0420",
+      "at": 1797045565,
+      "kind": "schedule",
+      "source": "clock",
+      "target": "alpha",
+      "actions": [
+        "event:759",
+        "event:760",
+        "event:761",
+        "event:762",
+        "event:758",
+        "event:769",
+        "event:776",
+        "event:783",
+        "event:793",
+        "event:802"
+      ]
+    },
+    {
+      "id": "slot:beta__20261212-0400",
+      "at": 1797044341,
+      "kind": "schedule",
+      "source": "clock",
+      "target": "beta",
+      "actions": ["event:730", "event:731", "event:732", "event:733", "event:729"]
+    },
+    {
+      "id": "nudge:alpha__1797044040-1be0e834",
+      "at": 1797044040,
+      "kind": "idle",
+      "source": "clock",
+      "target": "alpha",
+      "actions": ["event:726"]
+    },
+    {
+      "id": "nudge:beta__1797042836-5c7cb01a",
+      "at": 1797042836,
+      "kind": "idle",
+      "source": "clock",
+      "target": "beta",
+      "actions": ["event:702"]
+    },
+    {
+      "id": "nudge:gamma__1797039227-a6ef8910",
+      "at": 1797039227,
+      "kind": "idle",
+      "source": "clock",
+      "target": "gamma",
+      "actions": ["event:630"]
+    },
+    {
+      "id": "nudge:alpha__1797037422-70db4c69",
+      "at": 1797037422,
+      "kind": "idle",
+      "source": "clock",
+      "target": "alpha",
+      "actions": ["event:594"]
+    },
+    {
+      "id": "nudge:beta__1797034113-36d13e09",
+      "at": 1797034113,
+      "kind": "idle",
+      "source": "clock",
+      "target": "beta",
+      "actions": ["event:528"]
+    },
+    {
+      "id": "nudge:gamma__1797030203-52a37d38",
+      "at": 1797030203,
+      "kind": "idle",
+      "source": "clock",
+      "target": "gamma",
+      "actions": ["event:450"]
+    },
+    {
+      "id": "nudge:alpha__1797028398-1fd91b67",
+      "at": 1797028398,
+      "kind": "idle",
+      "source": "clock",
+      "target": "alpha",
+      "actions": ["event:414"]
+    },
+    {
+      "id": "nudge:beta__1797027194-ecf89a66",
+      "at": 1797027194,
+      "kind": "idle",
+      "source": "clock",
+      "target": "beta",
+      "actions": ["event:390"]
+    },
+    {
+      "id": "nudge:gamma__1797025088-352949fb",
+      "at": 1797025088,
+      "kind": "idle",
+      "source": "clock",
+      "target": "gamma",
+      "actions": ["event:348"]
+    },
+    {
+      "id": "nudge:alpha__1797022982-ecdfc6eb",
+      "at": 1797022982,
+      "kind": "idle",
+      "source": "clock",
+      "target": "alpha",
+      "actions": ["event:306"]
+    },
+    {
+      "id": "nudge:beta__1797019974-e7a8d81a",
+      "at": 1797019974,
+      "kind": "idle",
+      "source": "clock",
+      "target": "beta",
+      "actions": ["event:246"]
+    },
+    {
+      "id": "slot:gamma__20261211-1917",
+      "at": 1797013051,
+      "kind": "schedule",
+      "source": "clock",
+      "target": "gamma",
+      "actions": [
+        "event:95",
+        "event:96",
+        "event:90",
+        "event:111",
+        "event:112",
+        "event:113",
+        "event:110"
+      ]
+    },
+    {
+      "id": "slot:beta__20261211-1917",
+      "at": 1797013050,
+      "kind": "schedule",
+      "source": "clock",
+      "target": "beta",
+      "actions": ["event:93", "event:94", "event:99", "event:100", "event:89"]
+    },
+    {
+      "id": "slot:alpha__20261211-1917",
+      "at": 1797013049,
+      "kind": "schedule",
+      "source": "clock",
+      "target": "alpha",
+      "actions": ["event:91", "event:92", "event:97", "event:98", "event:88"]
+    },
+    {
+      "id": "slot:gamma__20261211-1915",
+      "at": 1797012938,
+      "kind": "schedule",
+      "source": "clock",
+      "target": "gamma",
+      "actions": ["event:71", "event:72", "event:77", "event:78", "event:66"]
+    },
+    {
+      "id": "slot:alpha__20261211-1915",
+      "at": 1797012935,
+      "kind": "schedule",
+      "source": "clock",
+      "target": "alpha",
+      "actions": ["event:67", "event:68", "event:75", "event:76", "event:65"]
+    },
+    {
+      "id": "slot:beta__20261211-1915",
+      "at": 1797012937,
+      "kind": "schedule",
+      "source": "clock",
+      "target": "beta",
+      "actions": ["event:69", "event:70", "event:73", "event:74", "event:64"]
+    },
+    {
+      "id": "slot:gamma__20261211-1836",
+      "at": 1797010620,
+      "kind": "schedule",
+      "source": "clock",
+      "target": "gamma",
+      "actions": ["event:15", "event:16", "event:17", "event:18", "event:14"]
+    }
+  ],
+  "warnings": ["text-0001"]
+}

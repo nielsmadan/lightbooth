@@ -22,6 +22,7 @@ export function sourceSlots(config: Config): Record<SourceName, number> {
     callboard: 4,
     // one rl usage for the default homes, one per extra home, and rl usage windows
     ringleader: config.usage.homes.length + 2,
+    slimemold: 3,
   };
 }
 

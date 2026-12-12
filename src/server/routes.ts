@@ -1,14 +1,29 @@
-import type { FleetResponse, RecentResponse, UsageResponse } from "../shared/api";
+import type {
+  ClockLogResponse,
+  ClockResponse,
+  ClockTraceResponse,
+  ClockTriggersResponse,
+  FleetResponse,
+  RecentResponse,
+  UsageResponse,
+} from "../shared/api";
 import type { Config } from "./config";
+import { SourceFailure } from "./errors";
 import type { Feeds } from "./feeds";
 import {
-  clockPart,
+  clockHealthPart,
+  clockWakesPart,
   groupPart,
   healthPart,
+  logPart,
   otherSessionsPart,
+  pausePart,
   quotasPart,
+  selfCheckPart,
   stewardsPart,
   totalsPart,
+  tracePart,
+  triggersPart,
 } from "./parts";
 import { iso } from "./sourced";
 
@@ -40,13 +55,13 @@ export async function recentResponse(
   ]);
   if (conversations.ok) feeds.history.retain(conversations.value.records.map((c) => c.id));
   const serverTime = iso(now());
-  const [group, clock] = await Promise.all([
+  const [group, clockWakes] = await Promise.all([
     groupPart(conversations, recent.group, feeds.history.get),
     clockHandle === null || agents === null
       ? null
-      : clockPart(conversations, agents, clockHandle, feeds.history.get),
+      : clockWakesPart(conversations, agents, clockHandle, feeds.history.get),
   ]);
-  return { serverTime, group, clock };
+  return { serverTime, group, clockWakes };
 }
 
 export async function usageResponse(feeds: Feeds, now: () => number): Promise<UsageResponse> {
@@ -56,4 +71,49 @@ export async function usageResponse(feeds: Feeds, now: () => number): Promise<Us
     totals: totalsPart(usage),
     quotas: quotasPart(windows),
   };
+}
+
+export async function clockResponse(feeds: Feeds, now: () => number): Promise<ClockResponse> {
+  const [health, selfCheck, startCheck, log] = await Promise.all([
+    feeds.clockHealth(),
+    feeds.clockSelfCheck(),
+    feeds.startCheck(),
+    feeds.clockLog(null),
+  ]);
+  return {
+    serverTime: iso(now()),
+    health: clockHealthPart(health),
+    selfcheck: selfCheckPart(selfCheck),
+    pause: pausePart(startCheck),
+    log: logPart(log),
+  };
+}
+
+export async function clockLogResponse(
+  feeds: Feeds,
+  before: string,
+  now: () => number,
+): Promise<ClockLogResponse> {
+  const log = await feeds.clockLog(before);
+  return { serverTime: iso(now()), log: logPart(log) };
+}
+
+export async function clockTriggersResponse(
+  feeds: Feeds,
+  now: () => number,
+): Promise<ClockTriggersResponse> {
+  const status = await feeds.clockStatus();
+  return { serverTime: iso(now()), triggers: triggersPart(status) };
+}
+
+export async function clockTraceResponse(
+  feeds: Feeds,
+  triggerId: string,
+  now: () => number,
+): Promise<ClockTraceResponse | null> {
+  const trace = await feeds.clockTrace(triggerId);
+  if (trace === null) return null;
+  const notFound =
+    !trace.ok && trace.error instanceof SourceFailure && trace.error.code === "trigger_not_found";
+  return notFound ? null : { serverTime: iso(now()), trace: tracePart(trace) };
 }

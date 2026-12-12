@@ -1,60 +1,52 @@
 import { useEffect, useMemo, useState } from "react";
-import { createClient, describeError } from "./api";
+import { type Client, createClient } from "./api";
+import { ClockView } from "./Clock";
 import { Fleet } from "./Fleet";
 import { Recent } from "./Recent";
-import { ago, serverNow } from "./time";
+import { Banner, Loading, nowOf, useLocalNow } from "./shell";
 import { Usage } from "./Usage";
-import { type PollState, usePoll } from "./usePoll";
+import { usePoll } from "./usePoll";
 
 const FLEET_MS = 10_000;
 const RECENT_MS = 30_000;
 const USAGE_MS = 300_000;
-const TICK_MS = 5000;
 
-function nowOf<T extends { serverTime: string }>(state: PollState<T>, localNow: number): number {
-  return state.data && state.receivedAt !== null
-    ? serverNow(state.data.serverTime, state.receivedAt, localNow)
-    : localNow;
+export type View = "fleet" | "clock";
+
+export function viewOf(hash: string): View {
+  return hash === "#clock" ? "clock" : "fleet";
 }
 
-function Banner({ errors, localNow }: { errors: PollState<unknown>[]; localNow: number }) {
-  const failed = errors.find((s) => s.error);
-  if (!failed) return null;
-  const { receivedAt } = failed;
+function useView(): View {
+  const [view, setView] = useState(() => viewOf(window.location.hash));
+  useEffect(() => {
+    const onHash = () => setView(viewOf(window.location.hash));
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
+  }, []);
+  return view;
+}
+
+function Nav({ view }: { view: View }) {
+  const link = (target: View, href: string, label: string) => (
+    <a href={href} aria-current={view === target ? "page" : undefined}>
+      {label}
+    </a>
+  );
   return (
-    <div className="banner">
-      <span role="alert">{describeError(failed.error)}</span>
-      {receivedAt !== null
-        ? ` (showing data from ${ago(new Date(receivedAt).toISOString(), localNow)})`
-        : ""}
-    </div>
+    <nav className="views" aria-label="Views">
+      {link("fleet", "#", "Fleet")}
+      {link("clock", "#clock", "Clock")}
+    </nav>
   );
 }
 
-export function App({ baseUrl = "" }: { baseUrl?: string }) {
-  const client = useMemo(() => createClient(baseUrl), [baseUrl]);
+function FleetView({ client, localNow }: { client: Client; localNow: number }) {
   const fleet = usePoll(client.fleet, FLEET_MS);
   const recent = usePoll(client.recent, RECENT_MS);
   const usage = usePoll(client.usage, USAGE_MS);
-  const [localNow, setLocalNow] = useState(() => Date.now());
-
-  useEffect(() => {
-    const tick = () => {
-      if (!document.hidden) setLocalNow(Date.now());
-    };
-    const id = setInterval(tick, TICK_MS);
-    document.addEventListener("visibilitychange", tick);
-    return () => {
-      clearInterval(id);
-      document.removeEventListener("visibilitychange", tick);
-    };
-  }, []);
-
   return (
-    <div className="page">
-      <header className="top">
-        <h1>Lightbooth</h1>
-      </header>
+    <>
       <Banner errors={[fleet, recent, usage]} localNow={localNow} />
       <main className="layout">
         {fleet.data ? (
@@ -73,15 +65,26 @@ export function App({ baseUrl = "" }: { baseUrl?: string }) {
           <Loading name="Tokens" area="usage" />
         )}
       </main>
-    </div>
+    </>
   );
 }
 
-function Loading({ name, area }: { name: string; area: string }) {
+export function App({ baseUrl = "" }: { baseUrl?: string }) {
+  const client = useMemo(() => createClient(baseUrl), [baseUrl]);
+  const view = useView();
+  const localNow = useLocalNow();
+
   return (
-    <section className={area} aria-labelledby={`${area}-h`}>
-      <h2 id={`${area}-h`}>{name}</h2>
-      <p className="muted">Loading...</p>
-    </section>
+    <div className="page">
+      <header className="top">
+        <h1>Lightbooth</h1>
+        <Nav view={view} />
+      </header>
+      {view === "clock" ? (
+        <ClockView client={client} localNow={localNow} />
+      ) : (
+        <FleetView client={client} localNow={localNow} />
+      )}
+    </div>
   );
 }

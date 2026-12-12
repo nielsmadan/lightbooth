@@ -1,19 +1,38 @@
 #!/usr/bin/env node
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
-import { DAY, ENUM_KEYS, HARNESS_KEYS, HARNESSES, KNOWN_KEYS, TIMESTAMP } from "./fixture-keys.mjs";
+import {
+  DAY,
+  ENUM_KEYS,
+  EVENT_ID,
+  HARNESS_KEYS,
+  HARNESSES,
+  KNOWN_KEYS,
+  TIMESTAMP,
+  TRIGGER_IDS,
+  VERSION,
+} from "./fixture-keys.mjs";
 
 const USAGE =
   "usage: scrub-fixture.mjs --out DIR [--map REAL=PLACEHOLDER]... RAW.json...\n" +
   "Rewrites raw CLI captures into public-safe fixtures. Files share one name mapping,\n" +
   "so pass them in a stable order (the first agent seen becomes alpha).";
 
-const HANDLE_KEYS = new Set(["agent", "members", "sender", "created_by", "aliases", "name"]);
-const ID_KEYS = new Set(["id", "conversation_id", "parent_id"]);
+const HANDLE_KEYS = new Set([
+  "agent",
+  "members",
+  "sender",
+  "created_by",
+  "aliases",
+  "name",
+  "target",
+]);
+const ID_KEYS = new Set(["id", "conversation_id", "parent_id", "trigger_id", "last_trigger_id"]);
 const HANDLE_NAMES = ["alpha", "beta", "gamma", "delta"];
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MESSAGE_ID = /^cb_[0-9a-f]+$/;
+const BELLHOP_MESSAGE_ID = /^bh_[0-9a-f]+$/;
 
 function parseArgs(argv) {
   const files = [];
@@ -50,16 +69,32 @@ function createScrubber(handleOverrides) {
     handleOverrides.get(value) ??
     assign("handle", value, (n) => HANDLE_NAMES[n - 1] ?? `example-handle-${pad(n)}`);
 
-  const isDoctorCheck = (parent) =>
-    parent !== null && typeof parent.ok === "boolean" && "detail" in parent;
+  const isNamedCheck = (parent) =>
+    parent !== null &&
+    ((typeof parent.ok === "boolean" && "detail" in parent) ||
+      typeof parent.pass === "boolean" ||
+      typeof parent.healthy === "boolean");
+
+  const triggerId = (value) => {
+    const match = TRIGGER_IDS.map((pattern) => pattern.exec(value)).find((m) => m !== null);
+    return match ? `${match[1]}:${handle(match[2])}__${match[3]}` : null;
+  };
 
   const scrubString = (value, key, parent) => {
     if (TIMESTAMP.test(value) || DAY.test(value)) return value;
     if (key !== null && HARNESS_KEYS.has(key) && HARNESSES.has(value)) return value;
     if (key !== null && ENUM_KEYS.has(key)) return value;
-    if (key === "name" && isDoctorCheck(parent)) return value;
+    if (key === "name" && isNamedCheck(parent)) return value;
+    if (key === "version" && VERSION.test(value)) return value;
+    if (EVENT_ID.test(value)) return value;
+    const trigger = triggerId(value);
+    if (trigger !== null) return trigger;
     if (UUID.test(value)) return assign("session", value, (n) => `sess-${pad(n)}`);
     if (MESSAGE_ID.test(value)) return assign("message", value, (n) => `cb_example_${pad(n)}`);
+    if (BELLHOP_MESSAGE_ID.test(value)) {
+      return assign("bellhop", value, (n) => `bh_example_${pad(n)}`);
+    }
+    if (key === "run_id") return assign("run", value, (n) => `example-run-${pad(n)}`);
     if (key !== null && HANDLE_KEYS.has(key)) return handle(value);
     if (key !== null && ID_KEYS.has(key)) {
       return assign("id", value, (n) => `example-id-${pad(n)}`);
