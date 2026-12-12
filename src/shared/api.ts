@@ -195,11 +195,37 @@ export interface ClockJob {
   reason: string | null;
 }
 
+export type LeftoverStatus = "ok" | "partial" | "unavailable";
+
+export type LeftoverReason = "duplicate" | "unbound" | "ended";
+
+export interface LeftoverFinding {
+  id: string;
+  agent: string;
+  harness: string;
+  launchId: string;
+  sessionId: string | null;
+  reason: Open<LeftoverReason>;
+  processes: { pid: number; startedAt: number }[];
+}
+
+export type LeftoverSessions =
+  | { state: "absent" }
+  | { state: "unreadable" }
+  | {
+      state: "reported";
+      status: Open<LeftoverStatus>;
+      issues: string[];
+      findings: LeftoverFinding[];
+      unreadableFindings: number;
+    };
+
 export interface ClockHealth {
   version: string;
   commit: string | null;
   generatedAt: number;
   jobs: ClockJob[];
+  leftoverSessions: LeftoverSessions;
 }
 
 export interface SelfCheck {

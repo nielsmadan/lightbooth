@@ -15,6 +15,7 @@ export const ENUM_KEYS = new Set([
   "outcome_class",
   "decision",
   "job",
+  "issues",
 ]);
 export const KNOWN_KEYS = new Set([
   "id",
@@ -163,12 +164,18 @@ export const KNOWN_KEYS = new Set([
   "bellhop_message_ids",
   "callboard_message_ids",
   "bellhop_message_id",
+  "leftover_sessions",
+  "issues",
+  "findings",
+  "launch_id",
+  "processes",
 ]);
 export const HARNESS_KEYS = new Set(["agent", "sources", "key"]);
 export const HARNESSES = new Set(["claude", "codex", "pi", "opencode", "droid", "devin", "cursor"]);
 export const TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$/;
 export const DAY = /^\d{4}-\d{2}-\d{2}$/;
-export const VERSION = /^\d+\.\d+\.\d+$/;
+export const VERSION = /^\d+\.\d+\.\d+(\+[0-9a-f]{12})?$/;
+export const LEFTOVER_REASONS = new Set(["duplicate", "unbound", "ended"]);
 export const EVENT_ID = /^event:\d+$/;
 export const TRIGGER_IDS = [
   /^(slot):([a-z0-9][a-z0-9_-]*)__(\d{8}-\d{4})$/,

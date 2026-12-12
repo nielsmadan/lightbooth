@@ -8,6 +8,7 @@ import {
   HARNESS_KEYS,
   HARNESSES,
   KNOWN_KEYS,
+  LEFTOVER_REASONS,
   TIMESTAMP,
   TRIGGER_IDS,
   VERSION,
@@ -40,6 +41,15 @@ function isNamedCheck(parent: Json): boolean {
   );
 }
 
+function isFinding(parent: Json): boolean {
+  return (
+    typeof parent === "object" &&
+    parent !== null &&
+    !Array.isArray(parent) &&
+    typeof parent.launch_id === "string"
+  );
+}
+
 function isPlaceholderTrigger(value: string): boolean {
   const match = TRIGGER_IDS.map((pattern) => pattern.exec(value)).find((m) => m !== null);
   return match?.[2] !== undefined && HANDLE.test(match[2]);
@@ -51,6 +61,7 @@ function stringAllowed(value: string, key: string | null, parent: Json): boolean
   if (key === "version" && VERSION.test(value)) return true;
   if (PLACEHOLDERS.some((pattern) => pattern.test(value))) return true;
   if (isPlaceholderTrigger(value)) return true;
+  if (key === "reason" && isFinding(parent) && LEFTOVER_REASONS.has(value)) return true;
   if (key !== null && ENUM_KEYS.has(key)) return ENUM_TOKEN.test(value);
   return key === "name" && isNamedCheck(parent) && ENUM_TOKEN.test(value);
 }
@@ -126,6 +137,20 @@ describe("fixture guard", () => {
       checks: [{ name: "/home/somebody", pass: false }],
     };
     expect(offendingStrings(sample, null, null, "")).toEqual(['checks[0].name: "/home/somebody"']);
+  });
+
+  test("keeps a known finding reason and flags a job reason or an unknown finding reason", () => {
+    const sample: Json = {
+      jobs: [{ name: "clock-tick", healthy: false, reason: "duplicate" }],
+      findings: [
+        { launch_id: "text-0001", reason: "duplicate" },
+        { launch_id: "text-0002", reason: "somebody left it running" },
+      ],
+    };
+    expect(offendingStrings(sample, null, null, "")).toEqual([
+      'jobs[0].reason: "duplicate"',
+      'findings[1].reason: "somebody left it running"',
+    ]);
   });
 
   test("flags a hostname-shaped value under an enum key", () => {

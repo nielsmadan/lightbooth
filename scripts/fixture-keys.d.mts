@@ -5,5 +5,6 @@ export const HARNESSES: ReadonlySet<string>;
 export const TIMESTAMP: RegExp;
 export const DAY: RegExp;
 export const VERSION: RegExp;
+export const LEFTOVER_REASONS: ReadonlySet<string>;
 export const EVENT_ID: RegExp;
 export const TRIGGER_IDS: readonly RegExp[];

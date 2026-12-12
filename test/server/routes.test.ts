@@ -136,6 +136,21 @@ describe("clockResponse", () => {
     expect(body.log.ok && body.log.data.nextBefore).toBe("event:1215");
   });
 
+  test("health carries the leftover-session inventory beside the jobs", async () => {
+    const body = await clockResponse(
+      clockFeeds({
+        clockHealth: async () =>
+          good(parseHealth(fixture("hand-sm-health-leftovers-partial.json")), "slimemold"),
+      }),
+      () => T0,
+    );
+    expect(body.health.ok && body.health.data.leftoverSessions).toMatchObject({
+      state: "reported",
+      status: "partial",
+      findings: [{ id: "example-id-0003", launchId: "text-0005" }],
+    });
+  });
+
   test("a failing health command fails only the health part", async () => {
     const body = await clockResponse(
       clockFeeds({ clockHealth: async () => failedWith("store_unreadable: text-0011") }),

@@ -119,7 +119,7 @@ Local mode therefore trusts every process on the machine and anyone with an SSH 
 
 ## Clock view
 
-The Clock view reads Slime Mold's control-plane commands and has three panels: **Clock health** (each scheduled job's health, last run and success, errors, missed slots and history gaps, plus the self-check), **Restarts and phases** (each agent's last trigger and the recent triggers; a trigger opens its trace with every action and the linked session and message ids) and **Runs and pause** (the current start decision, recent runs grouped by run id, and the ticks and nudges held by a pause; older log pages load on request). Open it with the Clock link at the top, or at `/#clock`. A missing or failing `slimemold` turns only these panels into errors.
+The Clock view reads Slime Mold's control-plane commands and has three panels: **Clock health** (each scheduled job's health, last run and success, errors, missed slots and history gaps, any leftover agent sessions Slime Mold found, plus the self-check), **Restarts and phases** (each agent's last trigger and the recent triggers; a trigger opens its trace with every action and the linked session and message ids) and **Runs and pause** (the current start decision, recent runs grouped by run id, and the ticks and nudges held by a pause; older log pages load on request). Open it with the Clock link at the top, or at `/#clock`. A missing or failing `slimemold` turns only these panels into errors.
 
 ## Side effects of reading
 

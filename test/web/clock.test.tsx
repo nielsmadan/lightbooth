@@ -8,6 +8,8 @@ import type {
   ClockTraceResponse,
   ClockTriggersResponse,
   FleetResponse,
+  LeftoverFinding,
+  LeftoverSessions,
 } from "../../src/shared/api";
 import { App, viewOf } from "../../src/web/App";
 import { clockTime, unixIso } from "../../src/web/time";
@@ -107,6 +109,7 @@ function clockBody(overrides: Partial<ClockResponse> = {}): ClockResponse {
           reason: "last run failed",
         },
       ],
+      leftoverSessions: { state: "absent" },
     }),
     selfcheck: ok({
       version: "0.2.0",
@@ -311,6 +314,135 @@ describe("Clock health panel", () => {
       .getAllByRole("listitem")
       .map((li) => li.textContent);
     expect(items).toEqual(["passed binary_starts", "failed store_opens store missing"]);
+  });
+});
+
+const finding = (fields: Partial<LeftoverFinding> & Pick<LeftoverFinding, "id">) => ({
+  agent: "alpha",
+  harness: "pi",
+  launchId: "launch-1",
+  sessionId: "sess-1",
+  reason: "duplicate",
+  processes: [{ pid: 2143, startedAt: T - 300 }],
+  ...fields,
+});
+
+const reported = (
+  fields: Partial<Extract<LeftoverSessions, { state: "reported" }>>,
+): LeftoverSessions => ({
+  state: "reported",
+  status: "ok",
+  issues: [],
+  findings: [],
+  unreadableFindings: 0,
+  ...fields,
+});
+
+async function renderLeftovers(leftoverSessions: LeftoverSessions) {
+  const body = clockBody();
+  if (!body.health.ok) throw new Error("expected a health result");
+  const health = { ...body.health, data: { ...body.health.data, leftoverSessions } };
+  serve((url) => (url === "/api/clock" ? { ...body, health } : defaultRoute()(url)));
+  render(<App />);
+  await screen.findByText("slimemold 0.2.0 (abc1234)");
+  const heading = within(section("Clock health")).getByRole("heading", {
+    name: "Leftover sessions",
+  });
+  const block = [];
+  for (let node = heading.nextElementSibling; node && node.tagName !== "H3"; ) {
+    block.push(node);
+    node = node.nextElementSibling;
+  }
+  return block;
+}
+
+const texts = (nodes: Element[]) => nodes.map((node) => node.textContent);
+
+describe("Leftover sessions", () => {
+  test("an older slimemold that omits the object says it was not reported", async () => {
+    const block = await renderLeftovers({ state: "absent" });
+    expect(texts(block)).toEqual(["Not reported by this slimemold version."]);
+  });
+
+  test("an ok inventory with no findings is the only clear verdict", async () => {
+    const block = await renderLeftovers(reported({}));
+    expect(texts(block)).toEqual(["No leftovers observed."]);
+  });
+
+  test("an unavailable inventory shows its issues as a coverage gap, not a clear verdict", async () => {
+    const block = await renderLeftovers(
+      reported({ status: "unavailable", issues: ["launch_records_unavailable"] }),
+    );
+    expect(texts(block)).toEqual([
+      "Coverage gap: inventory unavailable (launch records unavailable)",
+      "No verified leftovers, but coverage is incomplete.",
+    ]);
+  });
+
+  test("a partial inventory shows its gap, new issue codes and its verified findings", async () => {
+    const block = await renderLeftovers(
+      reported({
+        status: "partial",
+        issues: ["snapshot_changed", "example_future_code"],
+        findings: [finding({ id: "f1", reason: "ended", sessionId: null })],
+      }),
+    );
+    expect(block[0]?.textContent).toBe(
+      "Coverage gap: inventory partial (snapshot changed, example future code)",
+    );
+    const items = within(block[1] as HTMLElement).getAllByRole("listitem");
+    expect(items).toHaveLength(1);
+    const value = (term: string) =>
+      within(items[0] as HTMLElement).getByText(term).nextElementSibling?.textContent;
+    expect(items[0]?.textContent).toContain(
+      "alpha pi ended: the native process exited, another is still live",
+    );
+    expect(value("launch")).toBe("launch-1");
+    expect(value("session")).toBe("unknown");
+    expect(value("processes")).toBe("pid 2143 started 5 min ago");
+  });
+
+  test("ok findings list each launch; an unknown reason or status shows as given", async () => {
+    const block = await renderLeftovers(
+      reported({
+        status: "example-status",
+        findings: [
+          finding({ id: "f1" }),
+          finding({
+            id: "f2",
+            agent: "beta",
+            harness: "codex",
+            reason: "example-reason",
+            processes: [
+              { pid: 1, startedAt: T - 60 },
+              { pid: 2, startedAt: T - 120 },
+            ],
+          }),
+        ],
+      }),
+    );
+    expect(block[0]?.textContent).toBe("Coverage gap: inventory example-status");
+    const items = within(block[1] as HTMLElement).getAllByRole("listitem");
+    expect(items.map((item) => item.firstElementChild?.textContent)).toEqual([
+      "alpha pi duplicate: another launch holds the live binding",
+      "beta codex example-reason",
+    ]);
+    expect(
+      within(items[1] as HTMLElement).getByText("processes").nextElementSibling?.textContent,
+    ).toBe("pid 1 started 1 min ago, pid 2 started 2 min ago");
+  });
+
+  test("unreadable findings in an ok inventory are a coverage gap", async () => {
+    const block = await renderLeftovers(reported({ unreadableFindings: 2 }));
+    expect(texts(block)).toEqual([
+      "Coverage gap: inventory ok (2 findings unreadable)",
+      "No verified leftovers, but coverage is incomplete.",
+    ]);
+  });
+
+  test("an unreadable report is a coverage gap", async () => {
+    const block = await renderLeftovers({ state: "unreadable" });
+    expect(texts(block)).toEqual(["Coverage gap: the leftover-session report could not be read."]);
   });
 });
 

@@ -10,6 +10,8 @@ import type {
   ClockTrace,
   ClockTrigger,
   ClockTriggers,
+  LeftoverFinding,
+  LeftoverSessions,
   Sourced,
   StartCheck,
 } from "../shared/api";
@@ -112,6 +114,74 @@ function SelfChecks({ selfcheck }: { selfcheck: ClockSelfCheck }) {
   );
 }
 
+const REASONS: Record<string, string> = {
+  duplicate: "duplicate: another launch holds the live binding",
+  unbound: "unbound: no binding, or the binding failed",
+  ended: "ended: the native process exited, another is still live",
+};
+
+const issueText = (code: string) => code.replaceAll("_", " ");
+
+function Finding({ finding, now }: { finding: LeftoverFinding; now: number }) {
+  return (
+    <li>
+      <div>
+        <strong>{finding.agent}</strong> {finding.harness}{" "}
+        <span className="fail-text">{REASONS[finding.reason] ?? finding.reason}</span>
+      </div>
+      <dl>
+        <dt>launch</dt>
+        <dd>{finding.launchId}</dd>
+        <dt>session</dt>
+        <dd>{finding.sessionId ?? "unknown"}</dd>
+        <dt>processes</dt>
+        <dd>
+          {finding.processes
+            .map((process) => `pid ${process.pid} started ${age(process.startedAt, now)}`)
+            .join(", ")}
+        </dd>
+      </dl>
+    </li>
+  );
+}
+
+function Leftovers({ leftovers, now }: { leftovers: LeftoverSessions; now: number }) {
+  if (leftovers.state === "absent") {
+    return <p className="muted">Not reported by this slimemold version.</p>;
+  }
+  if (leftovers.state === "unreadable") {
+    return <p className="stale">Coverage gap: the leftover-session report could not be read.</p>;
+  }
+  const gaps = [
+    ...leftovers.issues.map(issueText),
+    ...(leftovers.unreadableFindings > 0
+      ? [`${leftovers.unreadableFindings} findings unreadable`]
+      : []),
+  ];
+  const clear = leftovers.status === "ok" && gaps.length === 0;
+  return (
+    <>
+      {clear ? null : (
+        <p className="stale">
+          Coverage gap: inventory {leftovers.status}
+          {gaps.length > 0 ? ` (${gaps.join(", ")})` : ""}
+        </p>
+      )}
+      {leftovers.findings.length > 0 ? (
+        <ul className="leftovers">
+          {leftovers.findings.map((finding) => (
+            <Finding key={finding.id} finding={finding} now={now} />
+          ))}
+        </ul>
+      ) : (
+        <p className="muted">
+          {clear ? "No leftovers observed." : "No verified leftovers, but coverage is incomplete."}
+        </p>
+      )}
+    </>
+  );
+}
+
 function HealthPanel({
   health,
   selfcheck,
@@ -140,6 +210,8 @@ function HealthPanel({
                 ))}
               </div>
             )}
+            <h3>Leftover sessions</h3>
+            <Leftovers leftovers={data.leftoverSessions} now={now} />
           </>
         )}
       </Part>

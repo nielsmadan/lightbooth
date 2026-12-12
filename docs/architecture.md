@@ -191,3 +191,5 @@ Slime Mold output embeds agent handles in trigger ids (`slot:<handle>__20261212-
 ## Slime Mold and the fleet health
 
 The `/api/clock` routes read Slime Mold's own control-plane commands. The Alive panel's health checks still come from `hooklinesinker doctor --json`. Lightbooth passes neither `--state-dir` nor `--launchd-label`, so the commands read the installed clock's default state and LaunchAgent. `selfcheck` opens the job-run store read-only and writes nothing.
+
+`health --json` can carry an optional `leftover_sessions` inventory, which Lightbooth shows below the jobs and never mixes into job health. Only an `ok` inventory with no issues, no findings and none skipped as malformed reads as "No leftovers observed". A `partial`, `unavailable` or unknown status, any issue code (unknown codes are shown with underscores as spaces) or a skipped finding shows as a coverage gap, and a partial inventory still lists its verified findings. Findings are deduplicated by `id`, keeping the first. An older Slime Mold that omits the object shows "Not reported", and a malformed object shows as a gap with a warning while the jobs still render.
