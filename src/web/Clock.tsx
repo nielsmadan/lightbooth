@@ -145,7 +145,10 @@ function Finding({ finding, now }: { finding: LeftoverFinding; now: number }) {
   );
 }
 
-function Leftovers({ leftovers, now }: { leftovers: LeftoverSessions; now: number }) {
+function Leftovers({ leftovers, now }: { leftovers: LeftoverSessions | undefined; now: number }) {
+  if (leftovers === undefined) {
+    return <p className="muted">Not reported by this Lightbooth server.</p>;
+  }
   if (leftovers.state === "absent") {
     return <p className="muted">Not reported by this slimemold version.</p>;
   }

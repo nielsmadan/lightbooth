@@ -225,7 +225,8 @@ export interface ClockHealth {
   commit: string | null;
   generatedAt: number;
   jobs: ClockJob[];
-  leftoverSessions: LeftoverSessions;
+  // An older Lightbooth server omits it.
+  leftoverSessions?: LeftoverSessions;
 }
 
 export interface SelfCheck {

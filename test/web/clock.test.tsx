@@ -338,10 +338,12 @@ const reported = (
   ...fields,
 });
 
-async function renderLeftovers(leftoverSessions: LeftoverSessions) {
+async function renderLeftovers(leftoverSessions: LeftoverSessions | undefined) {
   const body = clockBody();
   if (!body.health.ok) throw new Error("expected a health result");
-  const health = { ...body.health, data: { ...body.health.data, leftoverSessions } };
+  const { leftoverSessions: _, ...rest } = body.health.data;
+  const data = leftoverSessions === undefined ? rest : { ...rest, leftoverSessions };
+  const health = { ...body.health, data };
   serve((url) => (url === "/api/clock" ? { ...body, health } : defaultRoute()(url)));
   render(<App />);
   await screen.findByText("slimemold 0.2.0 (abc1234)");
@@ -362,6 +364,18 @@ describe("Leftover sessions", () => {
   test("an older slimemold that omits the object says it was not reported", async () => {
     const block = await renderLeftovers({ state: "absent" });
     expect(texts(block)).toEqual(["Not reported by this slimemold version."]);
+  });
+
+  test("a 0.3.0 server response without the field keeps every clock panel", async () => {
+    const block = await renderLeftovers(undefined);
+    expect(texts(block)).toEqual(["Not reported by this Lightbooth server."]);
+    const card = within(section("Clock health")).getByRole("article");
+    expect(within(card).getByText("last run failed")).toBeTruthy();
+    expect(within(section("Clock health")).getAllByRole("listitem")).toHaveLength(2);
+    expect(
+      within(section("Restarts and phases")).getByText("alpha", { selector: "td" }),
+    ).toBeTruthy();
+    expect(within(section("Runs and pause")).getAllByRole("row")).toHaveLength(3);
   });
 
   test("an ok inventory with no findings is the only clear verdict", async () => {

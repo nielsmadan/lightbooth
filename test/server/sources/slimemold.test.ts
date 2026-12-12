@@ -115,11 +115,19 @@ describe("parseHealth", () => {
 
 describe("parseHealth leftover_sessions", () => {
   test("an older producer without the object reads as absent", () => {
-    expect(parseHealth(fixture("sm-health.json")).leftoverSessions).toEqual({ state: "absent" });
+    const parsed = parseHealth(fixture("sm-health.json"));
+    expect(parsed.leftoverSessions).toEqual({ state: "absent" });
+    expect(parsed.warnings).toEqual([]);
+  });
+
+  test("an explicit null reads as unreadable and leaves the jobs intact", () => {
     const json = edited("sm-health.json", (doc) => {
       doc.leftover_sessions = null;
     });
-    expect(parseHealth(json).leftoverSessions).toEqual({ state: "absent" });
+    const parsed = parseHealth(json);
+    expect(parsed.leftoverSessions).toEqual({ state: "unreadable" });
+    expect(parsed.jobs.length).toBeGreaterThan(0);
+    expect(parsed.warnings).toEqual(["leftover_sessions unreadable"]);
   });
 
   test("the live unavailable inventory keeps its status and issue", () => {

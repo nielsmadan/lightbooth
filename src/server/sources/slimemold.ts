@@ -209,8 +209,7 @@ function document<S extends z.ZodType>(schema: S, json: unknown): z.output<S> {
 }
 
 function parseLeftovers(value: unknown): { leftovers: SmLeftovers; warnings: string[] } {
-  if (value === undefined || value === null)
-    return { leftovers: { state: "absent" }, warnings: [] };
+  if (value === undefined) return { leftovers: { state: "absent" }, warnings: [] };
   const env = leftoverEnvelope.safeParse(value);
   if (!env.success) {
     return { leftovers: { state: "unreadable" }, warnings: ["leftover_sessions unreadable"] };
