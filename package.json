@@ -1,6 +1,6 @@
 {
   "name": "lightbooth",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Read-only web view of a Slime Mold fleet: alive, recently, tokens.",
   "license": "MIT",
   "private": true,
