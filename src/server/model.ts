@@ -277,6 +277,7 @@ export function toClockHealth(health: SmHealth): ClockHealth {
     commit: health.commit,
     generatedAt: health.generatedAt,
     jobs: health.jobs.map((job) => ({ ...job })),
+    leftoverSessions: health.leftoverSessions,
   };
 }
 

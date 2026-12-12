@@ -113,6 +113,96 @@ describe("parseHealth", () => {
   });
 });
 
+describe("parseHealth leftover_sessions", () => {
+  test("an older producer without the object reads as absent", () => {
+    const parsed = parseHealth(fixture("sm-health.json"));
+    expect(parsed.leftoverSessions).toEqual({ state: "absent" });
+    expect(parsed.warnings).toEqual([]);
+  });
+
+  test("an explicit null reads as unreadable and leaves the jobs intact", () => {
+    const json = edited("sm-health.json", (doc) => {
+      doc.leftover_sessions = null;
+    });
+    const parsed = parseHealth(json);
+    expect(parsed.leftoverSessions).toEqual({ state: "unreadable" });
+    expect(parsed.jobs.length).toBeGreaterThan(0);
+    expect(parsed.warnings).toEqual(["leftover_sessions unreadable"]);
+  });
+
+  test("the live unavailable inventory keeps its status and issue", () => {
+    const parsed = parseHealth(fixture("sm-health-leftovers-unavailable.json"));
+    expect(parsed.version).toBe("0.2.0+c6a8de366504");
+    expect(parsed.leftoverSessions).toEqual({
+      state: "reported",
+      status: "unavailable",
+      issues: ["launch_records_unavailable"],
+      findings: [],
+      unreadableFindings: 0,
+    });
+    expect(parsed.jobs.map((job) => job.healthy)).toEqual([true, true]);
+    expect(parsed.warnings).toEqual([]);
+  });
+
+  test("findings keep every field and are deduplicated by id, first one kept", () => {
+    const parsed = parseHealth(fixture("hand-sm-health-leftovers.json")).leftoverSessions;
+    expect(parsed).toMatchObject({ state: "reported", status: "ok", unreadableFindings: 0 });
+    expect(parsed.state === "reported" && parsed.findings).toEqual([
+      {
+        id: "example-id-0001",
+        agent: "alpha",
+        harness: "pi",
+        launchId: "text-0003",
+        sessionId: "sess-0001",
+        reason: "duplicate",
+        processes: [{ pid: 2143, startedAt: 1797102630 }],
+      },
+      {
+        id: "example-id-0002",
+        agent: "beta",
+        harness: "codex",
+        launchId: "text-0004",
+        sessionId: null,
+        reason: "unbound",
+        processes: [
+          { pid: 3301, startedAt: 1797099000 },
+          { pid: 3302, startedAt: 1797099001 },
+        ],
+      },
+    ]);
+  });
+
+  test("a partial inventory keeps its verified findings and unknown issue codes", () => {
+    const parsed = parseHealth(fixture("hand-sm-health-leftovers-partial.json")).leftoverSessions;
+    expect(parsed).toMatchObject({
+      state: "reported",
+      status: "partial",
+      issues: ["snapshot_changed", "example_future_code"],
+      findings: [{ id: "example-id-0003", reason: "ended", agent: "gamma" }],
+    });
+  });
+
+  test("a malformed finding is skipped and counted", () => {
+    const json = edited("hand-sm-health-leftovers.json", (doc) => {
+      const leftovers = doc.leftover_sessions as { findings: unknown[] };
+      leftovers.findings.push({ id: "example-id-0009" });
+    });
+    const parsed = parseHealth(json);
+    expect(parsed.leftoverSessions).toMatchObject({ unreadableFindings: 1 });
+    expect(parsed.warnings).toEqual(["1 slimemold records skipped"]);
+  });
+
+  test("a malformed object reads as unreadable and leaves the jobs intact", () => {
+    const json = edited("sm-health-leftovers-unavailable.json", (doc) => {
+      doc.leftover_sessions = { status: 3, issues: [], findings: [] };
+    });
+    const parsed = parseHealth(json);
+    expect(parsed.leftoverSessions).toEqual({ state: "unreadable" });
+    expect(parsed.jobs).toHaveLength(2);
+    expect(parsed.warnings).toEqual(["leftover_sessions unreadable"]);
+  });
+});
+
 describe("parseSelfCheck", () => {
   test("live self-check lists each check in order", () => {
     const parsed = parseSelfCheck(fixture("sm-selfcheck.json"));

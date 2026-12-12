@@ -26,6 +26,24 @@ const jobSchema = camelKeys(
   }),
 );
 
+const findingSchema = camelKeys(
+  z.object({
+    id: z.string(),
+    agent: z.string(),
+    harness: z.string(),
+    launch_id: z.string(),
+    session_id: optionalString,
+    reason: z.string(),
+    processes: z.array(camelKeys(z.object({ pid: z.number(), started_at: z.number() }))),
+  }),
+);
+
+const leftoverEnvelope = z.object({
+  status: z.string(),
+  issues: z.array(z.string()),
+  findings: z.array(z.unknown()),
+});
+
 const checkSchema = z.object({ name: z.string(), pass: z.boolean(), message: optionalString });
 
 const entrySchema = camelKeys(
@@ -78,17 +96,30 @@ const linksSchema = camelKeys(
 );
 
 export type SmJob = z.output<typeof jobSchema>;
+export type SmFinding = z.output<typeof findingSchema>;
 export type SmCheck = z.output<typeof checkSchema>;
 export type SmEntry = z.output<typeof entrySchema>;
 export type SmAgent = z.output<typeof agentSchema>;
 export type SmTrigger = z.output<typeof triggerSchema>;
 export type SmLinks = z.output<typeof linksSchema>;
 
+export type SmLeftovers =
+  | { state: "absent" }
+  | { state: "unreadable" }
+  | {
+      state: "reported";
+      status: string;
+      issues: string[];
+      findings: SmFinding[];
+      unreadableFindings: number;
+    };
+
 export interface SmHealth {
   version: string;
   commit: string | null;
   generatedAt: number;
   jobs: SmJob[];
+  leftoverSessions: SmLeftovers;
   warnings: string[];
 }
 
@@ -131,6 +162,7 @@ const healthEnvelope = z.object({
   generated_at: z.number(),
   warnings: cliWarnings,
   jobs: z.array(z.unknown()),
+  leftover_sessions: z.unknown().optional(),
 });
 
 const selfcheckEnvelope = z.object({
@@ -176,15 +208,39 @@ function document<S extends z.ZodType>(schema: S, json: unknown): z.output<S> {
   return parseEnvelope("slimemold", schema, json, null);
 }
 
+function parseLeftovers(value: unknown): { leftovers: SmLeftovers; warnings: string[] } {
+  if (value === undefined) return { leftovers: { state: "absent" }, warnings: [] };
+  const env = leftoverEnvelope.safeParse(value);
+  if (!env.success) {
+    return { leftovers: { state: "unreadable" }, warnings: ["leftover_sessions unreadable"] };
+  }
+  const findings = parseRecords("slimemold", findingSchema, env.data.findings);
+  const unique = findings.records.filter(
+    (finding, index, all) => all.findIndex((other) => other.id === finding.id) === index,
+  );
+  return {
+    leftovers: {
+      state: "reported",
+      status: env.data.status,
+      issues: env.data.issues,
+      findings: unique,
+      unreadableFindings: env.data.findings.length - findings.records.length,
+    },
+    warnings: findings.warnings,
+  };
+}
+
 export function parseHealth(json: unknown): SmHealth {
   const env = document(healthEnvelope, json);
   const jobs = parseRecords("slimemold", jobSchema, env.jobs);
+  const leftovers = parseLeftovers(env.leftover_sessions);
   return {
     version: env.version,
     commit: env.commit,
     generatedAt: env.generated_at,
     jobs: jobs.records,
-    warnings: [...env.warnings, ...jobs.warnings],
+    leftoverSessions: leftovers.leftovers,
+    warnings: [...env.warnings, ...jobs.warnings, ...leftovers.warnings],
   };
 }
 

@@ -361,6 +361,15 @@ td {
   margin: 0 0 6px;
 }
 
+ul.leftovers {
+  display: grid;
+  gap: 6px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  overflow-wrap: anywhere;
+}
+
 .outcome {
   padding: 0 6px;
   border: 1px solid var(--border);

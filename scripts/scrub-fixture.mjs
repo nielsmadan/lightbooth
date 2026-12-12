@@ -8,6 +8,7 @@ import {
   HARNESS_KEYS,
   HARNESSES,
   KNOWN_KEYS,
+  LEFTOVER_REASONS,
   TIMESTAMP,
   TRIGGER_IDS,
   VERSION,
@@ -75,6 +76,8 @@ function createScrubber(handleOverrides) {
       typeof parent.pass === "boolean" ||
       typeof parent.healthy === "boolean");
 
+  const isFinding = (parent) => parent !== null && typeof parent.launch_id === "string";
+
   const triggerId = (value) => {
     const match = TRIGGER_IDS.map((pattern) => pattern.exec(value)).find((m) => m !== null);
     return match ? `${match[1]}:${handle(match[2])}__${match[3]}` : null;
@@ -85,6 +88,7 @@ function createScrubber(handleOverrides) {
     if (key !== null && HARNESS_KEYS.has(key) && HARNESSES.has(value)) return value;
     if (key !== null && ENUM_KEYS.has(key)) return value;
     if (key === "name" && isNamedCheck(parent)) return value;
+    if (key === "reason" && isFinding(parent) && LEFTOVER_REASONS.has(value)) return value;
     if (key === "version" && VERSION.test(value)) return value;
     if (EVENT_ID.test(value)) return value;
     const trigger = triggerId(value);

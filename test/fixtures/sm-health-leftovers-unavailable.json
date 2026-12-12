@@ -1,0 +1,49 @@
+{
+  "schema_version": 1,
+  "version": "0.2.0+c6a8de366504",
+  "commit": "text-0001",
+  "generated_at": 1797102917,
+  "status": "ok",
+  "warnings": [],
+  "jobs": [
+    {
+      "name": "clock-tick",
+      "expected_interval_secs": 300,
+      "last_run_at": 1797102684,
+      "last_success_at": 1797102684,
+      "last_error": {
+        "at": 1797045598,
+        "message": "text-0002"
+      },
+      "launchd_last_exit": 0,
+      "failed_runs": [
+        {
+          "started_at": 1797045564,
+          "exit": 1
+        }
+      ],
+      "missed_slots": [],
+      "unobserved_slots": [],
+      "healthy": true,
+      "reason": null
+    },
+    {
+      "name": "clock-nudge",
+      "expected_interval_secs": 300,
+      "last_run_at": 1797102685,
+      "last_success_at": 1797102685,
+      "last_error": null,
+      "launchd_last_exit": null,
+      "failed_runs": [],
+      "missed_slots": [],
+      "unobserved_slots": [],
+      "healthy": true,
+      "reason": null
+    }
+  ],
+  "leftover_sessions": {
+    "status": "unavailable",
+    "issues": ["launch_records_unavailable"],
+    "findings": []
+  }
+}
