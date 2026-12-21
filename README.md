@@ -144,6 +144,8 @@ just check-dist # unpack the tarball and smoke-test it with stub CLIs
 just release    # cut a signed release tag with curtains; GitHub Actions publishes it
 ```
 
+Agent configuration lives in `loadout/` and is rendered by [Loadout](https://github.com/nielsmadan/loadout): the project instructions in `loadout/instructions/main.md` and the vendored `react-web` and `typescript` kits in `loadout/kits/`. `AGENTS.md`, `CLAUDE.md` and the harness folders it writes are generated and ignored by Git, so run `loadout sync` in a fresh checkout before starting an agent, and edit `loadout/`, not the generated files.
+
 `just dev` needs a config like any run. The Vite dev server adds the identity header to proxied `/api` requests from `LIGHTBOOTH_DEV_LOGIN`, which must be one of `allowed_logins` (local mode needs none); `LIGHTBOOTH_DEV_PORT` changes the server port it proxies to.
 
 Tests use fixtures of real CLI output. Raw captures are made outside the repo and never committed; `scripts/scrub-fixture.mjs` rewrites them to placeholders, keeping only an allowlist of enum-like values, timestamps, day keys and numbers. `test/fixtures.guard.test.ts` fails if a fixture holds any other string. Fixtures named `hand-*` are written by hand for cases not seen live.

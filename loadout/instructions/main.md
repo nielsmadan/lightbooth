@@ -34,6 +34,11 @@ Read-only web view of a Slime Mold fleet: a Hono server on Node 24 that reads th
 - Dependencies are pinned to exact versions.
 - `CHANGELOG.md` is written by `curtains` at release time; never edit it by hand.
 
+## Agent configuration
+
+- This file is the source of `AGENTS.md` and `CLAUDE.md`; edit `loadout/`, never the generated files, and run `loadout sync` after a change and in every fresh checkout or worktree.
+- `loadout/kits/` holds the vendored `react-web` and `typescript` kits. Biome skips it so their hashes stay clean; don't edit them by hand.
+
 ## Docs
 
 - `docs/overview.md`: map of the docs.
