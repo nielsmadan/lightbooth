@@ -1,73 +1,121 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, within } from "@testing-library/react";
-import { afterEach, expect, test, vi } from "vitest";
-import { parsePulls } from "../../src/server/sources/slimemold";
-import type { Client } from "../../src/web/api";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, expect, test } from "vitest";
 import { PullsView } from "../../src/web/Pulls";
-import { fixture } from "../server/fixture";
+import { fixtureClient } from "../../src/web/stories/fixtures";
 
 afterEach(cleanup);
-test("groups pulls, links GitHub, identifies the maintainer and unread repositories", async () => {
-  const data = parsePulls(fixture("hand-sm-pulls.json"));
-  const firstRepo = data.repos[0];
-  if (!firstRepo) throw new Error("missing repo fixture");
-  firstRepo.complete = false;
-  const draft = firstRepo.pulls[1];
-  if (!draft) throw new Error("missing draft fixture");
-  draft.url = "https://example.com/no";
-  const client = {
-    pulls: vi.fn().mockResolvedValue({
-      serverTime: "2026-12-11T00:00:00Z",
-      pulls: { ok: true, data, fetchedAt: "2026-12-11T00:00:00Z", warnings: [], stale: null },
-    }),
-  } as unknown as Client;
-  render(<PullsView client={client} localNow={Date.parse("2026-12-11T00:00:00Z")} />);
-  expect(await screen.findAllByText(/maintainer review: gamma/)).toHaveLength(2);
-  for (const name of ["Open", "Draft", "Closed", "Merged"])
-    expect(screen.getByRole("heading", { name })).toBeTruthy();
-  expect(screen.getByText(/example-owner\/example-other: unread/)).toBeTruthy();
-  expect(screen.getByText(/example-owner\/example-repo: unread/)).toBeTruthy();
-  const link = screen.getByRole("link", { name: "#1 example-title" });
+
+test("groups actionable pulls, labels blockers and shows reviewed answers", async () => {
+  render(<PullsView client={fixtureClient("populated")} localNow={0} />);
+  const yours = (await screen.findByRole("heading", { name: "Waiting for you (2)" })).closest(
+    "section",
+  );
+  const others = screen.getByRole("heading", { name: "Waiting on others (8)" }).closest("section");
+  if (!yours || !others) throw new Error("missing group");
+  expect(within(yours).getByText("Your review")).toBeTruthy();
+  expect(within(yours).getByText("Ready to merge · alpha")).toBeTruthy();
+  for (const label of [
+    "Review by example-agent",
+    "Checks failing",
+    "Checks running",
+    "Merge conflict · example-agent",
+    "example-agent to act",
+    "example-unknown",
+  ]) {
+    expect(within(others).getByText(label)).toBeTruthy();
+  }
+  expect(within(others).getAllByText("Unowned")).toHaveLength(1);
+  expect(within(yours).getByText("For Niels:").parentElement?.textContent).toBe(
+    "For Niels: Yes — review example decision",
+  );
+  expect(within(yours).getByText("Look closer:").parentElement?.textContent).toBe(
+    "Look closer: Yes — inspect example change",
+  );
+  expect(within(others).queryByText("For Niels:")).toBeNull();
+  const link = within(yours).getByRole("link", {
+    name: "Example pull request 1 · example-repo #1",
+  });
   expect(link.getAttribute("target")).toBe("_blank");
   expect(link.getAttribute("rel")).toBe("noopener noreferrer");
-  const row = screen.getByText(/#2 example-title/).closest("li");
-  if (!row) throw new Error("missing row");
-  expect(within(row).queryByRole("link")).toBeNull();
-});
-test("shows a source error panel", async () => {
-  const client = {
-    pulls: vi.fn().mockResolvedValue({
-      serverTime: "2026-12-11T00:00:00Z",
-      pulls: {
-        ok: false,
-        error: { source: "slimemold", command: "slimemold pulls --json", message: "unavailable" },
-        fetchedAt: "2026-12-11T00:00:00Z",
-        warnings: [],
-      },
-    }),
-  } as unknown as Client;
-  render(<PullsView client={client} localNow={Date.now()} />);
-  expect((await screen.findByRole("alert")).textContent).toContain("unavailable");
+  expect(within(others).getByText(/example-repo · #7 · alpha · Draft/)).toBeTruthy();
+  expect(within(yours).getByText(/updated 1s ago/)).toBeTruthy();
 });
 
-test("qualifies empty groups when coverage is incomplete and displays unknown states", async () => {
-  const data = parsePulls(fixture("hand-sm-pulls.json"));
-  const repo = data.repos[0];
-  if (!repo?.pulls[0]) throw new Error("missing fixture");
-  repo.pulls = [{ ...repo.pulls[0], state: "queued" }];
-  const client = {
-    pulls: vi.fn().mockResolvedValue({
-      serverTime: "2026-12-11T00:00:00Z",
-      pulls: {
-        ok: true,
-        data,
-        fetchedAt: "2026-12-11T00:00:00Z",
-        warnings: ["1 slimemold records skipped"],
-        stale: null,
-      },
-    }),
-  } as unknown as Client;
-  render(<PullsView client={client} localNow={Date.parse("2026-12-11T00:00:00Z")} />);
-  expect(await screen.findByText("State: queued")).toBeTruthy();
+test("history starts collapsed and incomplete repositories are expanded", async () => {
+  const { unmount } = render(<PullsView client={fixtureClient("populated")} localNow={0} />);
+  const closed = await screen.findByText("Closed (1)");
+  const merged = screen.getByText("Merged (1)");
+  expect(closed.closest("details")?.open).toBe(false);
+  expect(merged.closest("details")?.open).toBe(false);
+  fireEvent.click(closed);
+  expect(closed.closest("details")?.open).toBe(true);
+  expect(screen.getByText(/closed 1 min ago/)).toBeTruthy();
+  fireEvent.click(merged);
+  expect(screen.getByText(/merged 12s ago/)).toBeTruthy();
+  unmount();
+  render(<PullsView client={fixtureClient("partial")} localNow={0} />);
+  const repos = await screen.findByText("Repositories (1) · incomplete");
+  expect(repos.closest("details")?.open).toBe(true);
+  expect(screen.getByText(/unread · never read/)).toBeTruthy();
+});
+
+test("shows a source error panel", async () => {
+  render(<PullsView client={fixtureClient("error")} localNow={0} />);
+  expect((await screen.findByRole("alert")).textContent).toContain("Example source unavailable");
+});
+
+test("sorts blockers and preserves safe links and unambiguous repository names", async () => {
+  const client = fixtureClient("populated");
+  const response = await client.pulls(new AbortController().signal);
+  if (!response.pulls.ok) throw new Error("missing fixture");
+  const repo = response.pulls.data.repos[0];
+  if (!repo?.pulls[0] || !repo.pulls[2]) throw new Error("missing pulls");
+  repo.repo = "example-owner/example-repo";
+  repo.pulls[2].url = "https://example.com/unsafe";
+  repo.pulls[2].waitingFor = { kind: "merge", who: "example-agent" };
+  response.pulls.data.repos.push({
+    ...repo,
+    repo: "example-other/example-repo",
+    pulls: [{ ...repo.pulls[0], number: 30, title: "Example other pull" }],
+  });
+  client.pulls = async () => response;
+  render(<PullsView client={client} localNow={0} />);
+  const others = (await screen.findByRole("heading", { name: "Waiting on others (8)" })).closest(
+    "section",
+  );
+  if (!others) throw new Error("missing group");
+  const rows = within(others).getAllByRole("listitem");
+  expect(rows.map((row) => row.querySelector(".pull-badge")?.textContent)).toEqual([
+    "Merge conflict · example-agent",
+    "Checks failing",
+    "Checks running",
+    "example-agent to act",
+    "Ready to merge · example-agent",
+    "Ready to merge · example-agent",
+    "Unowned",
+    "example-unknown",
+  ]);
+  expect(within(others).getByText("Example pull request 3").closest("a")).toBeNull();
+  expect(screen.getAllByText(/example-owner\/example-repo · #/).length).toBeGreaterThan(0);
+  expect(screen.getByText(/example-other\/example-repo · #30/)).toBeTruthy();
+});
+
+test("retains unknown states and incomplete coverage warnings", async () => {
+  const client = fixtureClient("populated");
+  const response = await client.pulls(new AbortController().signal);
+  if (!response.pulls.ok || !response.pulls.data.repos[0]?.pulls[0])
+    throw new Error("missing fixture");
+  response.pulls.data.repos[0].pulls = [
+    { ...response.pulls.data.repos[0].pulls[0], state: "queued" },
+  ];
+  response.pulls.warnings = ["Example partial data"];
+  client.pulls = async () => response;
+  render(<PullsView client={client} localNow={0} />);
+  expect(await screen.findByText(/State: queued/)).toBeTruthy();
+  const repos = screen.getByText("Repositories (1) · incomplete");
+  expect(repos.closest("details")?.open).toBe(true);
+  fireEvent.click(repos);
+  await waitFor(() => expect(repos.closest("details")?.open).toBe(true));
   expect(screen.getAllByText(/repository coverage may be incomplete/)).toHaveLength(4);
 });

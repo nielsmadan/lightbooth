@@ -8,4 +8,4 @@ The full-screen stories mount the real shell and view components with synthetic 
 
 Storybook warns that TypeScript 7 cannot supply its component docgen API; docgen and editable controls are disabled for these fixed stories.
 
-The inventory lists source paths, story IDs and coverage gaps. Source and story ID validation does not establish visual fidelity. The catalog does not reproduce live fleet data, all Clock interactions, every source combination or every pull request waiting reason. Compare with the running application when visual fidelity matters.
+The inventory lists source paths, story IDs and coverage gaps. Source and story ID validation does not establish visual fidelity. The catalog does not reproduce live fleet data, all Clock interactions, every source combination or every unknown pull request state. Compare with the running application when visual fidelity matters.

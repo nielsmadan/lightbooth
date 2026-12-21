@@ -119,7 +119,7 @@ Local mode therefore trusts every process on the machine and anyone with an SSH 
 
 ## PRs view
 
-The PRs view (`#prs`) shows fleet pull requests by state, their waiting reason and repository read age. Closed and merged requests are shown for 14 days. An unread repository retains its last available rows and is marked unread. The view needs `slimemold pulls --json`; if the command is unavailable, its panel shows an error.
+The PRs view (`#prs`) groups active fleet pull requests by who needs to act, with their waiting reason and repository read age. Closed and merged requests are collapsed by default. Closed and merged requests are shown for 14 days. An unread repository retains its last available rows and is marked unread. The view needs `slimemold pulls --json`; if the command is unavailable, its panel shows an error.
 
 ## Clock view
 

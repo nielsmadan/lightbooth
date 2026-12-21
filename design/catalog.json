@@ -42,7 +42,7 @@
         "views-pulls--partial",
         "views-pulls--long-content"
       ],
-      "gaps": ["Individual waiting reasons and unknown states"]
+      "gaps": ["Unknown pull request states"]
     }
   ]
 }
