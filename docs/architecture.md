@@ -10,7 +10,7 @@ Lightbooth is one Node process that answers a few JSON routes under `/api` and s
 - **esbuild** bundles the server and every npm dependency into the single file `lib/server.mjs`, with the version injected at build time. The release tarball therefore needs only `node` on the target; no `npm install` runs there.
 - **zod** validates CLI output and config, **smol-toml** parses the config, **Vitest** and **Biome** test and lint. Dependencies are pinned to exact versions.
 
-`just check` runs `tsc --noEmit` over server, web and tests, `biome ci` and `vitest run`.
+`just check` runs `tsc --noEmit` over server, web and tests, `biome ci`, `vitest run` and the Storybook build and catalog validation.
 
 ## Data sources
 

@@ -9,6 +9,9 @@ setup:
 check:
     @npm run check
 
+storybook:
+    @npm run storybook
+
 test:
     @npm test
 

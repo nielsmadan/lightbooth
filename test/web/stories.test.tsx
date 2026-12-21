@@ -1,0 +1,58 @@
+// @vitest-environment jsdom
+import { act, cleanup, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, test } from "vitest";
+import * as ClockStories from "../../src/web/stories/Clock.stories";
+import * as FleetStories from "../../src/web/stories/Fleet.stories";
+import * as PullsStories from "../../src/web/stories/Pulls.stories";
+import { Screen } from "../../src/web/stories/Screen";
+
+afterEach(cleanup);
+
+describe.each([
+  ["fleet", "Example group message", "No other live sessions.", "Example partial data"],
+  ["clock", "example-job", "No jobs.", "Coverage gap: inventory partial"],
+  ["prs", "Example pull request 1", "No pull requests.", "repository coverage may be incomplete"],
+] as const)("%s stories", (view, populated, empty, partial) => {
+  const stories = view === "fleet" ? FleetStories : view === "clock" ? ClockStories : PullsStories;
+  const show = (
+    name: "Populated" | "Empty" | "Loading" | "SourceError" | "Partial" | "LongContent",
+  ) => render(<Screen {...stories.default.args} {...stories[name].args} />);
+  test("populated", async () => {
+    show("Populated");
+    expect((await screen.findAllByText(populated, { exact: false })).length).toBeGreaterThan(0);
+  });
+  test("empty", async () => {
+    show("Empty");
+    expect((await screen.findAllByText(empty, { exact: false })).length).toBeGreaterThan(0);
+  });
+  test("loading", async () => {
+    show("Loading");
+    await act(async () => {});
+    expect(screen.getAllByText("Loading...").length).toBeGreaterThan(0);
+  });
+  test("source error", async () => {
+    show("SourceError");
+    expect(
+      (await screen.findAllByText("Example source unavailable", { exact: false })).length,
+    ).toBeGreaterThan(0);
+  });
+  test("partial", async () => {
+    show("Partial");
+    expect((await screen.findAllByText(partial, { exact: false })).length).toBeGreaterThan(0);
+    expect((await screen.findAllByText(populated, { exact: false })).length).toBeGreaterThan(0);
+  });
+  test("long", async () => {
+    show("LongContent");
+    const marker =
+      view === "fleet"
+        ? "Example long task 29"
+        : view === "clock"
+          ? "40 actions"
+          : "Example pull request 100";
+    if (view === "clock") {
+      expect((await screen.findAllByText("schedule", { exact: false })).length).toBe(40);
+    } else {
+      expect(await screen.findByText(marker, { exact: false })).toBeTruthy();
+    }
+  });
+});

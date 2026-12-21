@@ -1,0 +1,48 @@
+{
+  "surfaces": [
+    {
+      "id": "fleet",
+      "sources": [
+        "src/web/App.tsx",
+        "src/web/Fleet.tsx",
+        "src/web/Recent.tsx",
+        "src/web/Usage.tsx"
+      ],
+      "stories": [
+        "views-fleet--populated",
+        "views-fleet--empty",
+        "views-fleet--loading",
+        "views-fleet--source-error",
+        "views-fleet--partial",
+        "views-fleet--long-content"
+      ],
+      "gaps": ["Individual steward binding states and all quota combinations"]
+    },
+    {
+      "id": "clock",
+      "sources": ["src/web/Clock.tsx"],
+      "stories": [
+        "views-clock--populated",
+        "views-clock--empty",
+        "views-clock--loading",
+        "views-clock--source-error",
+        "views-clock--partial",
+        "views-clock--long-content"
+      ],
+      "gaps": ["Pause holds, failed jobs and older-page interaction"]
+    },
+    {
+      "id": "prs",
+      "sources": ["src/web/Pulls.tsx"],
+      "stories": [
+        "views-pulls--populated",
+        "views-pulls--empty",
+        "views-pulls--loading",
+        "views-pulls--source-error",
+        "views-pulls--partial",
+        "views-pulls--long-content"
+      ],
+      "gaps": ["Individual waiting reasons and unknown states"]
+    }
+  ]
+}

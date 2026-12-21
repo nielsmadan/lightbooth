@@ -138,8 +138,9 @@ Lightbooth runs only the read commands listed in [`docs/architecture.md`](docs/a
 ```sh
 just setup      # npm ci and lefthook hooks
 just dev        # server on :7480 and Vite dev server, proxying /api
-just check      # typecheck, Biome, Vitest
+just check      # typecheck, Biome, Vitest and Storybook build
 just build      # lib/ and dist/lightbooth-<version>.tar.gz
+just storybook  # local UI catalog on 127.0.0.1:6006
 just check-dist # unpack the tarball and smoke-test it with stub CLIs
 just release    # cut a signed release tag with curtains; GitHub Actions publishes it
 ```
@@ -147,6 +148,8 @@ just release    # cut a signed release tag with curtains; GitHub Actions publish
 Agent configuration lives in `loadout/` and is rendered by [Loadout](https://github.com/nielsmadan/loadout): the project instructions in `loadout/instructions/main.md` and the vendored `react-web` and `typescript` kits in `loadout/kits/`. `AGENTS.md`, `CLAUDE.md` and the harness folders it writes are generated and ignored by Git, so run `loadout sync` in a fresh checkout before starting an agent, and edit `loadout/`, not the generated files.
 
 `just dev` needs a config like any run. The Vite dev server adds the identity header to proxied `/api` requests from `LIGHTBOOTH_DEV_LOGIN`, which must be one of `allowed_logins` (local mode needs none); `LIGHTBOOTH_DEV_PORT` changes the server port it proxies to.
+
+The [design workbench](docs/design/workbench.md) documents the local UI catalog and its coverage.
 
 Tests use fixtures of real CLI output. Raw captures are made outside the repo and never committed; `scripts/scrub-fixture.mjs` rewrites them to placeholders, keeping only an allowlist of enum-like values, timestamps, day keys and numbers. `test/fixtures.guard.test.ts` fails if a fixture holds any other string. Fixtures named `hand-*` are written by hand for cases not seen live.
 

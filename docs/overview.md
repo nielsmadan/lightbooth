@@ -12,3 +12,5 @@ guidance.
   and joins, caching and failure isolation, process limits, the auth model and fixtures.
 
 Open work: cadet project `lightbooth`.
+
+- [Design workbench](design/workbench.md): local UI catalog and coverage.
