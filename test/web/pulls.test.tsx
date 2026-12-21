@@ -14,7 +14,13 @@ test("groups actionable pulls, labels blockers and shows reviewed answers", asyn
   const others = screen.getByRole("heading", { name: "Waiting on others (8)" }).closest("section");
   if (!yours || !others) throw new Error("missing group");
   expect(within(yours).getByText("Your review")).toBeTruthy();
-  expect(within(yours).getByText("Ready to merge · alpha")).toBeTruthy();
+  expect(
+    within(yours).getByText("Ready to merge · alpha").classList.contains("pull-badge-you"),
+  ).toBe(true);
+  expect(within(yours).getByText("Your review").classList.contains("pull-badge-you")).toBe(true);
+  expect(
+    within(others).getByText("Ready to merge · example-agent").classList.contains("pull-badge-you"),
+  ).toBe(false);
   for (const label of [
     "Review by example-agent",
     "Checks failing",
@@ -26,13 +32,13 @@ test("groups actionable pulls, labels blockers and shows reviewed answers", asyn
     expect(within(others).getByText(label)).toBeTruthy();
   }
   expect(within(others).getAllByText("Unowned")).toHaveLength(1);
-  expect(within(yours).getByText("For Niels:").parentElement?.textContent).toBe(
-    "For Niels: Yes — review example decision",
+  expect(within(yours).getByText("For alpha:").parentElement?.textContent).toBe(
+    "For alpha: review example decision",
   );
   expect(within(yours).getByText("Look closer:").parentElement?.textContent).toBe(
-    "Look closer: Yes — inspect example change",
+    "Look closer: inspect example change",
   );
-  expect(within(others).queryByText("For Niels:")).toBeNull();
+  expect(within(others).queryByText("For alpha:")).toBeNull();
   const link = within(yours).getByRole("link", {
     name: "Example pull request 1 · example-repo #1",
   });
@@ -118,4 +124,22 @@ test("retains unknown states and incomplete coverage warnings", async () => {
   fireEvent.click(repos);
   await waitFor(() => expect(repos.closest("details")?.open).toBe(true));
   expect(screen.getAllByText(/repository coverage may be incomplete/)).toHaveLength(4);
+});
+
+test("removes a leading Yes and hyphen while retaining text without a prefix", async () => {
+  const client = fixtureClient("populated");
+  const response = await client.pulls(new AbortController().signal);
+  if (!response.pulls.ok || !response.pulls.data.repos[0]?.pulls[0])
+    throw new Error("missing fixture");
+  const pull = response.pulls.data.repos[0].pulls[0];
+  pull.maintainerText = " Yes - inspect `example`";
+  pull.lookCloserText = "Plain `example` text";
+  client.pulls = async () => response;
+  render(<PullsView client={client} localNow={0} />);
+  expect((await screen.findByText("For alpha:")).parentElement?.textContent).toBe(
+    "For alpha: inspect example",
+  );
+  expect(screen.getByText("Look closer:").parentElement?.textContent).toBe(
+    "Look closer: Plain example text",
+  );
 });

@@ -42,17 +42,19 @@ function Title({ pull, repo }: { pull: Pull; repo: string }) {
   );
 }
 
-function Reviewed({ pull }: { pull: Pull }) {
+const reviewText = (text: string) => text.replaceAll("`", "").replace(/^\s*yes\s*[-–—]\s*/i, "");
+
+function Reviewed({ pull, maintainer }: { pull: Pull; maintainer: string }) {
   return (
     <>
       {pull.answers.maintainer === true && pull.maintainerText !== null ? (
         <span className="pull-review">
-          <strong>For Niels:</strong> {pull.maintainerText.replaceAll("`", "")}
+          <strong>For {maintainer}:</strong> {reviewText(pull.maintainerText)}
         </span>
       ) : null}
       {pull.answers.lookCloser === true && pull.lookCloserText !== null ? (
         <span className="pull-review">
-          <strong>Look closer:</strong> {pull.lookCloserText.replaceAll("`", "")}
+          <strong>Look closer:</strong> {reviewText(pull.lookCloserText)}
         </span>
       ) : null}
     </>
@@ -60,7 +62,17 @@ function Reviewed({ pull }: { pull: Pull }) {
 }
 
 type Row = { repo: string; displayRepo: string; pull: Pull };
-function PullRow({ row, now, terminal = false }: { row: Row; now: number; terminal?: boolean }) {
+function PullRow({
+  row,
+  now,
+  maintainer,
+  terminal = false,
+}: {
+  row: Row;
+  now: number;
+  maintainer: string;
+  terminal?: boolean;
+}) {
   const { pull, displayRepo } = row;
   const timestamp =
     pull.state === "merged"
@@ -80,7 +92,7 @@ function PullRow({ row, now, terminal = false }: { row: Row; now: number; termin
             ? ` · ${pull.closingComment.slice(0, 300)}`
             : ""}
         </span>{" "}
-        <Reviewed pull={pull} />
+        <Reviewed pull={pull} maintainer={maintainer} />
       </li>
     );
   return (
@@ -89,9 +101,7 @@ function PullRow({ row, now, terminal = false }: { row: Row; now: number; termin
         <strong className="pull-title">
           <Title pull={pull} repo={displayRepo} />
         </strong>
-        <span
-          className={`pull-badge${pull.waitingFor.kind === "maintainer" ? " pull-badge-you" : ""}`}
-        >
+        <span className={`pull-badge${forYou(pull, maintainer) ? " pull-badge-you" : ""}`}>
           {waiting(pull)}
         </span>
       </div>
@@ -105,7 +115,7 @@ function PullRow({ row, now, terminal = false }: { row: Row; now: number; termin
         {["passing", "failing", "running"].includes(pull.checks) ? ` · checks ${pull.checks}` : ""}
         {pull.conflict === true ? " · conflict" : ""} · {verb} {age(timestamp, now)}
       </div>
-      <Reviewed pull={pull} />
+      <Reviewed pull={pull} maintainer={maintainer} />
     </li>
   );
 }
@@ -159,7 +169,13 @@ function Pulls({
     items.length ? (
       <ul className="plain">
         {items.map((row) => (
-          <PullRow key={`${row.repo}#${row.pull.number}`} row={row} now={now} terminal={terminal} />
+          <PullRow
+            key={`${row.repo}#${row.pull.number}`}
+            row={row}
+            now={now}
+            maintainer={snapshot.maintainer}
+            terminal={terminal}
+          />
         ))}
       </ul>
     ) : (
