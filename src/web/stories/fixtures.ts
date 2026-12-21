@@ -47,21 +47,53 @@ const pull = (number: number, state: string): Pull => ({
   state,
   title: `Example pull request ${number}`,
   url: `https://github.com/example-org/example-repo/pull/${number}`,
-  agent: "alpha",
+  agent: number === 8 ? null : number === 9 ? "example-agent" : "alpha",
   head: "example-branch",
-  checks: "passing",
-  conflict: false,
+  checks:
+    state === "closed" || state === "merged"
+      ? "none"
+      : number === 4
+        ? "failing"
+        : number === 5
+          ? "running"
+          : "passing",
+  conflict: state === "closed" || state === "merged" ? null : number === 6,
   createdAt: epoch - 7200,
   updatedAt: epoch - number,
   closedAt: state === "closed" ? epoch - 60 : null,
-  closedBy: state === "closed" ? "alpha" : null,
-  closingComment: null,
+  closedBy: state === "closed" ? "example-agent" : null,
+  closingComment: state === "closed" ? "Example closing reason" : null,
   mergedAt: state === "merged" ? epoch - number : null,
-  mergedBy: state === "merged" ? "alpha" : null,
-  answers: { maintainer: false, lookCloser: false },
-  maintainerText: "Example review requested",
-  lookCloserText: null,
-  waitingFor: { kind: "reviewer", who: "alpha" },
+  mergedBy: state === "merged" ? "example-agent" : null,
+  answers: {
+    maintainer: number === 1 ? true : number === 2 ? null : false,
+    lookCloser: number === 1,
+  },
+  maintainerText: "Yes — review `example` decision",
+  lookCloserText: "Yes — inspect `example` change",
+  waitingFor: {
+    kind:
+      state === "closed" || state === "merged"
+        ? "nothing"
+        : ([
+            "maintainer",
+            "merge",
+            "reviewer",
+            "checks",
+            "checks",
+            "conflict",
+            "author",
+            "nobody",
+            "merge",
+            "example-unknown",
+          ][(number - 1) % 10] ?? "reviewer"),
+    who:
+      state === "closed" || state === "merged" || number === 5 || number === 8
+        ? null
+        : number === 1 || number === 2
+          ? "alpha"
+          : "example-agent",
+  },
 });
 
 const entry: ClockLogEntry = {
@@ -284,17 +316,25 @@ export function fixtureClient(state: State): Client {
             maintainer: "alpha",
             repos: [
               {
-                repo: "example-repo",
+                repo: "example-owner/example-repo",
                 readAt: state === "partial" ? null : epoch,
                 complete: state !== "partial",
                 pulls: empty
                   ? []
                   : Array.from(
-                      { length: state === "long" ? 100 : state === "partial" ? 1 : 4 },
+                      { length: state === "long" ? 100 : state === "partial" ? 1 : 12 },
                       (_, i) =>
                         pull(
                           i + 1,
-                          state === "long" && i > 9 ? "merged" : (states[i % 4] ?? "open"),
+                          state === "long" && i > 9
+                            ? "merged"
+                            : state === "partial"
+                              ? "open"
+                              : i < 10
+                                ? i === 6
+                                  ? "draft"
+                                  : "open"
+                                : (states[i % 4] ?? "open"),
                         ),
                     ),
               },
