@@ -3,3 +3,16 @@ dist/
 lib/
 *.tsbuildinfo
 .second-opinion.md
+/.agents/skills/codebase-review-typescript/
+/.claude/skills/codebase-review-typescript/
+/.agents/skills/frontend-design/
+/.claude/skills/frontend-design/
+/.agents/skills/review-react/
+/.claude/skills/review-react/
+/.agents/skills/review-typescript/
+/.claude/skills/review-typescript/
+/CLAUDE.md
+/AGENTS.md
+/.claude/settings.json
+/.codex/rules/permissions.rules
+/.pi/extensions/pi-permission-system/config.json

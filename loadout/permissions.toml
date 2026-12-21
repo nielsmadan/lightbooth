@@ -1,0 +1,24 @@
+[shell]
+allow = []
+ask = [
+  "npx agent-browser",
+  "npx -y modern-web-guidance",
+  "npx modern-web-guidance",
+]
+deny = []
+
+[mcp]
+allow = []
+ask = []
+deny = []
+
+[claude.extra]
+allow = []
+deny = []
+
+[devin.extra]
+allow = []
+ask = []
+deny = []
+
+[opencode.extra]
