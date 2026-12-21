@@ -226,6 +226,21 @@ const defaultRoute =
     if (url.startsWith("/api/clock/trace/")) return traceBody;
     if (url.startsWith("/api/clock/log")) return log(url);
     if (url === "/api/fleet") return fleetBody;
+    if (url === "/api/usage")
+      return {
+        serverTime: SERVER_TIME,
+        totals: ok({
+          since: SERVER_TIME,
+          days: 0,
+          homes: [],
+          tokens: 0,
+          cost: 0,
+          costPartial: false,
+          perDay: [],
+          perHarness: [],
+        }),
+        quotas: ok([]),
+      };
     return new Response(JSON.stringify({ error: "not found" }), { status: 404 });
   };
 
@@ -243,19 +258,20 @@ const section = (name: string) =>
   screen.getByRole("heading", { name, level: 2 }).closest("section") as HTMLElement;
 
 describe("viewOf", () => {
-  test("maps #clock to the clock view and anything else to the fleet view", () => {
+  test("maps supported hashes and falls back to Fleet", () => {
     expect(viewOf("#clock")).toBe("clock");
+    expect(viewOf("#usage")).toBe("usage");
     expect(viewOf("")).toBe("fleet");
     expect(viewOf("#other")).toBe("fleet");
   });
 });
 
 describe("Clock view navigation", () => {
-  test("polls only the clock endpoints on #clock and marks the Clock link current", async () => {
+  test("polls clock and usage on #clock and marks the Clock link current", async () => {
     serve(defaultRoute());
     render(<App />);
     await screen.findByText("slimemold 0.2.0 (abc1234)");
-    expect(calls.toSorted()).toEqual(["/api/clock", "/api/clock/triggers"]);
+    expect(calls.toSorted()).toEqual(["/api/clock", "/api/clock/triggers", "/api/usage"]);
     expect(screen.getByRole("link", { name: "Clock" }).getAttribute("aria-current")).toBe("page");
   });
 

@@ -2,12 +2,7 @@
   "surfaces": [
     {
       "id": "fleet",
-      "sources": [
-        "src/web/App.tsx",
-        "src/web/Fleet.tsx",
-        "src/web/Recent.tsx",
-        "src/web/Usage.tsx"
-      ],
+      "sources": ["src/web/App.tsx", "src/web/Fleet.tsx", "src/web/Recent.tsx"],
       "stories": [
         "views-fleet--populated",
         "views-fleet--empty",
@@ -16,7 +11,7 @@
         "views-fleet--partial",
         "views-fleet--long-content"
       ],
-      "gaps": ["Individual steward binding states and all quota combinations"]
+      "gaps": ["Individual steward binding states"]
     },
     {
       "id": "clock",
@@ -43,6 +38,17 @@
         "views-pulls--long-content"
       ],
       "gaps": ["Unknown pull request states"]
+    },
+    {
+      "id": "usage",
+      "sources": ["src/web/App.tsx", "src/web/Usage.tsx"],
+      "stories": [
+        "views-usage--populated",
+        "views-usage--loading",
+        "views-usage--source-error",
+        "views-usage--paused"
+      ],
+      "gaps": ["All quota combinations"]
     }
   ]
 }

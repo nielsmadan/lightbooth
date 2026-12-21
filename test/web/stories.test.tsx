@@ -5,6 +5,7 @@ import * as ClockStories from "../../src/web/stories/Clock.stories";
 import * as FleetStories from "../../src/web/stories/Fleet.stories";
 import * as PullsStories from "../../src/web/stories/Pulls.stories";
 import { Screen } from "../../src/web/stories/Screen";
+import * as UsageStories from "../../src/web/stories/Usage.stories";
 
 afterEach(cleanup);
 
@@ -57,5 +58,17 @@ describe.each([
     } else {
       expect(await screen.findByText(marker, { exact: false })).toBeTruthy();
     }
+  });
+});
+
+describe("usage stories", () => {
+  test.each([
+    [UsageStories.Populated, "12,000"],
+    [UsageStories.Loading, "Loading..."],
+    [UsageStories.SourceError, "Example source unavailable"],
+    [UsageStories.Paused, "Usage is paused"],
+  ] as const)("renders %s", async (story, expected) => {
+    render(<Screen {...UsageStories.default.args} {...story.args} />);
+    expect((await screen.findAllByText(expected, { exact: false })).length).toBeGreaterThan(0);
   });
 });

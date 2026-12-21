@@ -76,25 +76,6 @@ h4 {
   grid-template-columns: minmax(0, 1fr);
 }
 
-@media (min-width: 1100px) {
-  .layout {
-    grid-template-columns: minmax(0, 1fr) 20rem;
-    grid-template-areas:
-      "fleet chat"
-      "recent chat"
-      "usage chat";
-  }
-  .fleet {
-    grid-area: fleet;
-  }
-  .recent {
-    grid-area: recent;
-  }
-  .usage {
-    grid-area: usage;
-  }
-}
-
 section {
   background: var(--panel);
   border: 1px solid var(--border);

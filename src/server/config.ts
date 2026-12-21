@@ -30,6 +30,7 @@ function configSchema(homeDir: string) {
     recent: camelKeys(z.object({ group: nonEmpty, clock_handle: orNull(nonEmpty) }).strict()),
     usage: z
       .object({
+        enabled: z.boolean().default(true),
         days: z.number().int().min(1).max(90).default(7),
         homes: z
           .array(

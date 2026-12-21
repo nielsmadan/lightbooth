@@ -480,9 +480,18 @@ describe("/api/recent", () => {
 });
 
 describe("/api/usage", () => {
+  test("reports paused without invoking the runner", async () => {
+    const { json, calls } = setup({ ...config, usage: { ...config.usage, enabled: false } });
+    expect(await json<UsageResponse>("/api/usage")).toEqual({
+      serverTime: new Date(START).toISOString(),
+      paused: true,
+    });
+    expect(calls).toEqual([]);
+  });
+
   test("serves totals and quotas", async () => {
     const { json, calls } = setup();
-    const body = await json<UsageResponse>("/api/usage");
+    const body = await json<Exclude<UsageResponse, { paused: true }>>("/api/usage");
     if (!body.totals.ok || !body.quotas.ok) throw new Error("expected ok parts");
     expect(body.totals.data).toMatchObject({ since: "2026-12-04", days: 7, homes: [] });
     expect(body.totals.data.perDay).toHaveLength(7);
@@ -498,7 +507,7 @@ describe("/api/usage isolation", () => {
   test("a failing rl usage fails totals while quotas stay ok", async () => {
     const { json, overrides } = setup();
     overrides.set("rl usage --since", () => fail("rl: scan failed"));
-    const body = await json<UsageResponse>("/api/usage");
+    const body = await json<Exclude<UsageResponse, { paused: true }>>("/api/usage");
     expect(body.totals).toMatchObject({
       ok: false,
       error: { source: "ringleader", message: "rl: scan failed" },
@@ -513,7 +522,7 @@ describe("/api/usage isolation", () => {
     );
     const { json, overrides } = setup(withHome);
     overrides.set("rl usage --since 2026-12-04 --source codex", () => fail("rl: no such home"));
-    const body = await json<UsageResponse>("/api/usage");
+    const body = await json<Exclude<UsageResponse, { paused: true }>>("/api/usage");
     expect(body.totals).toMatchObject({
       ok: false,
       error: {
@@ -527,7 +536,7 @@ describe("/api/usage isolation", () => {
   test("a failing rl usage windows fails quotas while totals stay ok", async () => {
     const { json, overrides } = setup();
     overrides.set("rl usage windows", () => fail("rl: windows unavailable"));
-    const body = await json<UsageResponse>("/api/usage");
+    const body = await json<Exclude<UsageResponse, { paused: true }>>("/api/usage");
     expect(body.quotas).toMatchObject({
       ok: false,
       error: { source: "ringleader", message: "rl: windows unavailable" },
@@ -794,7 +803,7 @@ describe("polling at the UI's intervals", () => {
         const usage = JSON.parse(fixtureText("rl-usage.json"));
         return ok(JSON.stringify({ ...usage, total_tokens: tokens }));
       });
-      const body = await json<UsageResponse>("/api/usage");
+      const body = await json<Exclude<UsageResponse, { paused: true }>>("/api/usage");
       seen.push(body.totals.ok && body.totals.data.tokens);
       advance(300_000);
     }

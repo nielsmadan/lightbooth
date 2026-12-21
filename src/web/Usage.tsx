@@ -82,14 +82,20 @@ function Quotas({ quotas, now }: { quotas: QuotaWindow[]; now: number }) {
 export function Usage({ usage, now }: { usage: UsageResponse; now: number }) {
   return (
     <section className="usage" aria-labelledby="usage-h">
-      <h2 id="usage-h">Tokens</h2>
-      <Part part={usage.totals} now={now}>
-        {(totals) => <Totals totals={totals} />}
-      </Part>
-      <h3>Quotas</h3>
-      <Part part={usage.quotas} now={now}>
-        {(quotas) => <Quotas quotas={quotas} now={now} />}
-      </Part>
+      <h2 id="usage-h">Usage</h2>
+      {usage.paused ? (
+        <p>Usage is paused</p>
+      ) : (
+        <>
+          <Part part={usage.totals} now={now}>
+            {(totals) => <Totals totals={totals} />}
+          </Part>
+          <h3>Quotas</h3>
+          <Part part={usage.quotas} now={now}>
+            {(quotas) => <Quotas quotas={quotas} now={now} />}
+          </Part>
+        </>
+      )}
     </section>
   );
 }

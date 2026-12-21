@@ -7,6 +7,7 @@ import { App } from "../../src/web/App";
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  window.history.replaceState(null, "", "/");
 });
 
 const ok = <T,>(data: T) => ({
@@ -67,13 +68,52 @@ function stubFetch(handler: (url: string) => Response | Promise<Response>) {
 const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200 });
 
 describe("App loading state", () => {
-  test("places each loading panel in its own grid area", () => {
+  test("places Fleet loading panels in their sections", () => {
     vi.stubGlobal("fetch", () => new Promise(() => {}));
     render(<App />);
     const area = (name: string) => screen.getByRole("heading", { name }).closest("section");
     expect(area("Alive")?.className).toBe("fleet");
     expect(area("Recently")?.className).toBe("recent");
-    expect(area("Tokens")?.className).toBe("usage");
+    expect(screen.queryByRole("heading", { name: "Usage" })).toBeNull();
+  });
+});
+
+describe("Usage view", () => {
+  test("routes to Usage and places the panel outside Fleet", async () => {
+    stubFetch((url) =>
+      json(url.endsWith("/api/fleet") ? fleet : url.endsWith("/api/recent") ? recent : usage),
+    );
+    render(<App />);
+    expect(await screen.findByText("hello group")).toBeTruthy();
+    expect(screen.queryByRole("region", { name: "Usage" })).toBeNull();
+    const link = screen.getByRole("link", { name: "Usage" });
+    expect(link.getAttribute("href")).toBe("#usage");
+    await act(async () => {
+      window.location.hash = "#usage";
+      window.dispatchEvent(new HashChangeEvent("hashchange"));
+    });
+    expect(await screen.findByText("No quota windows.")).toBeTruthy();
+    expect(screen.getByRole("region", { name: "Usage" })).toBeTruthy();
+    expect(link.getAttribute("aria-current")).toBe("page");
+    expect(screen.queryByRole("region", { name: "Alive" })).toBeNull();
+  });
+
+  test("shows paused usage without an error banner", async () => {
+    window.history.replaceState(null, "", "/#usage");
+    stubFetch(() => json({ serverTime: "2026-01-01T12:00:00Z", paused: true }));
+    render(<App />);
+    expect(await screen.findByText("Usage is paused")).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  test("shows usage failures on Fleet", async () => {
+    stubFetch((url) =>
+      url.endsWith("/api/usage")
+        ? new Response("no", { status: 403 })
+        : json(url.endsWith("/api/fleet") ? fleet : recent),
+    );
+    render(<App />);
+    expect((await screen.findByRole("alert")).textContent).toBe("403: not allowed");
   });
 });
 
@@ -101,7 +141,7 @@ describe("App banner", () => {
     expect((await screen.findByRole("alert")).textContent).toBe("server unreachable");
   });
 
-  test("renders data from all three endpoints", async () => {
+  test("renders Fleet data while usage polling succeeds", async () => {
     stubFetch((url) =>
       json(url.endsWith("/api/fleet") ? fleet : url.endsWith("/api/recent") ? recent : usage),
     );
@@ -125,7 +165,19 @@ describe("App poll intervals", () => {
       await act(async () => {});
       expect(counts).toEqual({ fleet: 1, recent: 1, usage: 1 });
       await act(async () => {
-        await vi.advanceTimersByTimeAsync(30_000);
+        await vi.advanceTimersByTimeAsync(1_000);
+        window.location.hash = "#usage";
+        window.dispatchEvent(new HashChangeEvent("hashchange"));
+      });
+      expect(counts.usage).toBe(1);
+      await act(async () => {
+        window.location.hash = "";
+        window.dispatchEvent(new HashChangeEvent("hashchange"));
+      });
+      expect(counts.usage).toBe(1);
+      expect(counts).toEqual({ fleet: 2, recent: 2, usage: 1 });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(29_000);
       });
       expect(counts).toEqual({ fleet: 4, recent: 2, usage: 1 });
       await act(async () => {

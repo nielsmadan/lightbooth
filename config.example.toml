@@ -20,6 +20,8 @@ group = "crew"
 # clock_handle = "example-clock"
 
 [usage]
+# Set false to pause usage reads.
+enabled = true
 # Days of token usage to total (1 to 90).
 days = 7
 

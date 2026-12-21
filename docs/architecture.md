@@ -112,7 +112,7 @@ Join rules, in `src/server/model.ts` (which histories to read is decided in `par
 
 ## Caching and failure isolation
 
-Data is fetched lazily: a route runs a CLI only when a request needs it and its cache is expired. The UI polls at 10 s (fleet), 30 s (recent and the clock routes) and 5 minutes (usage), and pauses while the tab is hidden, so an unwatched server runs no commands. Each view polls only its own routes while it is shown: the Fleet view `/api/fleet`, `/api/recent` and `/api/usage`, the Clock view (`#clock`) `/api/clock`, `/api/clock/triggers` and an open trace. Older log pages and traces are only fetched on demand.
+When `[usage] enabled` is false, `/api/usage` reports a paused state without running usage commands. Data is fetched lazily: a route runs a CLI only when a request needs it and its cache is expired. The UI polls at 10 s (fleet), 30 s (recent and the clock routes) and 5 minutes (usage), and pauses while the tab is hidden, so an unwatched server runs no commands. The Fleet view polls `/api/fleet` and `/api/recent`, and the Clock view (`#clock`) polls `/api/clock`, `/api/clock/triggers` and an open trace while shown. `/api/usage` continues polling across views, so tab changes do not restart its interval; its panel appears on Usage (`#usage`). Older log pages and traces are only fetched on demand.
 
 | Cache                                                | TTL                                                                 |
 | ---------------------------------------------------- | ------------------------------------------------------------------- |
