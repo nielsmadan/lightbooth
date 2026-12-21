@@ -25,7 +25,7 @@ const error = {
   message: "Example source unavailable",
 };
 const failed = { ok: false as const, error, fetchedAt: time, warnings: [] as string[] };
-type State = "populated" | "empty" | "loading" | "error" | "partial" | "long";
+type State = "populated" | "empty" | "loading" | "error" | "partial" | "long" | "paused";
 
 const session = {
   id: "example-session",
@@ -186,21 +186,24 @@ export function fixtureClient(state: State): Client {
   };
   const usage: UsageResponse = {
     serverTime: time,
-    totals: ok({
-      since: "2025-12-26T00:00:00Z",
-      days: 7,
-      homes: [],
-      tokens: empty ? 0 : 12000,
-      cost: empty ? 0 : 1.25,
-      costPartial: state === "partial",
-      perDay: Array.from({ length: 7 }, (_, i) => ({
-        day: new Date(Date.parse(time) - (6 - i) * 86400000).toISOString().slice(0, 10),
-        tokens: !empty && i === 6 ? 12000 : 0,
-      })),
-      perHarness: empty
-        ? []
-        : [{ harness: "codex", tokens: 12000, cost: 1.25, costPartial: false }],
-    }),
+    totals:
+      state === "error"
+        ? failed
+        : ok({
+            since: "2025-12-26T00:00:00Z",
+            days: 7,
+            homes: [],
+            tokens: empty ? 0 : 12000,
+            cost: empty ? 0 : 1.25,
+            costPartial: state === "partial",
+            perDay: Array.from({ length: 7 }, (_, i) => ({
+              day: new Date(Date.parse(time) - (6 - i) * 86400000).toISOString().slice(0, 10),
+              tokens: !empty && i === 6 ? 12000 : 0,
+            })),
+            perHarness: empty
+              ? []
+              : [{ harness: "codex", tokens: 12000, cost: 1.25, costPartial: false }],
+          }),
     quotas: ok(
       empty
         ? []
@@ -346,7 +349,7 @@ export function fixtureClient(state: State): Client {
   return {
     fleet: () => result(fleet),
     recent: () => result(recent),
-    usage: () => result(usage),
+    usage: () => result(state === "paused" ? { serverTime: time, paused: true as const } : usage),
     clock: () => result(clock),
     clockTriggers: () => result(triggers),
     pulls: () => result(pulls),

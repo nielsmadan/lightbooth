@@ -152,11 +152,14 @@ export interface QuotaWindow {
   planType: string | null;
 }
 
-export interface UsageResponse {
-  serverTime: string;
-  totals: Sourced<UsageTotals>;
-  quotas: Sourced<QuotaWindow[]>;
-}
+export type UsageResponse =
+  | { serverTime: string; paused: true }
+  | {
+      serverTime: string;
+      paused?: false;
+      totals: Sourced<UsageTotals>;
+      quotas: Sourced<QuotaWindow[]>;
+    };
 
 export type StartDecision = "allowed" | "paused" | "unavailable";
 

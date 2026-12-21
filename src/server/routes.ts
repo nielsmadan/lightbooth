@@ -65,7 +65,12 @@ export async function recentResponse(
   return { serverTime, group, clockWakes };
 }
 
-export async function usageResponse(feeds: Feeds, now: () => number): Promise<UsageResponse> {
+export async function usageResponse(
+  feeds: Feeds,
+  enabled: boolean,
+  now: () => number,
+): Promise<UsageResponse> {
+  if (!enabled) return { serverTime: iso(now()), paused: true };
   const [usage, windows] = await Promise.all([feeds.usage(), feeds.windows()]);
   return {
     serverTime: iso(now()),

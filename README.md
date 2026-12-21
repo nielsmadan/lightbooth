@@ -4,7 +4,7 @@ A read-only web view of a Slime Mold fleet: is it alive and well, what happened 
 
 ## Scope and goal
 
-Lightbooth shows three panels for a fleet of agents (stewards are bellhop agents; the scheduler, or clock, is the callboard handle that wakes them): **Alive** (each steward's binding and session, other sessions on the machine, health checks), **Recently** (the latest messages in one callboard group chat and the last scheduler wake-up per steward) and **Tokens** (token and cost totals for the last few days, plus rate-limit windows). The [Clock](#clock-view) view shows Slime Mold's own clock, and [PRs](#prs-view) shows fleet pull requests. It is served on a tailnet behind `tailscale serve`, or in [local mode](#local-mode) only to the machine itself. It only reads: it sends no messages, approves nothing and starts nothing.
+The Fleet view shows two panels for a fleet of agents (stewards are bellhop agents; the scheduler, or clock, is the callboard handle that wakes them): **Alive** (each steward's binding and session, other sessions on the machine, health checks) and **Recently** (the latest messages in one callboard group chat and the last scheduler wake-up per steward). **Usage** shows token and cost totals for the last few days, plus rate-limit windows. The [Clock](#clock-view) view shows Slime Mold's own clock, and [PRs](#prs-view) shows fleet pull requests. It is served on a tailnet behind `tailscale serve`, or in [local mode](#local-mode) only to the machine itself. It only reads: it sends no messages, approves nothing and starts nothing.
 
 All data comes from the `--json` output of the fleet's own CLIs: bellhop, hooklinesinker, callboard, ringleader and Slime Mold (`slimemold`). Lightbooth never opens their SQLite files or private state.
 
@@ -45,7 +45,7 @@ The launcher follows symlinks to find `lib/server.mjs`. It runs `node` from `PAT
 
 ## Configure
 
-Copy `config.example.toml` to `$XDG_CONFIG_HOME/lightbooth/config.toml` (default `~/.config/lightbooth/config.toml`), or pass `--config FILE`. A missing or invalid config is a fatal error with exit code 2; unknown keys are rejected. Three keys of 0.1.0 were renamed, and the error for an old one names its new name: `host` is now `bind`, `[commands] rl` is now `[commands] ringleader`, and `source` in `[[usage.homes]]` is now `harness`.
+Copy `config.example.toml` to `$XDG_CONFIG_HOME/lightbooth/config.toml` (default `~/.config/lightbooth/config.toml`), or pass `--config FILE`. Restart Lightbooth after changing the config. A missing or invalid config is a fatal error with exit code 2; unknown keys are rejected. Three keys of 0.1.0 were renamed, and the error for an old one names its new name: `host` is now `bind`, `[commands] rl` is now `[commands] ringleader`, and `source` in `[[usage.homes]]` is now `harness`.
 
 ```toml
 auth = "tailscale"
@@ -74,6 +74,7 @@ bellhop = "bellhop"
 | `allowed_hosts`         | Host header patterns accepted besides loopback. `*.` matches any subdomain. Default `["*.ts.net"]`. Ignored in local mode.                                                                         |
 | `[recent] group`        | Required. Name of the callboard group chat shown in Recently.                                                                                                                                      |
 | `[recent] clock_handle` | Optional. The scheduler's callboard handle; its latest wake-up per steward is listed. Omit to hide wake-ups (`/api/recent` then sends `clockWakes: null`).                                         |
+| `[usage] enabled`       | Set to `false` to pause usage reads and show a paused state. Default `true`.                                                                                                                       |
 | `[usage] days`          | Days of usage to total, 1 to 90. Default 7.                                                                                                                                                        |
 | `[[usage.homes]]`       | Extra harness homes to count, each with `harness` (`claude`, `codex` or `pi`) and `dir`.                                                                                                           |
 | `[commands]`            | Paths of `bellhop`, `hooklinesinker`, `callboard`, `ringleader` (default `rl`) and `slimemold`. A bare name is looked up on `PATH`; anything with a `/` is used as is. A leading `~/` is expanded. |

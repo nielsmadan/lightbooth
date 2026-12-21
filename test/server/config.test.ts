@@ -29,7 +29,7 @@ describe("parseConfig", () => {
       allowedLogins: ["you@example.com"],
       allowedHosts: ["*.ts.net"],
       recent: { group: "crew", clockHandle: null },
-      usage: { days: 7, homes: [] },
+      usage: { enabled: true, days: 7, homes: [] },
       commands: {
         bellhop: "bellhop",
         hooklinesinker: "hooklinesinker",
@@ -38,6 +38,12 @@ describe("parseConfig", () => {
         slimemold: "slimemold",
       },
     });
+  });
+
+  test("allows usage to be paused", () => {
+    expect(parseConfig(`${minimal}\n[usage]\nenabled = false\n`, homeDir).usage.enabled).toBe(
+      false,
+    );
   });
 
   test("reads every key and expands ~ in homes and commands", () => {
@@ -73,7 +79,11 @@ ringleader = "/opt/example/bin/rl"
       allowedLogins: ["you@example.com"],
       allowedHosts: ["lightbooth.example"],
       recent: { group: "crew", clockHandle: "example-clock" },
-      usage: { days: 30, homes: [{ harness: "pi", dir: "/opt/example/home/example/pi/agent" }] },
+      usage: {
+        enabled: true,
+        days: 30,
+        homes: [{ harness: "pi", dir: "/opt/example/home/example/pi/agent" }],
+      },
       commands: {
         bellhop: "/opt/example/home/example/bin/bellhop",
         hooklinesinker: "hooklinesinker",
@@ -118,7 +128,7 @@ ringleader = "/opt/example/bin/rl"
       bind: "127.0.0.1",
       port: 7480,
       recent: { group: "crew", clockHandle: null },
-      usage: { days: 7, homes: [] },
+      usage: { enabled: true, days: 7, homes: [] },
       commands: {
         bellhop: "bellhop",
         hooklinesinker: "hooklinesinker",

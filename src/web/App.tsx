@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import type { UsageResponse } from "../shared/api";
 import { type Client, createClient } from "./api";
 import { ClockView } from "./Clock";
 import { Fleet } from "./Fleet";
@@ -6,16 +7,22 @@ import { PullsView } from "./Pulls";
 import { Recent } from "./Recent";
 import { Banner, Loading, nowOf, useLocalNow } from "./shell";
 import { Usage } from "./Usage";
-import { usePoll } from "./usePoll";
+import { type PollState, usePoll } from "./usePoll";
 
 const FLEET_MS = 10_000;
 const RECENT_MS = 30_000;
 const USAGE_MS = 300_000;
 
-export type View = "fleet" | "clock" | "prs";
+export type View = "fleet" | "clock" | "prs" | "usage";
 
 export function viewOf(hash: string): View {
-  return hash === "#clock" ? "clock" : hash === "#prs" ? "prs" : "fleet";
+  return hash === "#clock"
+    ? "clock"
+    : hash === "#prs"
+      ? "prs"
+      : hash === "#usage"
+        ? "usage"
+        : "fleet";
 }
 
 function useView(): View {
@@ -39,14 +46,22 @@ function Nav({ view }: { view: View }) {
       {link("fleet", "#", "Fleet")}
       {link("clock", "#clock", "Clock")}
       {link("prs", "#prs", "PRs")}
+      {link("usage", "#usage", "Usage")}
     </nav>
   );
 }
 
-function FleetView({ client, localNow }: { client: Client; localNow: number }) {
+function FleetView({
+  client,
+  localNow,
+  usage,
+}: {
+  client: Client;
+  localNow: number;
+  usage: PollState<UsageResponse>;
+}) {
   const fleet = usePoll(client.fleet, FLEET_MS);
   const recent = usePoll(client.recent, RECENT_MS);
-  const usage = usePoll(client.usage, USAGE_MS);
   return (
     <>
       <Banner errors={[fleet, recent, usage]} localNow={localNow} />
@@ -60,11 +75,6 @@ function FleetView({ client, localNow }: { client: Client; localNow: number }) {
           <Recent recent={recent.data} now={nowOf(recent, localNow)} />
         ) : (
           <Loading name="Recently" area="recent" />
-        )}
-        {usage.data ? (
-          <Usage usage={usage.data} now={nowOf(usage, localNow)} />
-        ) : (
-          <Loading name="Tokens" area="usage" />
         )}
       </main>
     </>
@@ -88,18 +98,30 @@ export function AppScreen({
   view: View;
   localNow: number;
 }) {
+  const usage = usePoll(client.usage, USAGE_MS);
   return (
     <div className="page">
       <header className="top">
         <h1>Lightbooth</h1>
         <Nav view={view} />
       </header>
-      {view === "prs" ? (
+      {view === "usage" ? (
+        <>
+          <Banner errors={[usage]} localNow={localNow} />
+          <main>
+            {usage.data ? (
+              <Usage usage={usage.data} now={nowOf(usage, localNow)} />
+            ) : (
+              <Loading name="Usage" area="usage" />
+            )}
+          </main>
+        </>
+      ) : view === "prs" ? (
         <PullsView client={client} localNow={localNow} />
       ) : view === "clock" ? (
         <ClockView client={client} localNow={localNow} />
       ) : (
-        <FleetView client={client} localNow={localNow} />
+        <FleetView client={client} localNow={localNow} usage={usage} />
       )}
     </div>
   );

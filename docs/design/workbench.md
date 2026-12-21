@@ -1,6 +1,6 @@
 # Design workbench
 
-Lightbooth is a read-only desktop utility for inspecting fleet activity, clock health and pull requests. The existing interface uses compact cards, tables, muted status text and responsive grids; `src/web/styles.css` is the source of visual conventions.
+Lightbooth is a read-only desktop utility for inspecting fleet activity, clock health, pull requests and usage. The existing interface uses compact cards, tables, muted status text and responsive grids; `src/web/styles.css` is the source of visual conventions.
 
 Run `just storybook` and open http://127.0.0.1:6006, including through an SSH local forward. `npm run storybook:build` builds the catalog and validates `design/catalog.json` against its generated index in `lib/storybook/`. A production build clears `lib/`, so rerun the Storybook build to regenerate it. `just check` includes that build. The catalog is local only; it is not published and there is no commit-linked preview history. Its baseline is revision `cec5a97`.
 
