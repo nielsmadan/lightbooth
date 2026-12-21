@@ -165,15 +165,7 @@ export type ClockAction = "run-start" | "run-finish" | "tick" | "nudge" | "resta
 export type OutcomeClass = "ok" | "error" | "skipped" | "pending";
 
 export type ClockOutcome =
-  | "started"
-  | "finished"
-  | "failed"
-  | "error"
-  | "paused"
-  | "busy"
-  | "waiting"
-  | "sent"
-  | "fired";
+  "started" | "finished" | "failed" | "error" | "paused" | "busy" | "waiting" | "sent" | "fired";
 
 export type TriggerKind = "schedule" | "idle";
 
