@@ -4,7 +4,7 @@ A read-only web view of a Slime Mold fleet: is it alive and well, what happened 
 
 ## Scope and goal
 
-Lightbooth shows three panels for a fleet of agents (stewards are bellhop agents; the scheduler, or clock, is the callboard handle that wakes them): **Alive** (each steward's binding and session, other sessions on the machine, health checks), **Recently** (the latest messages in one callboard group chat and the last scheduler wake-up per steward) and **Tokens** (token and cost totals for the last few days, plus rate-limit windows). A second view, [Clock](#clock-view), shows Slime Mold's own clock. It is served on a tailnet behind `tailscale serve`, or in [local mode](#local-mode) only to the machine itself. It only reads: it sends no messages, approves nothing and starts nothing.
+Lightbooth shows three panels for a fleet of agents (stewards are bellhop agents; the scheduler, or clock, is the callboard handle that wakes them): **Alive** (each steward's binding and session, other sessions on the machine, health checks), **Recently** (the latest messages in one callboard group chat and the last scheduler wake-up per steward) and **Tokens** (token and cost totals for the last few days, plus rate-limit windows). The [Clock](#clock-view) view shows Slime Mold's own clock, and [PRs](#prs-view) shows fleet pull requests. It is served on a tailnet behind `tailscale serve`, or in [local mode](#local-mode) only to the machine itself. It only reads: it sends no messages, approves nothing and starts nothing.
 
 All data comes from the `--json` output of the fleet's own CLIs: bellhop, hooklinesinker, callboard, ringleader and Slime Mold (`slimemold`). Lightbooth never opens their SQLite files or private state.
 
@@ -116,6 +116,10 @@ In local mode lightbooth reads no identity header and ignores `allowed_logins` a
 - The `Host` header names a loopback host (`127.0.0.1`, `[::1]` or `localhost`, with or without a port). This keeps out DNS-rebinding pages, and it refuses requests relayed by `tailscale serve`, whose `Host` is the tailnet name.
 
 Local mode therefore trusts every process on the machine and anyone with an SSH tunnel to it: the same set that can already run the fleet CLIs directly. At startup it logs a `WARNING: auth = "local"` line saying so. Tailscale mode stays the default and is the way to reach lightbooth from the rest of a tailnet.
+
+## PRs view
+
+The PRs view (`#prs`) shows fleet pull requests by state, their waiting reason and repository read age. Closed and merged requests are shown for 14 days. An unread repository retains its last available rows and is marked unread. The view needs `slimemold pulls --json`; if the command is unavailable, its panel shows an error.
 
 ## Clock view
 

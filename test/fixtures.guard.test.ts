@@ -56,6 +56,13 @@ function isPlaceholderTrigger(value: string): boolean {
 }
 
 function stringAllowed(value: string, key: string | null, parent: Json): boolean {
+  if (key === "repo" && /^example-[a-z-]+\/example-[a-z-]+$/.test(value)) return true;
+  if (
+    key === "url" &&
+    /^https:\/\/github\.com\/example-[a-z-]+\/example-[a-z-]+\/pull\/\d+$/.test(value)
+  )
+    return true;
+  if (key === "checks" && ["passing", "failing", "running", "none"].includes(value)) return true;
   if (TIMESTAMP.test(value) || DAY.test(value)) return true;
   if (key !== null && HARNESS_KEYS.has(key) && HARNESSES.has(value)) return true;
   if (key === "version" && VERSION.test(value)) return true;
