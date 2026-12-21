@@ -5,6 +5,7 @@ import type {
   ClockTriggersResponse,
   ErrorBody,
   FleetResponse,
+  PullsResponse,
   RecentResponse,
   UsageResponse,
 } from "../shared/api";
@@ -20,6 +21,7 @@ export class ApiError extends Error {
 }
 
 export interface Client {
+  pulls(signal: AbortSignal): Promise<PullsResponse>;
   fleet(signal: AbortSignal): Promise<FleetResponse>;
   recent(signal: AbortSignal): Promise<RecentResponse>;
   usage(signal: AbortSignal): Promise<UsageResponse>;
@@ -55,6 +57,7 @@ export function createClient(
     return (await response.json()) as T;
   };
   return {
+    pulls: (signal) => get("/api/pulls", signal),
     fleet: (signal) => get("/api/fleet", signal),
     recent: (signal) => get("/api/recent", signal),
     usage: (signal) => get("/api/usage", signal),

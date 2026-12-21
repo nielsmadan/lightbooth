@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { type Client, createClient } from "./api";
 import { ClockView } from "./Clock";
 import { Fleet } from "./Fleet";
+import { PullsView } from "./Pulls";
 import { Recent } from "./Recent";
 import { Banner, Loading, nowOf, useLocalNow } from "./shell";
 import { Usage } from "./Usage";
@@ -11,10 +12,10 @@ const FLEET_MS = 10_000;
 const RECENT_MS = 30_000;
 const USAGE_MS = 300_000;
 
-export type View = "fleet" | "clock";
+export type View = "fleet" | "clock" | "prs";
 
 export function viewOf(hash: string): View {
-  return hash === "#clock" ? "clock" : "fleet";
+  return hash === "#clock" ? "clock" : hash === "#prs" ? "prs" : "fleet";
 }
 
 function useView(): View {
@@ -37,6 +38,7 @@ function Nav({ view }: { view: View }) {
     <nav className="views" aria-label="Views">
       {link("fleet", "#", "Fleet")}
       {link("clock", "#clock", "Clock")}
+      {link("prs", "#prs", "PRs")}
     </nav>
   );
 }
@@ -80,7 +82,9 @@ export function App({ baseUrl = "" }: { baseUrl?: string }) {
         <h1>Lightbooth</h1>
         <Nav view={view} />
       </header>
-      {view === "clock" ? (
+      {view === "prs" ? (
+        <PullsView client={client} localNow={localNow} />
+      ) : view === "clock" ? (
         <ClockView client={client} localNow={localNow} />
       ) : (
         <FleetView client={client} localNow={localNow} />

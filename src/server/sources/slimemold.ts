@@ -353,3 +353,76 @@ export function trace(id: string): Invocation<SmTrace> {
     parse: parseTrace,
   };
 }
+
+const pullSchema = camelKeys(
+  z.object({
+    number: z.number(),
+    url: z.string(),
+    title: z.string(),
+    state: z.string(),
+    agent: optionalString,
+    head: z.string(),
+    checks: z.string(),
+    conflict: orNull(z.boolean()),
+    created_at: z.number(),
+    updated_at: z.number(),
+    closed_at: optionalNumber,
+    closed_by: optionalString,
+    closing_comment: optionalString,
+    merged_at: optionalNumber,
+    merged_by: optionalString,
+    answers: camelKeys(
+      z.object({ maintainer: orNull(z.boolean()), look_closer: orNull(z.boolean()) }),
+    ),
+    maintainer_text: optionalString,
+    look_closer_text: optionalString,
+    waiting_for: z.object({ kind: z.string(), who: optionalString }),
+  }),
+);
+const pullsEnvelope = z.object({
+  generated_at: z.number(),
+  maintainer: z.string(),
+  warnings: cliWarnings,
+  repos: z.array(z.unknown()),
+});
+const pullRepoSchema = camelKeys(
+  z.object({
+    repo: z.string(),
+    read_at: optionalNumber,
+    complete: z.boolean(),
+    pulls: z.array(z.unknown()),
+  }),
+);
+export interface SmPulls {
+  generatedAt: number;
+  maintainer: string;
+  warnings: string[];
+  repos: {
+    repo: string;
+    readAt: number | null;
+    complete: boolean;
+    pulls: z.output<typeof pullSchema>[];
+  }[];
+}
+export function parsePulls(json: unknown): SmPulls {
+  const env = document(pullsEnvelope, json);
+  const parsed = parseRecords("slimemold", pullRepoSchema, env.repos);
+  const warnings = [...env.warnings, ...parsed.warnings];
+  const repos = parsed.records.map((repo) => {
+    const pulls = parseRecords("slimemold", pullSchema, repo.pulls);
+    warnings.push(...pulls.warnings.map((w) => `${repo.repo}: ${w}`));
+    return {
+      ...repo,
+      complete: repo.complete && pulls.records.length === repo.pulls.length,
+      pulls: pulls.records,
+    };
+  });
+  return { generatedAt: env.generated_at, maintainer: env.maintainer, warnings, repos };
+}
+export const pulls: Invocation<SmPulls> = {
+  source: "slimemold",
+  args: ["pulls", "--json"],
+  codedErrors: true,
+  checkVersion: checkSchemaVersion,
+  parse: parsePulls,
+};

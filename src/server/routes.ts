@@ -4,6 +4,7 @@ import type {
   ClockTraceResponse,
   ClockTriggersResponse,
   FleetResponse,
+  PullsResponse,
   RecentResponse,
   UsageResponse,
 } from "../shared/api";
@@ -25,7 +26,7 @@ import {
   tracePart,
   triggersPart,
 } from "./parts";
-import { iso } from "./sourced";
+import { iso, sourced } from "./sourced";
 
 export async function fleetResponse(feeds: Feeds, now: () => number): Promise<FleetResponse> {
   const [agents, bellhopSessions, hlsSessions, doctor] = await Promise.all([
@@ -116,4 +117,31 @@ export async function clockTraceResponse(
   const notFound =
     !trace.ok && trace.error instanceof SourceFailure && trace.error.code === "trigger_not_found";
   return notFound ? null : { serverTime: iso(now()), trace: tracePart(trace) };
+}
+
+export async function pullsResponse(feeds: Feeds, now: () => number): Promise<PullsResponse> {
+  const pulls = await feeds.pulls();
+  const at = now();
+  return {
+    serverTime: iso(at),
+    pulls: sourced({ required: { pulls }, optional: {} }, ({ pulls }) => ({
+      generatedAt: pulls.value.generatedAt,
+      maintainer: pulls.value.maintainer,
+      repos: pulls.value.repos.map((repo) => ({
+        ...repo,
+        pulls: repo.pulls.filter((pull) => {
+          const closed =
+            pull.state === "closed"
+              ? pull.closedAt
+              : pull.state === "merged"
+                ? pull.mergedAt
+                : null;
+          return (
+            (pull.state !== "closed" && pull.state !== "merged") ||
+            (closed !== null && closed * 1000 >= at - 14 * 86400_000 && closed * 1000 <= at)
+          );
+        }),
+      })),
+    })),
+  };
 }

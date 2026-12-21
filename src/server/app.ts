@@ -9,6 +9,7 @@ import {
   clockTraceResponse,
   clockTriggersResponse,
   fleetResponse,
+  pullsResponse,
   recentResponse,
   usageResponse,
 } from "./routes";
@@ -30,6 +31,7 @@ export function createApp(deps: AppDeps): Hono {
   app.get("/api/fleet", async (c) => c.json(await fleetResponse(feeds, now)));
   app.get("/api/recent", async (c) => c.json(await recentResponse(feeds, config.recent, now)));
   app.get("/api/usage", async (c) => c.json(await usageResponse(feeds, now)));
+  app.get("/api/pulls", async (c) => c.json(await pullsResponse(feeds, now)));
   app.get("/api/clock", async (c) => c.json(await clockResponse(feeds, now)));
   app.get("/api/clock/log", async (c) => {
     const before = c.req.queries("before") ?? [];

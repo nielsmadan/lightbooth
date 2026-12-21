@@ -36,6 +36,7 @@ const unused = (name: string) => () => Promise.reject(new Error(`${name} was not
 function feeds(overrides: Partial<Feeds>): Feeds & { retained: string[][] } {
   const retained: string[][] = [];
   return {
+    pulls: unused("pulls"),
     agents: unused("agents"),
     bellhopSessions: unused("bellhopSessions"),
     hlsSessions: unused("hlsSessions"),

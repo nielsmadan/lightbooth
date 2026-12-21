@@ -1,0 +1,129 @@
+{
+  "schema_version": 1,
+  "generated_at": 1797000000,
+  "maintainer": "gamma",
+  "warnings": [],
+  "repos": [
+    {
+      "repo": "example-owner/example-repo",
+      "read_at": 1797000000,
+      "complete": true,
+      "pulls": [
+        {
+          "number": 1,
+          "url": "https://github.com/example-owner/example-repo/pull/1",
+          "title": "example-title",
+          "state": "open",
+          "agent": "alpha",
+          "head": "example-branch",
+          "checks": "passing",
+          "conflict": false,
+          "created_at": 1797000000,
+          "updated_at": 1797000001,
+          "closed_at": null,
+          "closed_by": null,
+          "closing_comment": null,
+          "merged_at": null,
+          "merged_by": null,
+          "answers": {
+            "maintainer": true,
+            "look_closer": null
+          },
+          "maintainer_text": "example-review",
+          "look_closer_text": null,
+          "waiting_for": {
+            "kind": "maintainer",
+            "who": null
+          }
+        },
+        {
+          "number": 2,
+          "url": "https://github.com/example-owner/example-repo/pull/2",
+          "title": "example-title",
+          "state": "draft",
+          "agent": "alpha",
+          "head": "example-branch",
+          "checks": "passing",
+          "conflict": false,
+          "created_at": 1797000000,
+          "updated_at": 1797000001,
+          "closed_at": null,
+          "closed_by": null,
+          "closing_comment": null,
+          "merged_at": null,
+          "merged_by": null,
+          "answers": {
+            "maintainer": true,
+            "look_closer": null
+          },
+          "maintainer_text": "example-review",
+          "look_closer_text": null,
+          "waiting_for": {
+            "kind": "maintainer",
+            "who": null
+          }
+        },
+        {
+          "number": 3,
+          "url": "https://github.com/example-owner/example-repo/pull/3",
+          "title": "example-title",
+          "state": "closed",
+          "agent": "alpha",
+          "head": "example-branch",
+          "checks": "passing",
+          "conflict": false,
+          "created_at": 1797000000,
+          "updated_at": 1797000001,
+          "closed_at": 1797000000,
+          "closed_by": "beta",
+          "closing_comment": "example-comment",
+          "merged_at": null,
+          "merged_by": null,
+          "answers": {
+            "maintainer": true,
+            "look_closer": null
+          },
+          "maintainer_text": "example-review",
+          "look_closer_text": null,
+          "waiting_for": {
+            "kind": "nothing",
+            "who": null
+          }
+        },
+        {
+          "number": 4,
+          "url": "https://github.com/example-owner/example-repo/pull/4",
+          "title": "example-title",
+          "state": "merged",
+          "agent": "alpha",
+          "head": "example-branch",
+          "checks": "passing",
+          "conflict": false,
+          "created_at": 1797000000,
+          "updated_at": 1797000001,
+          "closed_at": null,
+          "closed_by": null,
+          "closing_comment": null,
+          "merged_at": 1797000000,
+          "merged_by": "beta",
+          "answers": {
+            "maintainer": true,
+            "look_closer": null
+          },
+          "maintainer_text": "example-review",
+          "look_closer_text": null,
+          "waiting_for": {
+            "kind": "nothing",
+            "who": null
+          }
+        }
+      ]
+    },
+    {
+      "repo": "example-owner/example-other",
+      "read_at": null,
+      "complete": false,
+      "pulls": []
+    }
+  ]
+}

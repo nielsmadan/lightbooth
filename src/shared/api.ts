@@ -320,3 +320,34 @@ export interface ClockTraceResponse {
   serverTime: string;
   trace: Sourced<ClockTrace>;
 }
+
+export interface Pull {
+  number: number;
+  url: string;
+  title: string;
+  state: Open<"draft" | "open" | "closed" | "merged">;
+  agent: string | null;
+  head: string;
+  checks: string;
+  conflict: boolean | null;
+  createdAt: number;
+  updatedAt: number;
+  closedAt: number | null;
+  closedBy: string | null;
+  closingComment: string | null;
+  mergedAt: number | null;
+  mergedBy: string | null;
+  answers: { maintainer: boolean | null; lookCloser: boolean | null };
+  maintainerText: string | null;
+  lookCloserText: string | null;
+  waitingFor: { kind: string; who: string | null };
+}
+export interface PullsSnapshot {
+  generatedAt: number;
+  maintainer: string;
+  repos: { repo: string; readAt: number | null; complete: boolean; pulls: Pull[] }[];
+}
+export interface PullsResponse {
+  serverTime: string;
+  pulls: Sourced<PullsSnapshot>;
+}
