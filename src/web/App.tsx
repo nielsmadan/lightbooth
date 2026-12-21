@@ -76,6 +76,18 @@ export function App({ baseUrl = "" }: { baseUrl?: string }) {
   const view = useView();
   const localNow = useLocalNow();
 
+  return <AppScreen client={client} view={view} localNow={localNow} />;
+}
+
+export function AppScreen({
+  client,
+  view,
+  localNow,
+}: {
+  client: Client;
+  view: View;
+  localNow: number;
+}) {
   return (
     <div className="page">
       <header className="top">

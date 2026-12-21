@@ -1,0 +1,13 @@
+import type { Preview } from "@storybook/react-vite";
+import "../src/web/styles.css";
+
+const preview: Preview = { parameters: { layout: "fullscreen" } };
+export default preview;
+
+const original = Date.prototype.toLocaleString;
+Date.prototype.toLocaleString = function (
+  _locales?: Intl.LocalesArgument,
+  options?: Intl.DateTimeFormatOptions,
+) {
+  return original.call(this, "en-US", { ...options, timeZone: "UTC" });
+};

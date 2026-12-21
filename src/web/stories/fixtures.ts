@@ -1,0 +1,345 @@
+import type {
+  ClockLogEntry,
+  ClockResponse,
+  ClockTriggersResponse,
+  FleetResponse,
+  Pull,
+  PullsResponse,
+  RecentResponse,
+  UsageResponse,
+} from "../../shared/api";
+import type { Client } from "../api";
+
+export const time = "2026-01-01T12:00:00Z";
+const epoch = Date.parse(time) / 1000;
+const ok = <T>(data: T) => ({
+  ok: true as const,
+  data,
+  fetchedAt: time,
+  warnings: [] as string[],
+  stale: null,
+});
+const error = {
+  source: "slimemold" as const,
+  command: "example-read",
+  message: "Example source unavailable",
+};
+const failed = { ok: false as const, error, fetchedAt: time, warnings: [] as string[] };
+type State = "populated" | "empty" | "loading" | "error" | "partial" | "long";
+
+const session = {
+  id: "example-session",
+  harness: "codex",
+  title: "Example task",
+  phase: "working",
+  lastEvent: null,
+  observedAt: time,
+  startedAt: time,
+  model: "example-model",
+  effort: "medium",
+  turns: 12,
+  subagents: 1,
+  repo: "example-repo",
+  branch: "example-branch",
+};
+const pull = (number: number, state: string): Pull => ({
+  number,
+  state,
+  title: `Example pull request ${number}`,
+  url: `https://github.com/example-org/example-repo/pull/${number}`,
+  agent: "alpha",
+  head: "example-branch",
+  checks: "passing",
+  conflict: false,
+  createdAt: epoch - 7200,
+  updatedAt: epoch - number,
+  closedAt: state === "closed" ? epoch - 60 : null,
+  closedBy: state === "closed" ? "alpha" : null,
+  closingComment: null,
+  mergedAt: state === "merged" ? epoch - number : null,
+  mergedBy: state === "merged" ? "alpha" : null,
+  answers: { maintainer: false, lookCloser: false },
+  maintainerText: "Example review requested",
+  lookCloserText: null,
+  waitingFor: { kind: "reviewer", who: "alpha" },
+});
+
+const entry: ClockLogEntry = {
+  id: "example-entry",
+  at: epoch - 60,
+  runId: "example-run",
+  triggerId: null,
+  action: "run-finish",
+  target: "alpha",
+  outcome: "finished",
+  outcomeClass: "ok",
+  detail: null,
+  job: "example-job",
+  exit: 0,
+  durationMs: 1200,
+  decision: null,
+  sessionId: null,
+  bellhopMessageId: null,
+  message: null,
+  cause: null,
+};
+
+export function fixtureClient(state: State): Client {
+  const empty = state === "empty";
+  const fleet: FleetResponse = {
+    serverTime: time,
+    stewards:
+      state === "error"
+        ? failed
+        : ok(
+            empty
+              ? []
+              : [
+                  {
+                    name: "alpha",
+                    harness: "codex",
+                    configured: true,
+                    bindingState: "live",
+                    cause: "clock",
+                    detail: null,
+                    sessionId: session.id,
+                    session,
+                    reachable: true,
+                    pending: 2,
+                  },
+                ],
+          ),
+    otherSessions: ok(
+      empty
+        ? []
+        : state === "long"
+          ? Array.from({ length: 30 }, (_, i) => ({
+              ...session,
+              id: `example-session-${i}`,
+              title: `Example long task ${i}`,
+            }))
+          : [{ ...session, id: "example-other-session", title: "Example other task" }],
+    ),
+    health:
+      state === "partial" ? failed : ok([{ name: "example-health", ok: true, detail: "ready" }]),
+  };
+  const recent: RecentResponse = {
+    serverTime: time,
+    group: {
+      ...ok({
+        id: "example-group",
+        name: "example-group",
+        members: ["alpha"],
+        messages: empty
+          ? []
+          : [
+              {
+                id: "example-message",
+                seq: 1,
+                sender: "alpha",
+                body: state === "long" ? "Example message ".repeat(80) : "Example group message",
+                createdAt: time,
+                parentId: null,
+                bodyTruncated: state === "long",
+              },
+            ],
+      }),
+      ...(state === "partial" ? { stale: error, warnings: ["Example partial data"] } : {}),
+    },
+    clockWakes: ok(
+      empty
+        ? []
+        : [{ steward: "alpha", messageId: "example-wake", at: time, body: "Example wake" }],
+    ),
+  };
+  const usage: UsageResponse = {
+    serverTime: time,
+    totals: ok({
+      since: "2025-12-26T00:00:00Z",
+      days: 7,
+      homes: [],
+      tokens: empty ? 0 : 12000,
+      cost: empty ? 0 : 1.25,
+      costPartial: state === "partial",
+      perDay: Array.from({ length: 7 }, (_, i) => ({
+        day: new Date(Date.parse(time) - (6 - i) * 86400000).toISOString().slice(0, 10),
+        tokens: !empty && i === 6 ? 12000 : 0,
+      })),
+      perHarness: empty
+        ? []
+        : [{ harness: "codex", tokens: 12000, cost: 1.25, costPartial: false }],
+    }),
+    quotas: ok(
+      empty
+        ? []
+        : [
+            {
+              harness: "codex",
+              window: "5h",
+              usedPercent: 45,
+              windowMinutes: 300,
+              resetsAt: "2026-01-01T13:00:00Z",
+              asOf: time,
+              planType: "example",
+            },
+          ],
+    ),
+  };
+  const clock: ClockResponse = {
+    serverTime: time,
+    health:
+      state === "error"
+        ? failed
+        : ok({
+            version: "example",
+            commit: null,
+            generatedAt: epoch,
+            jobs: empty
+              ? []
+              : [
+                  {
+                    name: "example-job",
+                    expectedIntervalSecs: 60,
+                    lastRunAt: epoch - 60,
+                    lastSuccessAt: epoch - 60,
+                    lastError: null,
+                    launchdLastExit: 0,
+                    failedRuns: [],
+                    missedSlots: [],
+                    unobservedSlots: [],
+                    healthy: true,
+                    reason: null,
+                  },
+                ],
+            leftoverSessions: {
+              state: "reported",
+              status: state === "partial" ? "partial" : "ok",
+              issues: state === "partial" ? ["example_issue"] : [],
+              findings: [],
+              unreadableFindings: 0,
+            },
+          }),
+    selfcheck:
+      state === "partial"
+        ? failed
+        : ok({
+            version: "example",
+            commit: null,
+            generatedAt: epoch,
+            checks: empty ? [] : [{ name: "config_parses", pass: true, message: null }],
+          }),
+    pause: ok({ decision: "allowed", reason: null }),
+    log: ok({
+      entries: empty
+        ? []
+        : [
+            {
+              ...entry,
+              id: "example-start",
+              at: epoch - 62,
+              action: "run-start",
+              outcome: "started",
+              exit: null,
+              durationMs: null,
+            },
+            entry,
+          ],
+      nextBefore: null,
+    }),
+  };
+  const triggers: ClockTriggersResponse = {
+    serverTime: time,
+    triggers: ok({
+      agents: empty
+        ? []
+        : [
+            {
+              agent: "alpha",
+              phase: "working",
+              sessionId: "example-session",
+              lastTriggerId: "example-trigger-0",
+              lastActionAt: epoch,
+            },
+          ],
+      triggers: empty
+        ? []
+        : Array.from({ length: state === "long" ? 40 : 1 }, (_, i) => ({
+            id: `example-trigger-${i}`,
+            at: epoch - i,
+            kind: "schedule",
+            source: "clock",
+            target: "alpha",
+            actions: [`event:${i + 1}`],
+          })),
+    }),
+  };
+  const states = ["open", "draft", "closed", "merged"];
+  const pulls: PullsResponse = {
+    serverTime: time,
+    pulls:
+      state === "error"
+        ? failed
+        : ok({
+            generatedAt: epoch,
+            maintainer: "alpha",
+            repos: [
+              {
+                repo: "example-repo",
+                readAt: state === "partial" ? null : epoch,
+                complete: state !== "partial",
+                pulls: empty
+                  ? []
+                  : Array.from(
+                      { length: state === "long" ? 100 : state === "partial" ? 1 : 4 },
+                      (_, i) =>
+                        pull(
+                          i + 1,
+                          state === "long" && i > 9 ? "merged" : (states[i % 4] ?? "open"),
+                        ),
+                    ),
+              },
+            ],
+          }),
+  };
+  const result = <T>(value: T): Promise<T> =>
+    state === "loading" ? new Promise(() => {}) : Promise.resolve(value);
+  return {
+    fleet: () => result(fleet),
+    recent: () => result(recent),
+    usage: () => result(usage),
+    clock: () => result(clock),
+    clockTriggers: () => result(triggers),
+    pulls: () => result(pulls),
+    clockLog: () => result({ serverTime: time, log: ok({ entries: [], nextBefore: null }) }),
+    clockTrace: (id) => {
+      const index = Number(id.replace("example-trigger-", "")) || 0;
+      return result({
+        serverTime: time,
+        trace: ok({
+          trigger: {
+            id,
+            at: epoch - index,
+            kind: "schedule",
+            source: "clock",
+            target: "alpha",
+            actions: [`event:${index + 1}`],
+          },
+          actions: [
+            {
+              ...entry,
+              id: `event:${index + 1}`,
+              at: epoch - index,
+              triggerId: id,
+              action: "restart",
+              outcome: "fired",
+              job: null,
+              exit: null,
+              durationMs: null,
+            },
+          ],
+          links: { bellhopSessionIds: [], bellhopMessageIds: [], callboardMessageIds: [] },
+        }),
+      });
+    },
+  };
+}
