@@ -449,6 +449,55 @@ export function fixtureClient(state: State): Client {
             : [task],
     },
   };
+  if (state === "populated") {
+    const base = work.owners[0];
+    if (!base) throw new Error("missing owner fixture");
+    const empty = {
+      ...base,
+      tasks: [],
+      pulls: [],
+      workers: [],
+      counts: { inProgress: 0, blocked: 0, forMaintainer: 0, pulls: 0, workers: 0, stale: 0 },
+    };
+    work.owners.push(
+      { ...empty, name: "example-steward", group: "stewards" },
+      { ...empty, name: "example-lead-a", group: "leads" },
+      {
+        ...empty,
+        name: "example-lead-b",
+        group: "leads",
+        tasks: [
+          {
+            ...task,
+            key: "EX-20",
+            title: "Example stale task",
+            state: "doing",
+            phase: "in_progress",
+            holdReason: null,
+            forMaintainer: false,
+            stale: true,
+            updatedAt: epoch - 6 * 86400,
+          },
+        ],
+        counts: { ...empty.counts, inProgress: 1, stale: 1 },
+      },
+      {
+        ...empty,
+        name: "example-lead-c",
+        group: "leads",
+        pulls: base.pulls.map((p) => ({
+          ...p,
+          number: 2,
+          url: "https://github.com/example-org/example-repo/pull/2",
+          title: "Example pull request 2",
+          agent: "example-lead-c",
+        })),
+        counts: { ...empty.counts, pulls: 1, forMaintainer: 1 },
+      },
+      { ...empty, name: "example-lead-d", group: "leads" },
+      { ...empty, name: "example-extra", group: null, kind: "extra" },
+    );
+  }
   const result = <T>(value: T): Promise<T> =>
     state === "loading" ? new Promise(() => {}) : Promise.resolve(value);
   return {

@@ -538,3 +538,11 @@ dl.links {
   margin: 0.6rem 0;
   overflow-wrap: anywhere;
 }
+
+.status-total {
+  margin: 1rem 0;
+}
+.status-total strong {
+  font-size: 2rem;
+  line-height: 1;
+}

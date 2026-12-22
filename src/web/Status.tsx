@@ -39,19 +39,32 @@ function Tasks({
           <strong>{task.key}</strong> · {task.title} · {task.state ?? "unknown"} · updated{" "}
           {age(task.updatedAt, now)}
           {task.holdReason ? ` · ${task.holdReason}` : ""}
-          {task.forMaintainer ? " · Waiting for Niels" : ""}
+          {task.forMaintainer ? (
+            <>
+              {" "}
+              · <span className="pull-badge pull-badge-you">Waiting for you</span>
+            </>
+          ) : null}
           {task.stale && threshold !== null ? ` · no update for ${threshold} days` : ""}
         </li>
       ))}
     </ul>
   );
 }
-function Counts({ counts }: { counts: Owner["counts"] }) {
+const plural = (value: number | null, singular: string, multiple: string) =>
+  `${count(value)} ${value === 1 ? singular : multiple}`;
+function Counts({ counts, taskStatus }: { counts: Owner["counts"]; taskStatus: string }) {
+  const taskCounts =
+    taskStatus === "unconfigured"
+      ? "tasks not configured"
+      : taskStatus === "unreadable"
+        ? "tasks unreadable"
+        : `${count(counts.inProgress)} in progress · ${count(counts.blocked)} blocked`;
   return (
     <span>
-      {count(counts.inProgress)} in progress · {count(counts.blocked)} blocked ·{" "}
-      {count(counts.forMaintainer)} waiting for Niels · {count(counts.pulls)} open PRs ·{" "}
-      {count(counts.workers)} running spores
+      {taskCounts} · {count(counts.forMaintainer)} waiting for you ·{" "}
+      {plural(counts.pulls, "open PR", "open PRs")} ·{" "}
+      {plural(counts.workers, "running spore", "running spores")}
       {counts.stale !== null && counts.stale > 0 ? ` · ${counts.stale} stale` : ""}
     </span>
   );
@@ -60,52 +73,82 @@ function OwnerLine({
   owner,
   now,
   threshold,
+  taskStatus,
 }: {
   owner: Owner;
   now: number;
   threshold: number | null;
+  taskStatus: string;
 }) {
   const session = owner.session;
   return (
     <details className="status-owner">
       <summary>
         <strong>{owner.name}</strong>
-        {owner.counts.forMaintainer !== null && owner.counts.forMaintainer > 0
-          ? " · Waiting for Niels"
-          : ""}{" "}
+        {owner.counts.forMaintainer !== null && owner.counts.forMaintainer > 0 ? (
+          <>
+            {" "}
+            · <span className="pull-badge pull-badge-you">Waiting for you</span>
+          </>
+        ) : null}{" "}
         · {session ? `${session.state} · ${age(session.since, now)}` : "session unknown"}
         <br />
-        <Counts counts={owner.counts} />
+        <Counts counts={owner.counts} taskStatus={taskStatus} />
       </summary>
       {session?.title ? <p>{session.title}</p> : null}
-      <h4>Tasks</h4>
-      <Tasks tasks={owner.tasks} now={now} threshold={threshold} />
-      <h4>Pull requests</h4>
-      <ul className="plain">
-        {owner.pulls.map((pull) => (
-          <li key={`${pull.repo}-${pull.number}`}>
-            <ul className="plain">
-              <PullRow
-                row={{ repo: pull.repo, displayRepo: pull.repo, pull }}
-                now={now}
-                maintainer={null}
-              />
-            </ul>
-            {pull.stale !== null ? `Stale: ${pull.stale ? "yes" : "no"}` : ""}
-            {pull.parked ? ` · Parked: ${pull.parked.reason}` : ""}
-          </li>
-        ))}
-      </ul>
-      <h4>Running spores</h4>
-      <ul>
-        {owner.workers.map((worker, index) => (
-          // biome-ignore lint/suspicious/noArrayIndexKey: worker rows have no unique identifier
-          <li key={index}>
-            {worker.project} · {worker.task} · {worker.profile} · {worker.state} ·{" "}
-            {age(worker.since, now)}
-          </li>
-        ))}
-      </ul>
+      {owner.tasks.length ? (
+        <>
+          <h4>Tasks</h4>
+          <Tasks tasks={owner.tasks} now={now} threshold={threshold} />
+        </>
+      ) : null}
+      {owner.pulls.length ? (
+        <>
+          <h4>Pull requests</h4>
+          <ul className="plain">
+            {owner.pulls.map((pull) => (
+              <li key={`${pull.repo}-${pull.number}`}>
+                <ul className="plain">
+                  <PullRow
+                    row={{ repo: pull.repo, displayRepo: pull.repo, pull }}
+                    now={now}
+                    maintainer={null}
+                  />
+                </ul>
+                {pull.stale === true ? <span className="pull-badge">Stale</span> : null}
+                {pull.parked ? ` · Parked: ${pull.parked.reason}` : ""}
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : null}
+      {owner.workers.length ? (
+        <>
+          <h4>Running spores</h4>
+          <ul>
+            {owner.workers.map((worker, index) => (
+              // biome-ignore lint/suspicious/noArrayIndexKey: worker rows have no unique identifier
+              <li key={index}>
+                {worker.project} · {worker.task} · {worker.profile} · {worker.state} ·{" "}
+                {age(worker.since, now)}
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : null}
+      {owner.tasks.length + owner.pulls.length + owner.workers.length === 0 ? (
+        <p>
+          {taskStatus !== "ok" ||
+          owner.counts.pulls !== 0 ||
+          owner.counts.workers !== 0 ||
+          owner.counts.inProgress !== 0 ||
+          owner.counts.blocked !== 0 ||
+          owner.counts.forMaintainer !== 0 ||
+          (owner.counts.stale ?? 0) > 0
+            ? "Some work is unavailable"
+            : "Nothing open"}
+        </p>
+      ) : null}
     </details>
   );
 }
@@ -119,12 +162,17 @@ export function Status({ work, now }: { work: WorkSnapshot; now: number }) {
     },
   ];
   const total = totalWaiting(work);
+  const taskStatus = work.sources.tasks?.status ?? "unreadable";
   return (
     <>
+      <div className="status-total">
+        <strong>{total === null ? "unknown" : total}</strong> <span>waiting for you</span>
+        {taskStatus === "unconfigured" ? (
+          <span> · from pull requests only, tasks not configured</span>
+        ) : null}
+      </div>
       <p>
-        Waiting for Niels: <strong>{total === null ? "unknown" : total}</strong>
-      </p>
-      <p>
+        Sources:{" "}
         {Object.entries(work.sources)
           .map(
             ([name, source]) =>
@@ -132,34 +180,58 @@ export function Status({ work, now }: { work: WorkSnapshot; now: number }) {
           )
           .join(" · ")}
       </p>
-      {groups.map((group) => (
-        <section key={group.label}>
-          <h3>{group.label}</h3>
-          {work.owners
-            .filter(group.test)
-            .toSorted(
-              (a, b) =>
-                Number((b.counts.forMaintainer ?? 0) > 0) -
-                Number((a.counts.forMaintainer ?? 0) > 0),
-            )
-            .map((owner) => (
-              <OwnerLine key={owner.name} owner={owner} now={now} threshold={work.staleAfterDays} />
+      {groups.map((group) => {
+        const owners = work.owners
+          .filter(group.test)
+          .toSorted(
+            (a, b) =>
+              Number((b.counts.forMaintainer ?? 0) > 0) - Number((a.counts.forMaintainer ?? 0) > 0),
+          );
+        return owners.length ? (
+          <section key={group.label}>
+            <h3>{group.label}</h3>
+            {owners.map((owner) => (
+              <OwnerLine
+                key={owner.name}
+                owner={owner}
+                now={now}
+                threshold={work.staleAfterDays}
+                taskStatus={taskStatus}
+              />
             ))}
-        </section>
-      ))}
-      <details className="status-owner">
-        <summary>
-          <strong>Unassigned</strong> · {count(work.unowned.count)} tasks
-          <br />
-          <Counts counts={work.unowned.counts} />
-        </summary>
-        {work.unowned.count !== null && work.unowned.count > work.unowned.tasks.length ? (
+          </section>
+        ) : null;
+      })}
+      <section>
+        <h3>Unassigned</h3>
+        {taskStatus !== "ok" || work.unowned.count === 0 ? (
           <p>
-            showing {work.unowned.tasks.length} of {work.unowned.count}
+            {taskStatus === "unconfigured"
+              ? "tasks not configured"
+              : taskStatus === "unreadable"
+                ? "tasks unreadable"
+                : taskStatus === "ok"
+                  ? "0 tasks"
+                  : `tasks ${taskStatus}`}
           </p>
-        ) : null}
-        <Tasks tasks={work.unowned.tasks} now={now} threshold={work.staleAfterDays} />
-      </details>
+        ) : (
+          <details className="status-owner">
+            <summary>
+              {plural(work.unowned.count, "task", "tasks")}
+              <br />
+              <Counts counts={work.unowned.counts} taskStatus={taskStatus} />
+            </summary>
+            {work.unowned.count !== null && work.unowned.count > work.unowned.tasks.length ? (
+              <p>
+                showing {work.unowned.tasks.length} of {work.unowned.count}
+              </p>
+            ) : null}
+            {work.unowned.tasks.length ? (
+              <Tasks tasks={work.unowned.tasks} now={now} threshold={work.staleAfterDays} />
+            ) : null}
+          </details>
+        )}
+      </section>
     </>
   );
 }

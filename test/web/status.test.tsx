@@ -10,20 +10,18 @@ test("routes the status hash", () => {
   expect(viewOf("#status")).toBe("status");
 });
 test("shows numeric PR-only total when tasks are unconfigured and unknown when counts are unreadable", async () => {
-  const response = await fixtureClient("populated").work(new AbortController().signal);
+  const response = await fixtureClient("unconfigured").work(new AbortController().signal);
   if (!response.work.ok) throw new Error("missing fixture");
   const work = response.work.data;
-  work.sources.tasks = { status: "unconfigured", readAt: null };
-  work.unowned.counts.forMaintainer = null;
-  expect(totalWaiting(work)).toBe(2);
+  expect(totalWaiting(work)).toBe(1);
   const { rerender } = render(<Status work={work} now={Date.parse(response.serverTime)} />);
   expect(screen.getByText(/tasks: not configured/)).toBeTruthy();
-  expect(screen.getByText("2")).toBeTruthy();
+  expect(screen.getByText("1")).toBeTruthy();
   work.sources.tasks = { status: "unreadable", readAt: null };
   expect(totalWaiting(work)).toBeNull();
   rerender(<Status work={work} now={Date.parse(response.serverTime)} />);
   expect(screen.getByText("unknown")).toBeTruthy();
-  expect(screen.getByText(/– waiting for Niels/)).toBeTruthy();
+  expect(screen.getAllByText(/tasks unreadable/).length).toBeGreaterThan(0);
 });
 test("orders attention first within groups and leaves unassigned last", async () => {
   const response = await fixtureClient("populated").work(new AbortController().signal);
@@ -40,7 +38,9 @@ test("orders attention first within groups and leaves unassigned last", async ()
   expect(
     Array.from(section.querySelectorAll("summary strong")).map((el) => el.textContent),
   ).toEqual(["example-priority", "example-quiet"]);
-  expect(document.querySelectorAll("summary")[3]?.textContent).toContain("Unassigned");
+  expect(Array.from(document.querySelectorAll("h3")).map((heading) => heading.textContent)).toEqual(
+    ["Stewards", "Leads", "Unassigned"],
+  );
 });
 
 test("refresh replaces tasks even when display keys repeat", async () => {
@@ -73,5 +73,28 @@ test("an unknown merge actor is not marked as your responsibility", async () => 
   if (!pull) throw new Error("missing pull");
   pull.waitingFor = { kind: "merge", who: null };
   render(<Status work={response.work.data} now={Date.parse(response.serverTime)} />);
-  expect(screen.getByText("Ready to merge · unknown").className).toBe("pull-badge");
+  expect(screen.getAllByText("Ready to merge · unknown")[0]?.className).toBe("pull-badge");
+});
+
+test("unconfigured tasks leave other counts visible and unassigned unknown", async () => {
+  const response = await fixtureClient("unconfigured").work(new AbortController().signal);
+  if (!response.work.ok) throw new Error("missing fixture");
+  render(<Status work={response.work.data} now={Date.parse(response.serverTime)} />);
+  expect(screen.getByText(/from pull requests only, tasks not configured/)).toBeTruthy();
+  expect(
+    screen.getByText(/tasks not configured · 1 waiting for you · 1 open PR · 1 running spore/),
+  ).toBeTruthy();
+  expect(
+    screen.getByRole("heading", { name: "Unassigned" }).parentElement?.querySelector("p")
+      ?.textContent,
+  ).toBe("tasks not configured");
+});
+test("an empty owner says nothing open and unused groups are hidden", async () => {
+  const response = await fixtureClient("empty").work(new AbortController().signal);
+  if (!response.work.ok) throw new Error("missing fixture");
+  render(<Status work={response.work.data} now={Date.parse(response.serverTime)} />);
+  expect(screen.getByText("Nothing open")).toBeTruthy();
+  expect(Array.from(document.querySelectorAll("h3")).map((heading) => heading.textContent)).toEqual(
+    ["Stewards", "Unassigned"],
+  );
 });
