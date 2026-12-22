@@ -354,3 +354,9 @@ export interface PullsResponse {
   serverTime: string;
   pulls: Sourced<PullsSnapshot>;
 }
+
+export type WorkSnapshot = Omit<import("../server/sources/slimemold").SmWork, "warnings">;
+export interface WorkResponse {
+  serverTime: string;
+  work: Sourced<WorkSnapshot>;
+}

@@ -34,7 +34,11 @@ function attempt<T>(call: () => Promise<T>): Promise<Outcome<T>> {
   );
 }
 
-export function createPoller<T>(intervalMs: number, deps: PollerDeps<T>): Poller {
+export function createPoller<T>(
+  intervalMs: number,
+  deps: PollerDeps<T>,
+  timeoutMs = REQUEST_TIMEOUT_MS,
+): Poller {
   let started = 0;
   let lastOk: number | null = null;
   let stopped = false;
@@ -52,7 +56,7 @@ export function createPoller<T>(intervalMs: number, deps: PollerDeps<T>): Poller
     controller?.abort();
     const own = new AbortController();
     controller = own;
-    const signal = AbortSignal.any([own.signal, deps.timeout(REQUEST_TIMEOUT_MS)]);
+    const signal = AbortSignal.any([own.signal, deps.timeout(timeoutMs)]);
     const outcome = await attempt(() => deps.fetch(signal));
     if (stopped || id !== started) return;
     if (outcome.ok) {

@@ -115,3 +115,9 @@ describe("runInvocation", () => {
     });
   });
 });
+
+test("an invocation can give a command more time to return partial results", async () => {
+  const { runner, calls } = fakeRunner(() => ok("{}"));
+  await runInvocation(runner, ctx, { ...echo, timeoutMs: 35_000 });
+  expect(calls[0]?.timeoutMs).toBe(35_000);
+});

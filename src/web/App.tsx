@@ -5,6 +5,7 @@ import { ClockView } from "./Clock";
 import { Fleet } from "./Fleet";
 import { PullsView } from "./Pulls";
 import { Recent } from "./Recent";
+import { StatusView } from "./Status";
 import { Banner, Loading, nowOf, useLocalNow } from "./shell";
 import { Usage } from "./Usage";
 import { type PollState, usePoll } from "./usePoll";
@@ -13,16 +14,18 @@ const FLEET_MS = 10_000;
 const RECENT_MS = 30_000;
 const USAGE_MS = 300_000;
 
-export type View = "fleet" | "clock" | "prs" | "usage";
+export type View = "fleet" | "clock" | "prs" | "usage" | "status";
 
 export function viewOf(hash: string): View {
-  return hash === "#clock"
-    ? "clock"
-    : hash === "#prs"
-      ? "prs"
-      : hash === "#usage"
-        ? "usage"
-        : "fleet";
+  return hash === "#status"
+    ? "status"
+    : hash === "#clock"
+      ? "clock"
+      : hash === "#prs"
+        ? "prs"
+        : hash === "#usage"
+          ? "usage"
+          : "fleet";
 }
 
 function useView(): View {
@@ -47,6 +50,7 @@ function Nav({ view }: { view: View }) {
       {link("clock", "#clock", "Clock")}
       {link("prs", "#prs", "PRs")}
       {link("usage", "#usage", "Usage")}
+      {link("status", "#status", "Status")}
     </nav>
   );
 }
@@ -105,7 +109,9 @@ export function AppScreen({
         <h1>Lightbooth</h1>
         <Nav view={view} />
       </header>
-      {view === "usage" ? (
+      {view === "status" ? (
+        <StatusView client={client} localNow={localNow} />
+      ) : view === "usage" ? (
         <>
           <Banner errors={[usage]} localNow={localNow} />
           <main>

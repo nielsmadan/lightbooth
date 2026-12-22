@@ -7,6 +7,7 @@ import type {
   PullsResponse,
   RecentResponse,
   UsageResponse,
+  WorkResponse,
 } from "../shared/api";
 import type { Config } from "./config";
 import { SourceFailure } from "./errors";
@@ -148,5 +149,16 @@ export async function pullsResponse(feeds: Feeds, now: () => number): Promise<Pu
         }),
       })),
     })),
+  };
+}
+
+export async function workResponse(feeds: Feeds, now: () => number): Promise<WorkResponse> {
+  const work = await feeds.work();
+  return {
+    serverTime: iso(now()),
+    work: sourced({ required: { work }, optional: {} }, ({ work }) => {
+      const { warnings: _warnings, ...snapshot } = work.value;
+      return snapshot;
+    }),
   };
 }

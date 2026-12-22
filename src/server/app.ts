@@ -12,6 +12,7 @@ import {
   pullsResponse,
   recentResponse,
   usageResponse,
+  workResponse,
 } from "./routes";
 import { isLogCursor } from "./sources/slimemold";
 import { staticFiles } from "./static";
@@ -31,6 +32,7 @@ export function createApp(deps: AppDeps): Hono {
   app.get("/api/fleet", async (c) => c.json(await fleetResponse(feeds, now)));
   app.get("/api/recent", async (c) => c.json(await recentResponse(feeds, config.recent, now)));
   app.get("/api/usage", async (c) => c.json(await usageResponse(feeds, config.usage.enabled, now)));
+  app.get("/api/work", async (c) => c.json(await workResponse(feeds, now)));
   app.get("/api/pulls", async (c) => c.json(await pullsResponse(feeds, now)));
   app.get("/api/clock", async (c) => c.json(await clockResponse(feeds, now)));
   app.get("/api/clock/log", async (c) => {

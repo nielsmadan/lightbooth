@@ -1,0 +1,103 @@
+import { expect, test } from "vitest";
+import { parseWork } from "../../src/server/sources/slimemold";
+
+const counts = { in_progress: 0, blocked: 1, for_maintainer: 2, pulls: 1, workers: 1, stale: 0 };
+const task = {
+  key: "P-12",
+  title: "Document retries",
+  state: "blocked",
+  phase: "blocked",
+  hold_reason: "waits for P-9",
+  updated_at: 1766300000,
+  for_maintainer: false,
+  stale: false,
+};
+const input = () => ({
+  schema_version: 1,
+  generated_at: 1766400000,
+  stale_after_days: 5,
+  warnings: [],
+  sources: {
+    tasks: { status: "ok", read_at: 1766400000 },
+    pulls: { status: "ok", read_at: 1766399700 },
+    workers: { status: "ok", read_at: 1766400000 },
+    sessions: { status: "ok", read_at: 1766400000 },
+  },
+  owners: [
+    {
+      name: "lead-a",
+      group: "leads",
+      kind: "managed",
+      session: { state: "idle", since: 1766390000, title: "Fix the list" },
+      counts,
+      tasks: [task],
+      pulls: [],
+      workers: [
+        {
+          project: "project",
+          task: "add-list",
+          profile: "mid",
+          state: "running",
+          since: 1766395000,
+        },
+      ],
+    },
+  ],
+  unowned: { count: 1, counts: { ...counts, pulls: null, workers: null }, tasks: [task] },
+});
+test("parses contract and drops invalid rows with warnings", () => {
+  const doc = input();
+  doc.owners[0]?.tasks.push({} as typeof task);
+  const parsed = parseWork({ ...doc, extra: true });
+  expect(parsed.owners[0]?.tasks).toHaveLength(1);
+  expect(parsed.owners[0]?.counts.forMaintainer).toBe(2);
+  expect(parsed.warnings).toContain("1 slimemold records skipped");
+});
+test("preserves unknown counts and unavailable source statuses", () => {
+  const doc = input();
+  doc.sources.tasks = { status: "unconfigured", read_at: null as unknown as number };
+  doc.sources.pulls = { status: "unreadable", read_at: null as unknown as number };
+  doc.owners[0]!.counts = {
+    ...counts,
+    in_progress: null as unknown as number,
+    for_maintainer: null as unknown as number,
+  };
+  const parsed = parseWork(doc);
+  expect(parsed.sources.tasks?.status).toBe("unconfigured");
+  expect(parsed.sources.pulls?.readAt).toBeNull();
+  expect(parsed.owners[0]?.counts.forMaintainer).toBeNull();
+});
+
+test("parses a contract pull and nullable task state", () => {
+  const doc = input();
+  const owner = doc.owners[0];
+  if (!owner) throw new Error("missing owner");
+  owner.tasks[0] = { ...task, state: null as unknown as string };
+  owner.pulls.push({
+    repo: "owner/project",
+    number: 12,
+    url: "https://github.com/owner/project/pull/12",
+    title: "Add the list",
+    state: "open",
+    agent: "lead-a",
+    head: "example",
+    checks: "passing",
+    conflict: false,
+    created_at: 1766300000,
+    updated_at: 1766390000,
+    closed_at: null,
+    closed_by: null,
+    closing_comment: null,
+    merged_at: null,
+    merged_by: null,
+    answers: { maintainer: false, look_closer: true },
+    maintainer_text: "No",
+    look_closer_text: "Yes",
+    waiting_for: { kind: "reviewer", who: "alder" },
+    stale: false,
+    parked: { reason: "waiting", at: 1766390000, by: "lead-a" },
+  } as never);
+  const parsed = parseWork(doc);
+  expect(parsed.owners[0]?.tasks[0]?.state).toBeNull();
+  expect(parsed.owners[0]?.pulls[0]?.parked?.reason).toBe("waiting");
+});

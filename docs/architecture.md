@@ -26,6 +26,7 @@ Data comes only from the `--json` output of the fleet's CLIs. Lightbooth never o
 | `callboard admin history ID --limit 30 --json --messages-only` | group messages; newest clock message in a DM                                     |
 | `rl usage --since DAY --by source --json`                      | token and cost totals, per day and per harness                                   |
 | `rl usage windows --json`                                      | rate-limit windows per harness                                                   |
+| `slimemold work --json`                                        | open work, source status and owner summaries                                     |
 | `slimemold pulls --json`                                       | pull request snapshot and repository read status                                 |
 | `slimemold health --json`                                      | clock jobs: health, last run and success, errors, missed and unobserved slots    |
 | `slimemold selfcheck --json`                                   | self-check results (exit codes 0 and 1 both carry a result, as for health)       |
@@ -79,6 +80,7 @@ Each response part is a `Sourced<T>`: either `ok: true` with `data`, `fetchedAt`
 | `/api/recent`                  | `clockWakes`    | conversations and bellhop agents (`null` without `clock_handle`) | history of each DM               |
 | `/api/usage`                   | `totals`        | `rl usage` for the default homes and every extra home            | none                             |
 | `/api/usage`                   | `quotas`        | `rl usage windows`                                               | none                             |
+| `/api/work`                    | `work`          | `slimemold work`                                                 | none                             |
 | `/api/pulls`                   | `pulls`         | `slimemold pulls`                                                | none                             |
 | `/api/clock`                   | `health`        | `slimemold health`                                               | none                             |
 | `/api/clock`                   | `selfcheck`     | `slimemold selfcheck`                                            | none                             |
@@ -147,7 +149,7 @@ Every CLI runs through a runner from `src/server/run.ts`, one pool per source:
 - `spawn` with an argument array and no shell; stdin is ignored.
 - Each child is its own process group, and a timeout (15 s per command) or output overflow kills the whole group with `SIGKILL`, so a CLI's own children cannot linger.
 - Output is capped at 16 MiB per stream; exceeding it fails the command.
-- Each source has its own number of slots (`sourceSlots` in `run.ts`): 2 for bellhop and hooklinesinker, 3 for slimemold, 4 for callboard because `/api/recent` reads one history per clock DM, and for ringleader one per `rl` command of a `/api/usage` request (the default run, one per `[[usage.homes]]` entry and `rl usage windows`). Further requests for a source queue. The 15 s timeout counts from when a command is requested, so time spent queued counts against it.
+- Each source has its own number of slots (`sourceSlots` in `run.ts`): 2 for bellhop and hooklinesinker, 3 for slimemold, 4 for callboard because `/api/recent` reads one history per clock DM, and for ringleader one per `rl` command of a `/api/usage` request (the default run, one per `[[usage.homes]]` entry and `rl usage windows`). Further requests for a source queue. The 15 s timeout (35 s for `slimemold work`) counts from when a command is requested, so time spent queued counts against it.
 - On `SIGTERM` or `SIGINT` every pool's live groups are killed, queued requests are refused, and the server closes, with a 5 s deadline. A group is killed even when its first process has already exited, so a grandchild that still holds the output pipes does not survive.
 
 ## Auth model
@@ -197,3 +199,5 @@ The `/api/clock` routes read Slime Mold's own control-plane commands. The Alive 
 `health --json` can carry an optional `leftover_sessions` inventory, which Lightbooth shows below the jobs and never mixes into job health. Only an `ok` inventory with no issues, no findings and none skipped as malformed reads as "No leftovers observed". A `partial`, `unavailable` or unknown status, any issue code (unknown codes are shown with underscores as spaces) or a skipped finding shows as a coverage gap, and a partial inventory still lists its verified findings. Findings are deduplicated by `id`, keeping the first. An older Slime Mold that omits the object shows "Not reported", and a malformed object shows as a gap with a warning while the jobs still render.
 
 The PRs view (`#prs`) polls `/api/pulls` every 30 seconds. The feed caches for 30 seconds; closed and merged entries are filtered to the last 14 days using server time. Incomplete repositories retain their last good entries and are marked unread with their read age.
+
+The Status view (`#status`) polls `/api/work` every 30 seconds; its feed caches for 30 seconds. Missing or unreadable sources remain unknown and are displayed with their status.

@@ -426,3 +426,116 @@ export const pulls: Invocation<SmPulls> = {
   checkVersion: checkSchemaVersion,
   parse: parsePulls,
 };
+
+const workCounts = camelKeys(
+  z.object({
+    in_progress: optionalNumber,
+    blocked: optionalNumber,
+    for_maintainer: optionalNumber,
+    pulls: optionalNumber,
+    workers: optionalNumber,
+    stale: optionalNumber,
+  }),
+);
+const workTask = camelKeys(
+  z.object({
+    key: z.string(),
+    title: z.string(),
+    state: optionalString,
+    phase: z.string(),
+    hold_reason: optionalString,
+    updated_at: optionalNumber,
+    for_maintainer: z.boolean(),
+    stale: orNull(z.boolean()),
+  }),
+);
+const workPull = camelKeys(
+  z.object({
+    repo: z.string(),
+    number: z.number(),
+    url: z.string(),
+    title: z.string(),
+    state: z.string(),
+    agent: optionalString,
+    head: z.string(),
+    checks: z.string(),
+    conflict: orNull(z.boolean()),
+    created_at: z.number(),
+    updated_at: z.number(),
+    closed_at: optionalNumber,
+    closed_by: optionalString,
+    closing_comment: optionalString,
+    merged_at: optionalNumber,
+    merged_by: optionalString,
+    answers: camelKeys(
+      z.object({ maintainer: orNull(z.boolean()), look_closer: orNull(z.boolean()) }),
+    ),
+    maintainer_text: optionalString,
+    look_closer_text: optionalString,
+    waiting_for: z.object({ kind: z.string(), who: optionalString }),
+    stale: orNull(z.boolean()),
+    parked: orNull(z.object({ reason: z.string(), at: z.number(), by: z.string() })),
+  }),
+);
+const workWorker = z.object({
+  project: z.string(),
+  task: z.string(),
+  profile: z.string(),
+  state: z.string(),
+  since: optionalNumber,
+});
+const workOwner = z.object({
+  name: z.string(),
+  group: optionalString,
+  kind: z.string(),
+  session: orNull(z.object({ state: z.string(), since: optionalNumber, title: optionalString })),
+  counts: workCounts,
+  tasks: z.array(z.unknown()),
+  pulls: z.array(z.unknown()),
+  workers: z.array(z.unknown()),
+});
+const workEnvelope = z.object({
+  generated_at: z.number(),
+  stale_after_days: optionalNumber,
+  warnings: cliWarnings,
+  sources: z.record(
+    z.string(),
+    camelKeys(z.object({ status: z.string(), read_at: optionalNumber })),
+  ),
+  owners: z.array(z.unknown()),
+  unowned: z.object({ count: optionalNumber, counts: workCounts, tasks: z.array(z.unknown()) }),
+});
+export function parseWork(json: unknown) {
+  const env = document(workEnvelope, json);
+  const owners = parseRecords("slimemold", workOwner, env.owners);
+  const warnings = [...env.warnings, ...owners.warnings];
+  const records = <S extends z.ZodType>(schema: S, rows: unknown[]) => {
+    const parsed = parseRecords("slimemold", schema, rows);
+    warnings.push(...parsed.warnings);
+    return parsed.records;
+  };
+  const parsedOwners = owners.records.map((owner) => ({
+    ...owner,
+    tasks: records(workTask, owner.tasks),
+    pulls: records(workPull, owner.pulls),
+    workers: records(workWorker, owner.workers),
+  }));
+  const unowned = { ...env.unowned, tasks: records(workTask, env.unowned.tasks) };
+  return {
+    generatedAt: env.generated_at,
+    staleAfterDays: env.stale_after_days,
+    sources: env.sources,
+    owners: parsedOwners,
+    unowned,
+    warnings,
+  };
+}
+export type SmWork = ReturnType<typeof parseWork>;
+export const work: Invocation<SmWork> = {
+  source: "slimemold",
+  args: ["work", "--json"],
+  timeoutMs: 35_000,
+  codedErrors: true,
+  checkVersion: checkSchemaVersion,
+  parse: parseWork,
+};

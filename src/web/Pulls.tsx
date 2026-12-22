@@ -9,9 +9,9 @@ const age = (at: number | null, now: number) =>
   at === null || !Number.isFinite(at) || Math.abs(at) > 8640000000000
     ? "unknown time"
     : ago(unixIso(at), now);
-const forYou = (pull: Pull, maintainer: string) =>
+const forYou = (pull: Pull, maintainer: string | null) =>
   pull.waitingFor.kind === "maintainer" ||
-  (pull.waitingFor.kind === "merge" && pull.waitingFor.who === maintainer);
+  (pull.waitingFor.kind === "merge" && maintainer !== null && pull.waitingFor.who === maintainer);
 const ranks = ["conflict", "checks", "reviewer", "author", "merge", "nobody", "nothing"];
 
 function waiting(pull: Pull): string {
@@ -44,12 +44,12 @@ function Title({ pull, repo }: { pull: Pull; repo: string }) {
 
 const reviewText = (text: string) => text.replaceAll("`", "").replace(/^\s*yes\s*[-–—]\s*/i, "");
 
-function Reviewed({ pull, maintainer }: { pull: Pull; maintainer: string }) {
+function Reviewed({ pull, maintainer }: { pull: Pull; maintainer: string | null }) {
   return (
     <>
       {pull.answers.maintainer === true && pull.maintainerText !== null ? (
         <span className="pull-review">
-          <strong>For {maintainer}:</strong> {reviewText(pull.maintainerText)}
+          <strong>For {maintainer ?? "maintainer"}:</strong> {reviewText(pull.maintainerText)}
         </span>
       ) : null}
       {pull.answers.lookCloser === true && pull.lookCloserText !== null ? (
@@ -62,7 +62,7 @@ function Reviewed({ pull, maintainer }: { pull: Pull; maintainer: string }) {
 }
 
 type Row = { repo: string; displayRepo: string; pull: Pull };
-function PullRow({
+export function PullRow({
   row,
   now,
   maintainer,
@@ -70,7 +70,7 @@ function PullRow({
 }: {
   row: Row;
   now: number;
-  maintainer: string;
+  maintainer: string | null;
   terminal?: boolean;
 }) {
   const { pull, displayRepo } = row;

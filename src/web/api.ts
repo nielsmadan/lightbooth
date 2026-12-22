@@ -8,6 +8,7 @@ import type {
   PullsResponse,
   RecentResponse,
   UsageResponse,
+  WorkResponse,
 } from "../shared/api";
 
 export class ApiError extends Error {
@@ -21,6 +22,7 @@ export class ApiError extends Error {
 }
 
 export interface Client {
+  work(signal: AbortSignal): Promise<WorkResponse>;
   pulls(signal: AbortSignal): Promise<PullsResponse>;
   fleet(signal: AbortSignal): Promise<FleetResponse>;
   recent(signal: AbortSignal): Promise<RecentResponse>;
@@ -57,6 +59,7 @@ export function createClient(
     return (await response.json()) as T;
   };
   return {
+    work: (signal) => get("/api/work", signal),
     pulls: (signal) => get("/api/pulls", signal),
     fleet: (signal) => get("/api/fleet", signal),
     recent: (signal) => get("/api/recent", signal),

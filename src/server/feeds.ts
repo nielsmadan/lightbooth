@@ -57,6 +57,7 @@ export interface Feeds {
   usage: Get<UsageFeed>;
   windows: Get<Parsed<ringleader.RlWindow>>;
   pulls: Get<slimemold.SmPulls>;
+  work: Get<slimemold.SmWork>;
   clockHealth: Get<slimemold.SmHealth>;
   clockSelfCheck: Get<slimemold.SmSelfCheck>;
   startCheck: Get<slimemold.SmStartCheck>;
@@ -225,6 +226,7 @@ export function createFeeds(config: Config, deps: FeedDeps): Feeds {
     usage: cached(() => feedOf(ringleader.usage(since(now()), null)), USAGE_TTL_MS, loadUsage),
     windows: cachedRun(ringleader.windows, USAGE_TTL_MS),
     pulls: cachedRun(slimemold.pulls, CLOCK_TTL_MS),
+    work: cachedRun(slimemold.work, CLOCK_TTL_MS),
     clockHealth: cachedRun(slimemold.health, CLOCK_HEALTH_TTL_MS),
     clockSelfCheck: cachedRun(slimemold.selfcheck, SELFCHECK_TTL_MS),
     startCheck: cachedRun(slimemold.startCheck, START_CHECK_TTL_MS),

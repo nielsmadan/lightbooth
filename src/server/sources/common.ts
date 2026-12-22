@@ -25,6 +25,7 @@ export interface Invocation<T extends { warnings: string[] }> {
   source: SourceName;
   args: readonly string[];
   env?: Record<string, string | undefined>;
+  timeoutMs?: number;
   okExitCodes?: readonly number[];
   codedErrors?: boolean;
   checkVersion?: (json: unknown) => void;
@@ -99,7 +100,7 @@ export async function runInvocation<T extends { warnings: string[] }>(
       executable: ctx.executable,
       args: [...args],
       env: invocation.env,
-      timeoutMs: COMMAND_TIMEOUT_MS,
+      timeoutMs: invocation.timeoutMs ?? COMMAND_TIMEOUT_MS,
     });
   } catch (error) {
     throw fail(spawnErrorMessage(error, ctx.executable, ctx.homeDir));

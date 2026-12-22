@@ -20,18 +20,23 @@ const browser = {
 export function usePoll<T>(
   fetcher: (signal: AbortSignal) => Promise<T>,
   intervalMs: number,
+  timeoutMs?: number,
 ): PollState<T> {
   const [state, setState] = useState<PollState<T>>({ data: null, error: null, receivedAt: null });
   const fetcherRef = useRef(fetcher);
   fetcherRef.current = fetcher;
 
   useEffect(() => {
-    const poller = createPoller<T>(intervalMs, {
-      ...browser,
-      fetch: (signal) => fetcherRef.current(signal),
-      onData: (data, receivedAt) => setState({ data, error: null, receivedAt }),
-      onError: (error) => setState((previous) => ({ ...previous, error })),
-    });
+    const poller = createPoller<T>(
+      intervalMs,
+      {
+        ...browser,
+        fetch: (signal) => fetcherRef.current(signal),
+        onData: (data, receivedAt) => setState({ data, error: null, receivedAt }),
+        onError: (error) => setState((previous) => ({ ...previous, error })),
+      },
+      timeoutMs,
+    );
     const onVisibility = () => poller.visibilityChanged();
     document.addEventListener("visibilitychange", onVisibility);
     poller.start();
@@ -39,7 +44,7 @@ export function usePoll<T>(
       poller.stop();
       document.removeEventListener("visibilitychange", onVisibility);
     };
-  }, [intervalMs]);
+  }, [intervalMs, timeoutMs]);
 
   return state;
 }
