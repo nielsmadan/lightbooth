@@ -528,7 +528,13 @@ dl.links {
 .pull-heading a:focus-visible,
 .pull-terminal a:focus-visible,
 .pull-repos summary:focus-visible,
-.pull-history summary:focus-visible {
+.pull-history summary:focus-visible,
+.status-owner summary:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
+}
+
+.status-owner {
+  margin: 0.6rem 0;
+  overflow-wrap: anywhere;
 }

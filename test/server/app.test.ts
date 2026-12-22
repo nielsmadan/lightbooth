@@ -840,3 +840,13 @@ describe("routing", () => {
     expect(logs).toEqual(["request failed: GET /api/fleet: clock broke"]);
   });
 });
+
+test("work endpoint reports an unavailable command", async () => {
+  const { overrides, json, calls } = setup();
+  overrides.set("slimemold work --json", () => fail("unknown command work"));
+  const response = await json<import("../../src/shared/api").WorkResponse>("/api/work");
+  expect(response.work.ok).toBe(false);
+  if (response.work.ok) throw new Error("expected source failure");
+  expect(response.work.error.message).toContain("unknown command work");
+  expect(calls).toContain("slimemold work --json");
+});

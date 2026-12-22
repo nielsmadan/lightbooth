@@ -7,6 +7,7 @@ import type {
   PullsResponse,
   RecentResponse,
   UsageResponse,
+  WorkSnapshot,
 } from "../../shared/api";
 import type { Client } from "../api";
 
@@ -25,7 +26,8 @@ const error = {
   message: "Example source unavailable",
 };
 const failed = { ok: false as const, error, fetchedAt: time, warnings: [] as string[] };
-type State = "populated" | "empty" | "loading" | "error" | "partial" | "long" | "paused";
+type State =
+  "populated" | "empty" | "loading" | "error" | "partial" | "long" | "paused" | "unconfigured";
 
 const session = {
   id: "example-session",
@@ -344,9 +346,113 @@ export function fixtureClient(state: State): Client {
             ],
           }),
   };
+  const counts = { inProgress: 0, blocked: 1, forMaintainer: 2, pulls: 1, workers: 1, stale: 0 };
+  const task = {
+    key: "EX-12",
+    title: state === "long" ? "Example task with a very long title ".repeat(8) : "Example task",
+    state: "blocked",
+    phase: "blocked",
+    holdReason: "Example reason",
+    updatedAt: epoch - 7200,
+    forMaintainer: true,
+    stale: false,
+  };
+  const work: WorkSnapshot = {
+    generatedAt: epoch,
+    staleAfterDays: 5,
+    sources: {
+      tasks: {
+        status:
+          state === "partial" ? "unreadable" : state === "unconfigured" ? "unconfigured" : "ok",
+        readAt: state === "partial" || state === "unconfigured" ? null : epoch,
+      },
+      pulls: {
+        status: state === "partial" ? "unreadable" : "ok",
+        readAt: state === "partial" ? null : epoch,
+      },
+      workers: { status: "ok", readAt: epoch },
+      sessions: { status: "ok", readAt: epoch },
+    },
+    owners: [
+      {
+        name: "alpha",
+        group: "stewards",
+        kind: "managed",
+        session: { state: "working", since: epoch - 600, title: "Example session" },
+        counts:
+          state === "partial"
+            ? {
+                ...counts,
+                inProgress: null,
+                blocked: null,
+                forMaintainer: null,
+                pulls: null,
+                stale: null,
+              }
+            : state === "unconfigured"
+              ? { ...counts, inProgress: null, blocked: null, forMaintainer: 1, stale: null }
+              : state === "empty"
+                ? {
+                    ...counts,
+                    inProgress: 0,
+                    blocked: 0,
+                    forMaintainer: 0,
+                    pulls: 0,
+                    workers: 0,
+                    stale: 0,
+                  }
+                : counts,
+        tasks: state === "empty" || state === "partial" || state === "unconfigured" ? [] : [task],
+        pulls:
+          state === "empty" || state === "partial"
+            ? []
+            : [{ ...pull(1, "open"), repo: "example-org/example-repo", stale: true, parked: null }],
+        workers:
+          state === "empty"
+            ? []
+            : [
+                {
+                  project: "example-project",
+                  task: "example-task",
+                  profile: "mid",
+                  state: "running",
+                  since: epoch - 300,
+                },
+              ],
+      },
+    ],
+    unowned: {
+      count: state === "unconfigured" || state === "partial" ? null : state === "long" ? 60 : 1,
+      counts:
+        state === "unconfigured" || state === "partial"
+          ? {
+              inProgress: null,
+              blocked: null,
+              forMaintainer: null,
+              stale: null,
+              pulls: null,
+              workers: null,
+            }
+          : {
+              inProgress: 0,
+              blocked: state === "long" ? 60 : 1,
+              forMaintainer: state === "long" ? 60 : 1,
+              stale: 0,
+              pulls: null,
+              workers: null,
+            },
+      tasks:
+        state === "unconfigured" || state === "partial"
+          ? []
+          : state === "long"
+            ? Array.from({ length: 50 }, (_, i) => ({ ...task, key: `EX-${i}` }))
+            : [task],
+    },
+  };
   const result = <T>(value: T): Promise<T> =>
     state === "loading" ? new Promise(() => {}) : Promise.resolve(value);
   return {
+    work: () => result({ serverTime: time, work: state === "error" ? failed : ok(work) }),
     fleet: () => result(fleet),
     recent: () => result(recent),
     usage: () => result(state === "paused" ? { serverTime: time, paused: true as const } : usage),

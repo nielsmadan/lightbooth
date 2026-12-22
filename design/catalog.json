@@ -49,6 +49,20 @@
         "views-usage--paused"
       ],
       "gaps": ["All quota combinations"]
+    },
+    {
+      "id": "status",
+      "sources": ["src/web/Status.tsx"],
+      "stories": [
+        "views-status--populated",
+        "views-status--empty-owner",
+        "views-status--loading",
+        "views-status--command-unavailable",
+        "views-status--sources-unavailable",
+        "views-status--long-content",
+        "views-status--tasks-unconfigured"
+      ],
+      "gaps": []
     }
   ]
 }

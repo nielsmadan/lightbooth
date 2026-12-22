@@ -14,7 +14,10 @@ interface Timer {
 
 const flush = () => new Promise<void>((resolve) => setImmediate(resolve));
 
-function harness(intervalMs: number, { hidden = false } = {}) {
+function harness(
+  intervalMs: number,
+  { hidden = false, timeoutMs }: { hidden?: boolean; timeoutMs?: number } = {},
+) {
   const env = {
     clock: 0,
     hidden,
@@ -24,28 +27,32 @@ function harness(intervalMs: number, { hidden = false } = {}) {
     data: [] as { data: string; receivedAt: number }[],
     errors: [] as unknown[],
   };
-  const poller = createPoller<string>(intervalMs, {
-    fetch: (signal) =>
-      new Promise<string>((resolve, reject) => {
-        env.requests.push({ signal, resolve, reject });
-      }),
-    onData: (data, receivedAt) => env.data.push({ data, receivedAt }),
-    onError: (error) => env.errors.push(error),
-    now: () => env.clock,
-    isHidden: () => env.hidden,
-    setTimer: (callback, ms) => {
-      const timer = { at: env.clock + ms, callback };
-      env.timers.push(timer);
-      return () => {
-        env.timers = env.timers.filter((t) => t !== timer);
-      };
+  const poller = createPoller<string>(
+    intervalMs,
+    {
+      fetch: (signal) =>
+        new Promise<string>((resolve, reject) => {
+          env.requests.push({ signal, resolve, reject });
+        }),
+      onData: (data, receivedAt) => env.data.push({ data, receivedAt }),
+      onError: (error) => env.errors.push(error),
+      now: () => env.clock,
+      isHidden: () => env.hidden,
+      setTimer: (callback, ms) => {
+        const timer = { at: env.clock + ms, callback };
+        env.timers.push(timer);
+        return () => {
+          env.timers = env.timers.filter((t) => t !== timer);
+        };
+      },
+      timeout: (ms) => {
+        const controller = new AbortController();
+        env.timeouts.push({ ms, controller });
+        return controller.signal;
+      },
     },
-    timeout: (ms) => {
-      const controller = new AbortController();
-      env.timeouts.push({ ms, controller });
-      return controller.signal;
-    },
-  });
+    timeoutMs,
+  );
 
   const advance = async (ms: number) => {
     const target = env.clock + ms;
@@ -225,4 +232,11 @@ describe("createPoller", () => {
     await advance(5000);
     expect(env.requests).toHaveLength(1);
   });
+});
+
+test("a slower source can extend its request deadline", () => {
+  const { poller, env } = harness(30_000, { timeoutMs: 45_000 });
+  poller.start();
+  expect(env.timeouts[0]?.ms).toBe(45_000);
+  poller.stop();
 });

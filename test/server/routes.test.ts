@@ -37,6 +37,7 @@ function feeds(overrides: Partial<Feeds>): Feeds & { retained: string[][] } {
   const retained: string[][] = [];
   return {
     pulls: unused("pulls"),
+    work: unused("work"),
     agents: unused("agents"),
     bellhopSessions: unused("bellhopSessions"),
     hlsSessions: unused("hlsSessions"),
