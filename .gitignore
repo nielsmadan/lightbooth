@@ -16,3 +16,9 @@ lib/
 /.claude/settings.json
 /.codex/rules/permissions.rules
 /.pi/extensions/pi-permission-system/config.json
+/.agents/skills/modern-web-guidance/
+/.claude/skills/modern-web-guidance/
+/.agents/skills/optimize-seo/
+/.claude/skills/optimize-seo/
+/.agents/skills/theme-factory/
+/.claude/skills/theme-factory/

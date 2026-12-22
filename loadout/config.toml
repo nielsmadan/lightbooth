@@ -7,12 +7,3 @@ vendored = "sha256:ad08e726b201d1a7efec1a79dc926208f99f5f7b08b09b956cbe21481d084
 
 [kit.typescript]
 vendored = "sha256:a8cafcfbe9b775439ff181440e2d958cf973040da30919a6e7d01159af9baa72"
-
-[skills.optimize-seo]
-harnesses = []
-
-[skills.theme-factory]
-harnesses = []
-
-[skills.modern-web-guidance]
-harnesses = []
