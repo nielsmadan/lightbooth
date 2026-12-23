@@ -78,6 +78,13 @@ describe("Home cards", () => {
     ).toBeTruthy();
   });
 
+  test("holds the summary line with hidden text until the first answers arrive", async () => {
+    await show("loading");
+    expect(
+      screen.getByText("Nothing waits for you · 0 sessions working · clock healthy").className,
+    ).toBe("ui-invisible");
+  });
+
   test("shows paused usage", async () => {
     await show("paused");
     expect(card("Usage").getByText("Paused")).toBeTruthy();

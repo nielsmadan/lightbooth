@@ -42,10 +42,12 @@
         "src/web/App.tsx",
         "src/web/Home.tsx",
         "src/web/homeData.ts",
-        "src/web/pills.tsx"
+        "src/web/pills.tsx",
+        "src/web/sessionTitle.ts"
       ],
       "stories": [
         "views-home--populated",
+        "views-home--untitled-session",
         "views-home--all-clear",
         "views-home--sources-failing",
         "views-home--partly-read",
@@ -79,10 +81,15 @@
         "src/web/App.tsx",
         "src/web/Fleet.tsx",
         "src/web/Recent.tsx",
-        "src/web/pills.tsx"
+        "src/web/pills.tsx",
+        "src/web/groups.ts",
+        "src/web/sessionTitle.ts",
+        "src/web/MessageText.tsx"
       ],
       "stories": [
         "views-fleet--populated",
+        "views-fleet--agent-groups",
+        "views-fleet--phone",
         "views-fleet--empty",
         "views-fleet--loading",
         "views-fleet--source-error",
@@ -130,9 +137,10 @@
     },
     {
       "id": "status",
-      "sources": ["src/web/Status.tsx", "src/web/pills.tsx"],
+      "sources": ["src/web/Status.tsx", "src/web/pills.tsx", "src/web/groups.ts"],
       "stories": [
         "views-status--populated",
+        "views-status--named-groups",
         "views-status--empty-owner",
         "views-status--loading",
         "views-status--command-unavailable",

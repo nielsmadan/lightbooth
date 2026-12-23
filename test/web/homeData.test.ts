@@ -252,7 +252,11 @@ describe("sessionCounts", () => {
         ]),
       ),
     );
-    expect(recent.map(({ name }) => name)).toEqual(["Untitled session", "alpha", "Example d"]);
+    expect(recent.map(({ name, meta }) => [name, meta])).toEqual([
+      ["codex session", []],
+      ["alpha", ["codex", null]],
+      ["Example d", ["codex", null]],
+    ]);
   });
   test.each([
     ["stewards", 0],

@@ -234,3 +234,60 @@ test("the current tab is scrolled back into view when a badge moves it", () => {
     Reflect.deleteProperty(Element.prototype, "scrollIntoView");
   }
 });
+
+test("the tab strip marks the sides that hold more tabs", () => {
+  const sizes = { scrollWidth: 500, clientWidth: 300 };
+  for (const [name, size] of Object.entries(sizes)) {
+    Object.defineProperty(HTMLElement.prototype, name, { configurable: true, get: () => size });
+  }
+  try {
+    render(<AppBar tabs={[]} current="home" theme="system" onTheme={() => undefined} />);
+    const tabs = screen.getByRole("navigation", { name: "Views" });
+    const sides = () => [tabs.hasAttribute("data-more-start"), tabs.hasAttribute("data-more-end")];
+    expect(sides()).toEqual([false, true]);
+    tabs.scrollLeft = 100;
+    fireEvent.scroll(tabs);
+    expect(sides()).toEqual([true, true]);
+    tabs.scrollLeft = 200;
+    fireEvent.scroll(tabs);
+    expect(sides()).toEqual([true, false]);
+  } finally {
+    for (const name of Object.keys(sizes)) Reflect.deleteProperty(HTMLElement.prototype, name);
+  }
+});
+
+test("the current tab is scrolled back into view when the strip changes width", () => {
+  const scrolled: (string | null)[] = [];
+  const resizes: (() => void)[] = [];
+  Element.prototype.scrollIntoView = function scrollIntoView() {
+    scrolled.push(this.textContent);
+  };
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      constructor(resized: () => void) {
+        resizes.push(resized);
+      }
+      observe() {}
+      disconnect() {}
+    },
+  );
+  const bar = () => (
+    <AppBar
+      tabs={[{ id: "usage", label: "Usage" }]}
+      current="usage"
+      theme="system"
+      onTheme={() => undefined}
+    />
+  );
+  try {
+    const { rerender } = render(bar());
+    rerender(bar());
+    scrolled.length = 0;
+    for (const resize of resizes) resize();
+    expect(scrolled).toEqual(["Usage"]);
+  } finally {
+    vi.unstubAllGlobals();
+    Reflect.deleteProperty(Element.prototype, "scrollIntoView");
+  }
+});

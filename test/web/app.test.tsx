@@ -75,7 +75,7 @@ describe("App loading state", () => {
   test("shows a loading card for each Fleet read", () => {
     vi.stubGlobal("fetch", () => new Promise(() => {}));
     render(<App />);
-    for (const name of ["Stewards", "Group messages"]) {
+    for (const name of ["Agents", "Group messages"]) {
       expect(within(screen.getByRole("region", { name })).getByText("Loading...")).toBeTruthy();
     }
     expect(screen.queryByRole("heading", { name: "Usage" })).toBeNull();
@@ -99,7 +99,7 @@ describe("Usage view", () => {
     expect(await screen.findByText("No quota windows.")).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Usage", level: 1 })).toBeTruthy();
     expect(link.getAttribute("aria-current")).toBe("page");
-    expect(screen.queryByRole("region", { name: "Stewards" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "Agents" })).toBeNull();
   });
 
   test("shows paused usage without an error banner", async () => {

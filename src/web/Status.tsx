@@ -1,5 +1,6 @@
 import type { WorkSnapshot } from "../shared/api";
 import type { Client } from "./api";
+import { groupByOwnerGroup } from "./groups";
 import { Part } from "./Part";
 import { PullRow } from "./Pulls";
 import { PhasePill, plural, sentence } from "./pills";
@@ -198,7 +199,11 @@ function OwnerRow({
           {session ? <PhasePill phase={session.state} /> : <Pill>Session unknown</Pill>}
         </>
       }
-      age={session ? age(session.since, now) : null}
+      age={
+        session && !(session.state === "not running" && session.since === null)
+          ? age(session.since, now)
+          : null
+      }
       meta={items.length ? items : ["no open work"]}
       details={
         <OwnerDetails
@@ -270,15 +275,6 @@ function Sources({ sources, now }: { sources: WorkSnapshot["sources"]; now: numb
   );
 }
 
-const GROUPS = [
-  { label: "Stewards", test: (owner: Owner) => owner.group === "stewards" },
-  { label: "Leads", test: (owner: Owner) => owner.group === "leads" },
-  {
-    label: "Other",
-    test: (owner: Owner) => owner.group !== "stewards" && owner.group !== "leads",
-  },
-];
-
 export function Status({
   work,
   now,
@@ -312,18 +308,16 @@ export function Status({
       />
       <CardGrid>
         <CardColumn span={8}>
-          {GROUPS.map((group) => {
-            const owners = work.owners
-              .filter(group.test)
-              .toSorted(
-                (a, b) =>
-                  Number((b.counts.forMaintainer ?? 0) > 0) -
-                  Number((a.counts.forMaintainer ?? 0) > 0),
-              );
-            return owners.length ? (
-              <Card key={group.label} title={group.label} count={owners.length}>
-                <RowList>
-                  {owners.map((owner) => (
+          {groupByOwnerGroup(work.owners, (owner) => owner.group).map((group) => (
+            <Card key={group.name} title={group.label} count={group.items.length}>
+              <RowList>
+                {group.items
+                  .toSorted(
+                    (a, b) =>
+                      Number((b.counts.forMaintainer ?? 0) > 0) -
+                      Number((a.counts.forMaintainer ?? 0) > 0),
+                  )
+                  .map((owner) => (
                     <OwnerRow
                       key={owner.name}
                       owner={owner}
@@ -333,10 +327,9 @@ export function Status({
                       taskStatus={taskStatus}
                     />
                   ))}
-                </RowList>
-              </Card>
-            ) : null;
-          })}
+              </RowList>
+            </Card>
+          ))}
         </CardColumn>
         <CardColumn span={4}>
           <Card title="Unassigned" count={taskStatus === "ok" ? work.unowned.count : undefined}>

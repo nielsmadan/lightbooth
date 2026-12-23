@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useRef } from "react";
+import { type ReactNode, type RefObject, useEffect, useRef } from "react";
 import { nextTheme, type Theme } from "./theme";
 
 export interface Tab {
@@ -25,11 +25,14 @@ function TabCount({ count }: { count: Tab["count"] }) {
   );
 }
 
+const showTab = (tab: Element | null) =>
+  tab?.scrollIntoView?.({ block: "nearest", inline: "center" });
+
 function TabLink({ tab, current, counts }: { tab: Tab; current: boolean; counts: string }) {
   const link = useRef<HTMLAnchorElement>(null);
   // biome-ignore lint/correctness/useExhaustiveDependencies: a badge that appears moves the current tab
   useEffect(() => {
-    if (current) link.current?.scrollIntoView?.({ block: "nearest", inline: "center" });
+    if (current) showTab(link.current);
   }, [current, counts]);
   return (
     <a
@@ -44,15 +47,49 @@ function TabLink({ tab, current, counts }: { tab: Tab; current: boolean; counts:
   );
 }
 
+function markEdges(strip: HTMLElement) {
+  strip.toggleAttribute("data-more-start", strip.scrollLeft > 1);
+  strip.toggleAttribute(
+    "data-more-end",
+    strip.scrollLeft + strip.clientWidth < strip.scrollWidth - 1,
+  );
+}
+
+function useTabStrip(strip: RefObject<HTMLElement | null>) {
+  useEffect(() => {
+    if (strip.current) markEdges(strip.current);
+  });
+  useEffect(() => {
+    const el = strip.current;
+    if (!el) return;
+    const scrolled = () => markEdges(el);
+    el.addEventListener("scroll", scrolled, { passive: true });
+    const resized =
+      typeof ResizeObserver === "undefined"
+        ? null
+        : new ResizeObserver(() => {
+            showTab(el.querySelector('[aria-current="page"]'));
+            markEdges(el);
+          });
+    resized?.observe(el);
+    return () => {
+      el.removeEventListener("scroll", scrolled);
+      resized?.disconnect();
+    };
+  }, [strip]);
+}
+
 export function AppBar({ tabs, current, freshness, theme, onTheme }: AppBarProps) {
   const counts = tabs.map((tab) => tab.count).join();
   const next = nextTheme(theme);
   const label = `Theme: ${theme}. Switch to ${next}`;
+  const nav = useRef<HTMLElement>(null);
+  useTabStrip(nav);
   return (
     <header className="ui-appbar">
       <div className="ui-appbar-inner">
         <span className="ui-brand">Lightbooth</span>
-        <nav className="ui-tabs" aria-label="Views">
+        <nav ref={nav} className="ui-tabs" aria-label="Views">
           {tabs.map((tab) => (
             <TabLink key={tab.id} tab={tab} current={tab.id === current} counts={counts} />
           ))}

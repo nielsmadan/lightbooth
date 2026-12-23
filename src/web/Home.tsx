@@ -216,13 +216,13 @@ function FleetCard({
             </StatGroup>
             {sessions.recent.length > 0 ? (
               <RowList>
-                {sessions.recent.map(({ name, session }) => (
+                {sessions.recent.map(({ name, meta, session }) => (
                   <Row
                     key={session.id}
                     title={name}
                     pill={<PhasePill phase={session.phase} />}
                     age={ago(session.observedAt, now)}
-                    meta={[session.harness, session.repo]}
+                    meta={meta}
                   />
                 ))}
               </RowList>
@@ -375,7 +375,15 @@ export function HomeView({
     <>
       <PageHeader
         title="Home"
-        summary={loading ? "Loading…" : homeSummary(todo.total, sessions.working, clockState)}
+        summary={
+          loading ? (
+            <span className="ui-invisible">
+              Nothing waits for you · 0 sessions working · clock healthy
+            </span>
+          ) : (
+            homeSummary(todo.total, sessions.working, clockState)
+          )
+        }
         stats={
           <>
             <Stat

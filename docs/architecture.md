@@ -106,6 +106,8 @@ Closed vocabularies are string-literal unions in `src/shared/api.ts`. A value th
 Join rules, in `src/server/model.ts` (which histories to read is decided in `parts.ts`):
 
 - **Stewards** come from bellhop agents, sorted by name. A steward's session is found by its bound session id, preferring the hooklinesinker record, then the bellhop record. `reachable` and `pending` come from the bellhop session.
+- **Agent binding**: bellhop marks a binding `failed` whenever its session ends (`process exited`, `thread no longer listed`, `app server exited`); only a detail starting `start failed` is a failed launch. The Fleet view shows an ended session as "Not running".
+- **Agent groups**: `/api/fleet` carries no group, so the Fleet view groups agents in the browser by `owners[].group` from `/api/work`, and lists them in one card while work is unavailable.
 - **Other sessions** are every hooklinesinker session whose id is not a steward's bound session, plus bellhop sessions that hooklinesinker does not know, newest first.
 - **Health** checks are sorted failing first, then by name.
 - **Group** is the callboard group named by `[recent] group`; an unarchived one wins if several share the name. If it has no messages the view is empty without a history call.

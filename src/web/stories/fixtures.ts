@@ -6,6 +6,7 @@ import type {
   Pull,
   PullsResponse,
   RecentResponse,
+  StewardView,
   UsageResponse,
   WorkSnapshot,
 } from "../../shared/api";
@@ -28,6 +29,7 @@ const error = {
 const failed = { ok: false as const, error, fetchedAt: time, warnings: [] as string[] };
 type State =
   | "populated"
+  | "roster"
   | "empty"
   | "loading"
   | "error"
@@ -56,6 +58,27 @@ const session = {
   repo: "example-repo",
   branch: "example-branch",
 };
+const notRunning = (name: string, detail: string | null): StewardView => ({
+  name,
+  harness: "claude",
+  configured: true,
+  bindingState: detail === null ? null : "failed",
+  cause: detail === null ? null : "clock",
+  detail,
+  sessionId: detail === null ? null : `${name}-session`,
+  session: null,
+  reachable: null,
+  pending: null,
+});
+const absentStewards = [
+  notRunning("example-steward", null),
+  notRunning("example-lead-a", "process exited"),
+  notRunning("example-lead-b", "start failed: example reason"),
+  notRunning("example-monitor", null),
+  notRunning("example-extra", "thread no longer listed"),
+];
+const untitledSession = { ...session, id: "example-untitled-session", title: null };
+
 const pull = (number: number, state: string): Pull => ({
   number,
   state,
@@ -229,6 +252,7 @@ export function fixtureClient(state: State): Client {
                     reachable: true,
                     pending: 2,
                   },
+                  ...(state === "roster" ? absentStewards : []),
                 ],
           ),
     otherSessions: ok(
@@ -240,7 +264,10 @@ export function fixtureClient(state: State): Client {
               id: `example-session-${i}`,
               title: `Example long task ${i}`,
             }))
-          : [{ ...session, id: "example-other-session", title: "Example other task" }],
+          : [
+              { ...session, id: "example-other-session", title: "Example other task" },
+              ...(state === "roster" ? [untitledSession] : []),
+            ],
     ),
     health:
       state === "partial" ? failed : ok([{ name: "example-health", ok: true, detail: "ready" }]),
@@ -259,7 +286,12 @@ export function fixtureClient(state: State): Client {
                 id: "example-message",
                 seq: 1,
                 sender: "alpha",
-                body: state === "long" ? "Example message ".repeat(80) : "Example group message",
+                body:
+                  state === "long"
+                    ? "Example message ".repeat(80)
+                    : state === "roster"
+                      ? "Example group message\\nwith a second line"
+                      : "Example group message",
                 createdAt: time,
                 parentId: null,
                 bodyTruncated: state === "long",
@@ -271,7 +303,17 @@ export function fixtureClient(state: State): Client {
     clockWakes: ok(
       empty
         ? []
-        : [{ steward: "alpha", messageId: "example-wake", at: time, body: "Example wake" }],
+        : [
+            {
+              steward: "alpha",
+              messageId: "example-wake",
+              at: time,
+              body:
+                state === "roster"
+                  ? "Example wake\\n\\n- first step\\n- second step"
+                  : "Example wake",
+            },
+          ],
     ),
   };
   const usage: UsageResponse = {
@@ -541,7 +583,7 @@ export function fixtureClient(state: State): Client {
             : [task],
     },
   };
-  if (state === "populated") {
+  if (state === "populated" || state === "roster") {
     const base = work.owners[0];
     if (!base) throw new Error("missing owner fixture");
     const empty = {
@@ -589,6 +631,16 @@ export function fixtureClient(state: State): Client {
       { ...empty, name: "example-lead-d", group: "leads" },
       { ...empty, name: "example-extra", group: null, kind: "extra" },
     );
+  }
+  if (state === "roster") {
+    const extra = work.owners.at(-1);
+    if (!extra) throw new Error("missing owner fixture");
+    work.owners.push({
+      ...extra,
+      name: "example-monitor",
+      group: "monitors",
+      session: { state: "not running", since: null, title: null },
+    });
   }
   const shown = state.startsWith("todo") ? todoSnapshots(state, { pulls, work }) : { pulls, work };
   const result = <T>(value: T): Promise<T> =>

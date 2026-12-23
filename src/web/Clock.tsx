@@ -24,6 +24,7 @@ import {
   restartsOn,
   startLog,
 } from "./clockLog";
+import { MessageText } from "./MessageText";
 import { Part, Warnings } from "./Part";
 import { OutcomePill, PassPill, PhasePill, plural, sentence } from "./pills";
 import { Banner, Loading, nowOf, useReportFreshness } from "./shell";
@@ -227,7 +228,16 @@ function TraceAction({ entry }: { entry: ClockLogEntry }) {
       meta={[entry.outcome, `run ${entry.runId}`]}
       extra={
         extras.length > 0 ? (
-          <Facts items={extras.map(([label, key]) => [label, entry[key]] as const)} />
+          <Facts
+            items={extras.map(([label, key]) => [
+              label,
+              key === "message" && entry.message !== null ? (
+                <MessageText key={key} text={entry.message} />
+              ) : (
+                entry[key]
+              ),
+            ])}
+          />
         ) : null
       }
     />

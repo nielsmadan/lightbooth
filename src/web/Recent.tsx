@@ -1,5 +1,6 @@
 import { useLayoutEffect, useMemo, useRef } from "react";
 import type { ChatMessage, ClockWake, RecentResponse } from "../shared/api";
+import { MessageText } from "./MessageText";
 import { Part } from "./Part";
 import { ago, clockTime } from "./time";
 import { Card, EmptyState, Row, RowList } from "./ui";
@@ -17,7 +18,7 @@ function Wakes({ wakes }: { wakes: ClockWake[] }) {
               key={wake.messageId}
               title={name}
               age={clockTime(wake.at)}
-              extra={<span className="ui-message">{wake.body}</span>}
+              extra={<MessageText text={wake.body} />}
             />
           )),
       )}
@@ -54,7 +55,7 @@ function Feed({ messages, now }: { messages: ChatMessage[]; now: number }) {
             age={ago(message.createdAt, now)}
             extra={
               <>
-                <span className="ui-message">{message.body}</span>
+                <MessageText text={message.body} />
                 {message.bodyTruncated ? <span> (truncated)</span> : null}
               </>
             }
