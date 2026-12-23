@@ -8,14 +8,14 @@
   --text: light-dark(#15171b, #e9ebef);
   --text-muted: light-dark(#59616d, #98a0ae);
   --text-faint: light-dark(#676f7b, #838b99);
-  --attention: light-dark(#8f5500, #f5a524);
+  --attention: light-dark(#855900, #f5a524);
   --attention-bg: light-dark(#fff4e0, rgb(245 165 36 / 0.12));
   --attention-solid: #f5a524;
   --on-attention: #1c1303;
   --link: light-dark(#1f5fd1, #7fb0ff);
   --ok: light-dark(#0f7043, #3ccf8e);
-  --warn: light-dark(#a34700, #f08c3a);
-  --bad: light-dark(#ba2926, #f5716e);
+  --warn: light-dark(#b53a08, #fb7c4a);
+  --bad: light-dark(#b8143c, #f8708a);
   --neutral: var(--text-muted);
   --shadow: 0 1px 2px light-dark(rgb(0 0 0 / 0.05), transparent);
 

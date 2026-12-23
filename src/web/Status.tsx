@@ -241,7 +241,7 @@ export function StatusView({ client, localNow }: { client: Client; localNow: num
   return (
     <>
       <Banner errors={[work]} localNow={localNow} />
-      <main>
+      <div>
         {work.data ? (
           <section>
             <h2>Status</h2>
@@ -253,7 +253,7 @@ export function StatusView({ client, localNow }: { client: Client; localNow: num
         ) : (
           <Loading name="Status" area="status" />
         )}
-      </main>
+      </div>
     </>
   );
 }

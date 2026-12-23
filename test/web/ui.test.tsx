@@ -59,6 +59,15 @@ describe("app shell", () => {
     expect(await screen.findByText(/^updated 0s ago$/)).toBeTruthy();
   });
 
+  test("drops the previous view's freshness until the next view has data", async () => {
+    const client = fixtureClient("populated");
+    const { rerender } = render(<AppScreen client={client} view="status" localNow={0} />);
+    await screen.findByText(/^updated/);
+    client.pulls = () => new Promise(() => {});
+    rerender(<AppScreen client={client} view="prs" localNow={0} />);
+    expect(screen.queryByText(/^updated/)).toBeNull();
+  });
+
   test("cycles the theme, applies it and remembers it", async () => {
     showApp();
     fireEvent.click(screen.getByRole("button", { name: "Theme: system. Switch to light" }));
@@ -83,7 +92,7 @@ describe("app shell", () => {
   });
 });
 
-test("a tab shows its count only when something waits", () => {
+test("a tab shows what waits, nothing for zero and a dash when unknown", () => {
   render(
     <AppBar
       tabs={[
@@ -99,7 +108,7 @@ test("a tab shows its count only when something waits", () => {
   expect(screen.getAllByRole("link").map((link) => link.textContent)).toEqual([
     "Todo3 waiting for you",
     "PRs",
-    "Status",
+    "Status— unknown",
   ]);
 });
 

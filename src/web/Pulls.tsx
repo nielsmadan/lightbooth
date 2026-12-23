@@ -244,7 +244,7 @@ export function PullsView({ client, localNow }: { client: Client; localNow: numb
   return (
     <>
       <Banner errors={[pulls]} localNow={localNow} />
-      <main>
+      <div>
         {pulls.data ? (
           <section>
             <h2>Pull requests</h2>
@@ -261,7 +261,7 @@ export function PullsView({ client, localNow }: { client: Client; localNow: numb
         ) : (
           <Loading name="Pull requests" area="pulls" />
         )}
-      </main>
+      </div>
     </>
   );
 }

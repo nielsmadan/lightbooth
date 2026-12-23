@@ -686,7 +686,7 @@ export function ClockView({ client, localNow }: { client: Client; localNow: numb
   return (
     <>
       <Banner errors={[clock, triggers]} localNow={localNow} />
-      <main className="clock-layout">
+      <div className="clock-layout">
         {clock.data ? (
           <HealthPanel
             health={clock.data.health}
@@ -711,7 +711,7 @@ export function ClockView({ client, localNow }: { client: Client; localNow: numb
         ) : (
           <Loading name="Runs and pause" area="clock-runs" />
         )}
-      </main>
+      </div>
     </>
   );
 }

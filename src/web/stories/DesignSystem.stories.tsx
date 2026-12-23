@@ -85,6 +85,7 @@ export const Card: Story = {
               age="5 min ago"
               meta={["example-repo", "#1"]}
             />
+            <RowItem title="Example ready" pill={<PillLabel tone="ok">Passing</PillLabel>} />
           </RowList>
         </CardBox>
         <CardBox title="Health" span={6} footer="Read 12s ago">
@@ -164,7 +165,14 @@ export const Row: Story = {
             pill={<PillLabel tone="ok">Working</PillLabel>}
             age="1 min ago"
             meta={["2 tasks", "1 open PR"]}
-            details={<span>Details sit on the nested surface.</span>}
+            details={
+              <>
+                <span>Details sit on the nested surface.</span>
+                <RowList>
+                  <RowItem title="Nested row" age="2 min ago" meta={["alpha"]} />
+                </RowList>
+              </>
+            }
           />
         </RowList>
       </CardBox>

@@ -15,6 +15,16 @@ interface AppBarProps {
   onTheme: (theme: Theme) => void;
 }
 
+function TabCount({ count }: { count: Tab["count"] }) {
+  if (count === undefined || count === 0) return null;
+  return (
+    <span className="ui-badge" data-unknown={count === null || undefined}>
+      {count ?? <span aria-hidden="true">—</span>}
+      <span className="ui-hidden">{count === null ? " unknown" : " waiting for you"}</span>
+    </span>
+  );
+}
+
 function TabLink({ tab, current }: { tab: Tab; current: boolean }) {
   const link = useRef<HTMLAnchorElement>(null);
   useEffect(() => {
@@ -28,12 +38,7 @@ function TabLink({ tab, current }: { tab: Tab; current: boolean }) {
       aria-current={current ? "page" : undefined}
     >
       {tab.label}
-      {tab.count ? (
-        <span className="ui-badge">
-          {tab.count}
-          <span className="ui-hidden"> waiting for you</span>
-        </span>
-      ) : null}
+      <TabCount count={tab.count} />
     </a>
   );
 }

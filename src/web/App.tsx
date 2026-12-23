@@ -65,7 +65,7 @@ function FleetView({
   return (
     <>
       <Banner errors={[fleet, recent, usage]} localNow={localNow} />
-      <main className="layout">
+      <div className="layout">
         {fleet.data ? (
           <Fleet fleet={fleet.data} now={nowOf(fleet, localNow)} />
         ) : (
@@ -76,7 +76,7 @@ function FleetView({
         ) : (
           <Loading name="Recently" area="recent" />
         )}
-      </main>
+      </div>
     </>
   );
 }
@@ -86,13 +86,13 @@ function UsageView({ usage, localNow }: { usage: PollState<UsageResponse>; local
   return (
     <>
       <Banner errors={[usage]} localNow={localNow} />
-      <main>
+      <div>
         {usage.data ? (
           <Usage usage={usage.data} now={nowOf(usage, localNow)} />
         ) : (
           <Loading name="Usage" area="usage" />
         )}
-      </main>
+      </div>
     </>
   );
 }
@@ -126,7 +126,7 @@ export function AppScreen({
         onTheme={setTheme}
         freshness={freshness ? <Freshness {...freshness} now={localNow} /> : null}
       />
-      <div className="ui-page">
+      <main className="ui-page">
         {view === "status" ? (
           <StatusView client={client} localNow={localNow} />
         ) : view === "usage" ? (
@@ -138,7 +138,7 @@ export function AppScreen({
         ) : (
           <FleetView client={client} localNow={localNow} usage={usage} />
         )}
-      </div>
+      </main>
     </FreshnessContext>
   );
 }

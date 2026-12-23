@@ -19,7 +19,7 @@ interface PartProps<T> {
 
 export function Part<T>({ part, now, children }: PartProps<T>) {
   return (
-    <div className="part">
+    <div className="ui-part">
       {part.ok ? (
         <>
           {part.stale ? (

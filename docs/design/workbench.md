@@ -10,20 +10,21 @@ Tokens are CSS custom properties in `src/web/ui/tokens.css`, component styles ar
 
 ### Page rules
 
-- A view renders one `PageHeader` and then `Card`s, in a `<main className="ui-page">` or inside the shell's page. No bare text sits on the page background.
+- The shell provides `<main className="ui-page">`, which spaces its children. A view returns a fragment: one `PageHeader`, then `Card`s or `CardGrid`s. No bare text sits on the page background.
 - Amber (`attention`) marks only what waits for the maintainer, and the interface calls them "you".
 - Every list is a `RowList` of `Row`s, and ages use `ago()` from `src/web/time.ts`.
 - Unknown is "—", never 0. An unread source is a `SourceError`, never an empty list. Raw command output stays folded.
-- Text meets WCAG AA (4.5:1) in both themes, on `--bg`, `--surface` and `--surface-2`, and inside pills. `--text-faint` is for text on those surfaces, not for pills.
+- Text meets WCAG AA (4.5:1) in both themes, on `--bg`, `--surface` and `--surface-2`, and inside pills on a card. `--text-faint` is for text on those surfaces, not for pills.
+- `--attention` is amber, `--warn` is red-orange and `--bad` is crimson, about 20 degrees of hue apart in both themes. Keep that distance when changing one, so that a warning never reads as "needs you".
 
 ### Components
 
 | Component           | Props                                                                                                | Notes                                                                                                                                                                                    |
 | ------------------- | ---------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `AppBar`            | `tabs`, `current`, `freshness?`, `theme`, `onTheme`                                                  | The shell renders it. A tab is `{ id, label, count? }` and links to `#id`; a `count` above 0 becomes the amber badge.                                                                    |
+| `AppBar`            | `tabs`, `current`, `freshness?`, `theme`, `onTheme`                                                  | The shell renders it. A tab is `{ id, label, count? }` and links to `#id`; a `count` above 0 becomes the amber badge, and `null` (not known) a plain "—".                                |
 | `PageHeader`        | `title`, `summary?`, `stats?`                                                                        | `stats` takes `Stat` elements.                                                                                                                                                           |
 | `CardGrid`          | `children`                                                                                           | 12 columns, 1 below 720px.                                                                                                                                                               |
-| `Card`              | `title`, `count?`, `action?`, `footer?`, `span?`, `attention?`, `children`                           | `action` is `{ href, label }`; the arrow is added. `span` is the number of columns, 12 by default. `count={null}` shows "—". `attention` gives the card an amber border.                 |
+| `Card`              | `title`, `count?`, `action?`, `footer?`, `span?`, `attention?`, `children`                           | `action` is `{ href, label }`; the arrow is added. `span` is the number of `CardGrid` columns, 12 by default. `count={null}` shows "—". `attention` gives the card an amber border.      |
 | `Stat`, `StatGroup` | `value`, `label`, `tone?`, `unknownHint?`                                                            | `value={null}` shows "—" with the hint as its tooltip. `StatGroup` lays several out in a card.                                                                                           |
 | `Unknown`           | `hint?`                                                                                              | "—" with a tooltip, for use in text.                                                                                                                                                     |
 | `Pill`              | `tone?`, `children`                                                                                  | Tones: `attention`, `ok`, `warn`, `bad`, `neutral` (default), `info`.                                                                                                                    |

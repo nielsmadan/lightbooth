@@ -28,22 +28,27 @@ a {
 
 [data-tone="ok"] {
   --tone: var(--ok);
+  --tone-bg: color-mix(in srgb, var(--ok) 12%, transparent);
 }
 
 [data-tone="warn"] {
   --tone: var(--warn);
+  --tone-bg: color-mix(in srgb, var(--warn) 12%, transparent);
 }
 
 [data-tone="bad"] {
   --tone: var(--bad);
+  --tone-bg: color-mix(in srgb, var(--bad) 12%, transparent);
 }
 
 [data-tone="neutral"] {
   --tone: var(--neutral);
+  --tone-bg: color-mix(in srgb, var(--neutral) 12%, transparent);
 }
 
 [data-tone="info"] {
   --tone: var(--link);
+  --tone-bg: color-mix(in srgb, var(--link) 12%, transparent);
 }
 
 .ui-hidden {
@@ -140,6 +145,11 @@ a {
   text-align: center;
 }
 
+.ui-badge[data-unknown] {
+  background: none;
+  color: var(--text-muted);
+}
+
 .ui-appbar-side {
   display: flex;
   flex: none;
@@ -224,7 +234,6 @@ a {
 
 .ui-card {
   --inset: var(--space-16);
-  grid-column: span var(--span, 12);
   display: flex;
   flex-direction: column;
   min-width: 0;
@@ -236,7 +245,11 @@ a {
   overflow: clip;
 }
 
-.ui-card[data-tone="attention"] {
+.ui-grid > .ui-card {
+  grid-column: span var(--span, 12);
+}
+
+.ui-card[data-attention] {
   border-color: var(--attention);
 }
 
@@ -261,7 +274,7 @@ a {
   font-weight: 400;
 }
 
-.ui-card[data-tone="attention"] .ui-card-head .ui-count {
+.ui-card[data-attention] .ui-card-head .ui-count {
   color: var(--attention);
   font-weight: 600;
 }
@@ -319,7 +332,7 @@ a {
   max-width: 100%;
   padding: 2px var(--space-8);
   border-radius: var(--radius-pill);
-  background: var(--tone-bg, color-mix(in srgb, var(--tone) 12%, transparent));
+  background: var(--tone-bg);
   color: var(--tone);
   font-size: var(--size-12);
   font-weight: 500;
@@ -332,7 +345,9 @@ a {
   list-style: none;
 }
 
-.ui-card-body > :last-child.ui-rows {
+.ui-card-body > .ui-rows:last-child,
+.ui-disclosure-body > .ui-rows:last-child,
+.ui-card-body > .ui-part:last-child > .ui-rows:last-child {
   margin-bottom: calc(-1 * var(--space-16));
 }
 
@@ -465,7 +480,7 @@ a {
   outline-offset: -2px;
 }
 
-.ui-row > .ui-disclosure .ui-row-line {
+.ui-row > .ui-disclosure > summary .ui-row-line {
   padding-left: 0;
 }
 
@@ -487,6 +502,12 @@ a {
   margin-right: var(--space-8);
   color: var(--ok);
   font-weight: 600;
+}
+
+.ui-part {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-12);
 }
 
 .ui-source-error {
@@ -542,7 +563,7 @@ a {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .ui-card {
+  .ui-grid > .ui-card {
     grid-column: auto;
   }
 }

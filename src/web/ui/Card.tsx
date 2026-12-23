@@ -28,7 +28,7 @@ export function Card({
     <section
       className="ui-card"
       aria-labelledby={id}
-      data-tone={attention ? "attention" : undefined}
+      data-attention={attention || undefined}
       style={{ "--span": span } as CSSProperties}
     >
       <div className="ui-card-head">
