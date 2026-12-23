@@ -1,5 +1,7 @@
 import type { Preview } from "@storybook/react-vite";
 import "../src/web/styles.css";
+import "../src/web/ui/tokens.css";
+import "../src/web/ui/ui.css";
 
 const preview: Preview = { parameters: { layout: "fullscreen" } };
 export default preview;

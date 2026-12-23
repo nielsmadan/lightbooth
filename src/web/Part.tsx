@@ -1,6 +1,15 @@
 import type { ReactNode } from "react";
-import type { Sourced } from "../shared/api";
+import type { Sourced, SourceName } from "../shared/api";
 import { ago } from "./time";
+import { SourceError } from "./ui";
+
+const SOURCE_LABELS: Record<SourceName, string> = {
+  slimemold: "Slime Mold",
+  bellhop: "Bellhop",
+  callboard: "Callboard",
+  hooklinesinker: "Hooklinesinker",
+  ringleader: "Ringleader",
+};
 
 interface PartProps<T> {
   part: Sourced<T>;
@@ -14,18 +23,21 @@ export function Part<T>({ part, now, children }: PartProps<T>) {
       {part.ok ? (
         <>
           {part.stale ? (
-            <p className="stale">
-              stale since {ago(part.fetchedAt, now)}: <code>{part.stale.command}</code>{" "}
-              {part.stale.message}
-            </p>
+            <SourceError
+              source={SOURCE_LABELS[part.stale.source]}
+              command={part.stale.command}
+              message={part.stale.message}
+              since={ago(part.fetchedAt, now)}
+            />
           ) : null}
           {children(part.data)}
         </>
       ) : (
-        <div className="error-box" role="alert">
-          <code>{part.error.command}</code>
-          <span>{part.error.message}</span>
-        </div>
+        <SourceError
+          source={SOURCE_LABELS[part.error.source]}
+          command={part.error.command}
+          message={part.error.message}
+        />
       )}
       {part.warnings.length > 0 ? (
         <ul className="warnings">

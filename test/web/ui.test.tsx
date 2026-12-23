@@ -1,0 +1,162 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { AppScreen, viewOf } from "../../src/web/App";
+import { fixtureClient } from "../../src/web/stories/fixtures";
+import { AppBar, Card, Disclosure, Freshness, Row, SourceError, Stat } from "../../src/web/ui";
+import { applyTheme, readTheme } from "../../src/web/ui/theme";
+
+const NOW = Date.parse("2026-01-01T12:00:00Z");
+
+beforeEach(() => {
+  const stored = new Map<string, string>();
+  vi.stubGlobal("localStorage", {
+    getItem: (key: string) => stored.get(key) ?? null,
+    setItem: (key: string, value: string) => stored.set(key, value),
+  });
+});
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  applyTheme("system");
+});
+
+const showApp = () =>
+  render(<AppScreen client={fixtureClient("populated")} view="status" localNow={0} />);
+
+describe("app shell", () => {
+  test("lists the tabs in order and marks the current one", async () => {
+    showApp();
+    const links = await screen.findAllByRole("link", { name: /^(Status|PRs|Fleet|Clock|Usage)$/ });
+    expect(links.map((link) => link.getAttribute("href"))).toEqual([
+      "#status",
+      "#prs",
+      "#fleet",
+      "#clock",
+      "#usage",
+    ]);
+    expect(links.map((link) => link.getAttribute("aria-current"))).toEqual([
+      "page",
+      null,
+      null,
+      null,
+      null,
+    ]);
+  });
+
+  test("routes each tab's hash and falls back to Fleet", () => {
+    expect(["#fleet", "#prs", "", "#example"].map(viewOf)).toEqual([
+      "fleet",
+      "prs",
+      "fleet",
+      "fleet",
+    ]);
+  });
+
+  test("shows the current view's freshness once its data arrives", async () => {
+    showApp();
+    expect(await screen.findByText(/^updated 0s ago$/)).toBeTruthy();
+  });
+
+  test("cycles the theme, applies it and remembers it", async () => {
+    showApp();
+    fireEvent.click(screen.getByRole("button", { name: "Theme: system. Switch to light" }));
+    expect(document.documentElement.dataset.theme).toBe("light");
+    fireEvent.click(screen.getByRole("button", { name: "Theme: light. Switch to dark" }));
+    expect(document.documentElement.dataset.theme).toBe("dark");
+    expect(readTheme()).toBe("dark");
+    fireEvent.click(screen.getByRole("button", { name: "Theme: dark. Switch to system" }));
+    expect(document.documentElement.hasAttribute("data-theme")).toBe(false);
+    await screen.findByText(/^updated/);
+  });
+
+  test("still switches the theme when storage is blocked", async () => {
+    const blocked = () => {
+      throw new Error("blocked");
+    };
+    vi.stubGlobal("localStorage", { getItem: blocked, setItem: blocked });
+    showApp();
+    fireEvent.click(screen.getByRole("button", { name: "Theme: system. Switch to light" }));
+    expect(document.documentElement.dataset.theme).toBe("light");
+    await screen.findByText(/^updated/);
+  });
+});
+
+test("a tab shows its count only when something waits", () => {
+  render(
+    <AppBar
+      tabs={[
+        { id: "todo", label: "Todo", count: 3 },
+        { id: "prs", label: "PRs", count: 0 },
+        { id: "status", label: "Status", count: null },
+      ]}
+      current="todo"
+      theme="system"
+      onTheme={() => {}}
+    />,
+  );
+  expect(screen.getAllByRole("link").map((link) => link.textContent)).toEqual([
+    "Todo3 waiting for you",
+    "PRs",
+    "Status",
+  ]);
+});
+
+test("freshness turns to a warning after twice the poll interval", () => {
+  const { rerender } = render(
+    <Freshness receivedAt={NOW - 60_000} intervalMs={30_000} now={NOW} />,
+  );
+  expect(screen.getByText("updated 1 min ago").dataset.tone).toBeUndefined();
+  rerender(<Freshness receivedAt={NOW - 61_000} intervalMs={30_000} now={NOW} />);
+  expect(screen.getByText("updated 1 min ago").dataset.tone).toBe("warn");
+});
+
+test("an unknown stat or count reads as unknown and zero stays zero", () => {
+  render(
+    <>
+      <Stat value={null} label="Blocked" unknownHint="Tasks unreadable" />
+      <Stat value={0} label="Waiting" />
+      <Card title="Tasks" count={null}>
+        body
+      </Card>
+    </>,
+  );
+  expect(screen.getByTitle("Tasks unreadable").textContent).toBe("—Tasks unreadable");
+  expect(screen.getByText("Waiting").previousElementSibling?.textContent).toBe("0");
+  expect(screen.getByRole("heading", { name: "Tasks —" })).toBeTruthy();
+});
+
+test("a source error folds the raw message", () => {
+  render(<SourceError source="Slime Mold" command="example-read" message="exit 1" />);
+  expect(screen.getByRole("alert").textContent).toContain("Slime Mold data unavailable");
+  const details = screen.getByText("exit 1").closest("details");
+  expect(details?.open).toBe(false);
+  fireEvent.click(screen.getByText("Error details"));
+  expect(details?.open).toBe(true);
+});
+
+test("a locked disclosure stays open", async () => {
+  render(
+    <Disclosure summary="Repositories" locked>
+      body
+    </Disclosure>,
+  );
+  const details = screen.getByText("body").closest("details");
+  fireEvent.click(screen.getByText("Repositories"));
+  await vi.waitFor(() => expect(details?.open).toBe(true));
+});
+
+test("a row skips empty meta and opens outside links in a new tab", () => {
+  const { container } = render(
+    <ul>
+      <Row title="Outside" href="https://example.com/a" meta={["one", null, "", false, "two"]} />
+      <Row title="Inside" href="#prs" />
+    </ul>,
+  );
+  expect(
+    [...container.querySelectorAll(".ui-row-meta > span")].map((item) => item.textContent),
+  ).toEqual(["one", "two"]);
+  expect(screen.getByRole("link", { name: "Outside" }).getAttribute("target")).toBe("_blank");
+  expect(screen.getByRole("link", { name: "Inside" }).getAttribute("target")).toBeNull();
+});

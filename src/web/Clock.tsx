@@ -28,7 +28,7 @@ import {
   startLog,
 } from "./clockLog";
 import { Part } from "./Part";
-import { Banner, Loading, nowOf } from "./shell";
+import { Banner, Loading, nowOf, useReportFreshness } from "./shell";
 import { ago, clockTime, duration, unixIso } from "./time";
 import { usePoll } from "./usePoll";
 
@@ -682,6 +682,7 @@ function RunsPanel({ clock, client, now }: { clock: ClockResponse; client: Clien
 export function ClockView({ client, localNow }: { client: Client; localNow: number }) {
   const clock = usePoll(client.clock, CLOCK_MS);
   const triggers = usePoll(client.clockTriggers, CLOCK_MS);
+  useReportFreshness(CLOCK_MS, clock, triggers);
   return (
     <>
       <Banner errors={[clock, triggers]} localNow={localNow} />

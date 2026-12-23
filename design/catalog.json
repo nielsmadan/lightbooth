@@ -1,6 +1,36 @@
 {
   "surfaces": [
     {
+      "id": "design-system",
+      "sources": [
+        "src/web/ui/tokens.css",
+        "src/web/ui/ui.css",
+        "src/web/ui/AppBar.tsx",
+        "src/web/ui/PageHeader.tsx",
+        "src/web/ui/Card.tsx",
+        "src/web/ui/Stat.tsx",
+        "src/web/ui/Pill.tsx",
+        "src/web/ui/Row.tsx",
+        "src/web/ui/Disclosure.tsx",
+        "src/web/ui/EmptyState.tsx",
+        "src/web/ui/SourceError.tsx",
+        "src/web/ui/Freshness.tsx"
+      ],
+      "stories": [
+        "design-system--app-bar",
+        "design-system--page-header",
+        "design-system--card",
+        "design-system--stat",
+        "design-system--pill",
+        "design-system--row",
+        "design-system--disclosure",
+        "design-system--empty-state",
+        "design-system--source-error",
+        "design-system--freshness"
+      ],
+      "gaps": []
+    },
+    {
       "id": "fleet",
       "sources": ["src/web/App.tsx", "src/web/Fleet.tsx", "src/web/Recent.tsx"],
       "stories": [

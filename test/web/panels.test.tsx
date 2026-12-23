@@ -255,7 +255,8 @@ describe("recent section", () => {
       message: "timed out",
     };
     render(<Recent recent={{ ...recent, group: staleOk(group, stale) }} now={NOW} />);
-    expect(screen.getByText(/stale since 1 min ago/).textContent).toContain("callboard group");
+    expect(screen.getByText(/stale since 1 min ago/)).toBeTruthy();
+    expect(screen.getByText("callboard group")).toBeTruthy();
     expect(screen.getByText("third")).toBeTruthy();
   });
 
@@ -340,7 +341,8 @@ describe("usage section", () => {
   test("renders a stale note over the last totals", () => {
     const stale = { source: "ringleader" as const, command: "rl usage", message: "timed out" };
     render(<Usage usage={{ ...usage, totals: staleOk(totals, stale) }} now={NOW} />);
-    expect(screen.getByText(/stale since 1 min ago/).textContent).toContain("rl usage");
+    expect(screen.getByText(/stale since 1 min ago/)).toBeTruthy();
+    expect(screen.getByText("rl usage")).toBeTruthy();
     expect(screen.getByText("6,000")).toBeTruthy();
   });
 });

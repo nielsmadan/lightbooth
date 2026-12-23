@@ -2,7 +2,7 @@ import type { WorkSnapshot } from "../shared/api";
 import type { Client } from "./api";
 import { Part } from "./Part";
 import { PullRow } from "./Pulls";
-import { Banner, Loading, nowOf } from "./shell";
+import { Banner, Loading, nowOf, useReportFreshness } from "./shell";
 import { ago, unixIso } from "./time";
 import { usePoll } from "./usePoll";
 
@@ -237,6 +237,7 @@ export function Status({ work, now }: { work: WorkSnapshot; now: number }) {
 }
 export function StatusView({ client, localNow }: { client: Client; localNow: number }) {
   const work = usePoll(client.work, 30_000, 45_000);
+  useReportFreshness(30_000, work);
   return (
     <>
       <Banner errors={[work]} localNow={localNow} />

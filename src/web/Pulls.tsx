@@ -1,7 +1,7 @@
 import type { Pull, PullsSnapshot } from "../shared/api";
 import type { Client } from "./api";
 import { Part } from "./Part";
-import { Banner, Loading, nowOf } from "./shell";
+import { Banner, Loading, nowOf, useReportFreshness } from "./shell";
 import { ago, unixIso } from "./time";
 import { usePoll } from "./usePoll";
 
@@ -240,6 +240,7 @@ function Pulls({
 
 export function PullsView({ client, localNow }: { client: Client; localNow: number }) {
   const pulls = usePoll(client.pulls, 30_000);
+  useReportFreshness(30_000, pulls);
   return (
     <>
       <Banner errors={[pulls]} localNow={localNow} />

@@ -37,6 +37,7 @@ describe("Part", () => {
       warnings: [],
     });
     const alert = screen.getByRole("alert");
+    expect(within(alert).getByText("Bellhop data unavailable")).toBeTruthy();
     expect(within(alert).getByText("bellhop agents")).toBeTruthy();
     expect(within(alert).getByText("boom")).toBeTruthy();
   });
@@ -46,8 +47,9 @@ describe("Part", () => {
       ...ok("hello"),
       stale: { source: "callboard", command: "callboard history", message: "timed out" },
     });
-    const note = screen.getByText(/stale since 1 min ago/);
-    expect(note.textContent).toBe("stale since 1 min ago: callboard history timed out");
+    expect(screen.getByText("Callboard data stale since 1 min ago")).toBeTruthy();
+    expect(screen.getByText("callboard history")).toBeTruthy();
+    expect(screen.getByText("timed out")).toBeTruthy();
     expect(screen.getByText("data: hello")).toBeTruthy();
   });
 
