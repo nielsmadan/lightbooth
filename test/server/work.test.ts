@@ -101,3 +101,10 @@ test("parses a contract pull and nullable task state", () => {
   expect(parsed.owners[0]?.tasks[0]?.state).toBeNull();
   expect(parsed.owners[0]?.pulls[0]?.parked?.reason).toBe("waiting");
 });
+
+test("keeps a task link and reads a missing one as null", () => {
+  const doc = input();
+  const linked = { ...task, link: "https://example.com/item" };
+  const parsed = parseWork({ ...doc, unowned: { ...doc.unowned, tasks: [linked, task] } });
+  expect(parsed.unowned.tasks.map(({ link }) => link)).toEqual(["https://example.com/item", null]);
+});

@@ -11,6 +11,7 @@
         "src/web/ui/Stat.tsx",
         "src/web/ui/Pill.tsx",
         "src/web/ui/Row.tsx",
+        "src/web/ui/CopyText.tsx",
         "src/web/ui/Disclosure.tsx",
         "src/web/ui/EmptyState.tsx",
         "src/web/ui/SourceError.tsx",
@@ -23,12 +24,30 @@
         "design-system--stat",
         "design-system--pill",
         "design-system--row",
+        "design-system--copy-text",
         "design-system--disclosure",
         "design-system--empty-state",
         "design-system--source-error",
         "design-system--freshness"
       ],
       "gaps": []
+    },
+    {
+      "id": "todo",
+      "sources": ["src/web/App.tsx", "src/web/TodoView.tsx", "src/web/todo.ts"],
+      "stories": [
+        "views-todo--populated",
+        "views-todo--empty",
+        "views-todo--pull-requests-only",
+        "views-todo--tasks-only",
+        "views-todo--tasks-unconfigured",
+        "views-todo--tasks-unreadable",
+        "views-todo--source-error",
+        "views-todo--partial",
+        "views-todo--long-content",
+        "views-todo--loading"
+      ],
+      "gaps": ["Copying a proposal path", "A poll that fails after or beside a good one"]
     },
     {
       "id": "fleet",

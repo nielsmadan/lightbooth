@@ -27,7 +27,19 @@ const error = {
 };
 const failed = { ok: false as const, error, fetchedAt: time, warnings: [] as string[] };
 type State =
-  "populated" | "empty" | "loading" | "error" | "partial" | "long" | "paused" | "unconfigured";
+  | "populated"
+  | "empty"
+  | "loading"
+  | "error"
+  | "partial"
+  | "long"
+  | "paused"
+  | "unconfigured"
+  | "todo"
+  | "todo-empty"
+  | "todo-pulls"
+  | "todo-tasks"
+  | "todo-unread";
 
 const session = {
   id: "example-session",
@@ -117,6 +129,82 @@ const entry: ClockLogEntry = {
   message: null,
   cause: null,
 };
+
+type Snapshots = { pulls: PullsResponse; work: WorkSnapshot };
+
+function todoSnapshots(state: State, { pulls, work }: Snapshots): Snapshots {
+  const owner = work.owners[0];
+  const task = owner?.tasks[0];
+  if (!pulls.pulls.ok || !owner || !task) throw new Error("missing todo fixture");
+  const unread = state === "todo-unread";
+  const noPulls = state === "todo-tasks" || state === "todo-empty";
+  const withTasks = state === "todo" || state === "todo-tasks";
+  const base = { ...task, phase: "other", state: "inbox", holdReason: null };
+  const owned = [
+    {
+      ...base,
+      key: "EX-31",
+      title: "Example decision with a proposal",
+      phase: "in_progress",
+      state: "doing",
+      holdReason: "Example question: choose option one or option two",
+      link: "proposals/example-decision.md",
+      updatedAt: epoch - 3 * 86400,
+    },
+    {
+      ...task,
+      key: "EX-18",
+      title: "Example task on hold",
+      holdReason: "Example answer: wait for now, look again later",
+      updatedAt: epoch - 9 * 86400,
+    },
+  ];
+  const loose = [
+    {
+      ...base,
+      key: "EX-40",
+      title: "Example task with a web link",
+      link: "https://example.com/item",
+      updatedAt: epoch - 5400,
+    },
+    { ...base, key: "EX-41", title: "Example ready task", state: "ready", updatedAt: epoch - 900 },
+  ];
+  const forNobody = (pull: Pull): Pull => ({
+    ...pull,
+    waitingFor: { kind: "author", who: "example-agent" },
+  });
+  return {
+    pulls: {
+      ...pulls,
+      pulls: {
+        ...pulls.pulls,
+        data: {
+          ...pulls.pulls.data,
+          repos: pulls.pulls.data.repos.map((repo) => ({
+            ...repo,
+            pulls: noPulls ? repo.pulls.map(forNobody) : repo.pulls,
+          })),
+        },
+      },
+    },
+    work: {
+      ...work,
+      sources: {
+        ...work.sources,
+        tasks: { status: unread ? "unreadable" : "ok", readAt: unread ? null : epoch },
+      },
+      owners: [{ ...owner, tasks: withTasks ? owned : [] }],
+      unowned: {
+        count: unread ? null : withTasks ? loose.length : 0,
+        counts: {
+          ...work.unowned.counts,
+          forMaintainer: unread ? null : withTasks ? loose.length : 0,
+        },
+        tasks: withTasks ? loose : [],
+      },
+    },
+  };
+}
 
 export function fixtureClient(state: State): Client {
   const empty = state === "empty";
@@ -310,6 +398,7 @@ export function fixtureClient(state: State): Client {
           })),
     }),
   };
+  const longTitle = "Example pull request with a very long title ".repeat(6);
   const states = ["open", "draft", "closed", "merged"];
   const pulls: PullsResponse = {
     serverTime: time,
@@ -328,8 +417,8 @@ export function fixtureClient(state: State): Client {
                   ? []
                   : Array.from(
                       { length: state === "long" ? 100 : state === "partial" ? 1 : 12 },
-                      (_, i) =>
-                        pull(
+                      (_, i) => ({
+                        ...pull(
                           i + 1,
                           state === "long" && i > 9
                             ? "merged"
@@ -341,6 +430,8 @@ export function fixtureClient(state: State): Client {
                                   : "open"
                                 : (states[i % 4] ?? "open"),
                         ),
+                        ...(state === "long" && i === 0 ? { title: longTitle } : {}),
+                      }),
                     ),
               },
             ],
@@ -353,6 +444,7 @@ export function fixtureClient(state: State): Client {
     state: "blocked",
     phase: "blocked",
     holdReason: "Example reason",
+    link: null,
     updatedAt: epoch - 7200,
     forMaintainer: true,
     stale: false,
@@ -498,16 +590,17 @@ export function fixtureClient(state: State): Client {
       { ...empty, name: "example-extra", group: null, kind: "extra" },
     );
   }
+  const shown = state.startsWith("todo") ? todoSnapshots(state, { pulls, work }) : { pulls, work };
   const result = <T>(value: T): Promise<T> =>
     state === "loading" ? new Promise(() => {}) : Promise.resolve(value);
   return {
-    work: () => result({ serverTime: time, work: state === "error" ? failed : ok(work) }),
+    work: () => result({ serverTime: time, work: state === "error" ? failed : ok(shown.work) }),
     fleet: () => result(fleet),
     recent: () => result(recent),
     usage: () => result(state === "paused" ? { serverTime: time, paused: true as const } : usage),
     clock: () => result(clock),
     clockTriggers: () => result(triggers),
-    pulls: () => result(pulls),
+    pulls: () => result(shown.pulls),
     clockLog: () => result({ serverTime: time, log: ok({ entries: [], nextBefore: null }) }),
     clockTrace: (id) => {
       const index = Number(id.replace("example-trigger-", "")) || 0;

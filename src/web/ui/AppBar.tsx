@@ -4,7 +4,7 @@ import { nextTheme, type Theme } from "./theme";
 export interface Tab {
   id: string;
   label: string;
-  count?: number | null;
+  count?: number | string | null;
 }
 
 interface AppBarProps {

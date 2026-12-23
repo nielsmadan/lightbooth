@@ -267,11 +267,17 @@ describe("viewOf", () => {
 });
 
 describe("Clock view navigation", () => {
-  test("polls clock and usage on #clock and marks the Clock link current", async () => {
+  test("polls clock, usage and the todo sources on #clock and marks the Clock link current", async () => {
     serve(defaultRoute());
     render(<App />);
     await screen.findByText("slimemold 0.2.0 (abc1234)");
-    expect(calls.toSorted()).toEqual(["/api/clock", "/api/clock/triggers", "/api/usage"]);
+    expect(calls.toSorted()).toEqual([
+      "/api/clock",
+      "/api/clock/triggers",
+      "/api/pulls",
+      "/api/usage",
+      "/api/work",
+    ]);
     expect(screen.getByRole("link", { name: "Clock" }).getAttribute("aria-current")).toBe("page");
   });
 
