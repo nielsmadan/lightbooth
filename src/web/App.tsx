@@ -6,26 +6,38 @@ import { Fleet } from "./Fleet";
 import { PullsView } from "./Pulls";
 import { Recent } from "./Recent";
 import { StatusView } from "./Status";
-import { Banner, Loading, nowOf, useLocalNow } from "./shell";
+import {
+  Banner,
+  FreshnessContext,
+  Loading,
+  nowOf,
+  type PageFreshness,
+  useLocalNow,
+  useReportFreshness,
+} from "./shell";
 import { Usage } from "./Usage";
+import { AppBar, Freshness, type Tab } from "./ui";
+import { useTheme } from "./ui/theme";
 import { type PollState, usePoll } from "./usePoll";
 
 const FLEET_MS = 10_000;
 const RECENT_MS = 30_000;
 const USAGE_MS = 300_000;
 
-export type View = "fleet" | "clock" | "prs" | "usage" | "status";
+const TABS = [
+  { id: "status", label: "Status" },
+  { id: "prs", label: "PRs" },
+  { id: "fleet", label: "Fleet" },
+  { id: "clock", label: "Clock" },
+  { id: "usage", label: "Usage" },
+] as const satisfies readonly Tab[];
+
+export type View = (typeof TABS)[number]["id"];
+
+const DEFAULT_VIEW: View = "fleet";
 
 export function viewOf(hash: string): View {
-  return hash === "#status"
-    ? "status"
-    : hash === "#clock"
-      ? "clock"
-      : hash === "#prs"
-        ? "prs"
-        : hash === "#usage"
-          ? "usage"
-          : "fleet";
+  return TABS.find((tab) => hash === `#${tab.id}`)?.id ?? DEFAULT_VIEW;
 }
 
 function useView(): View {
@@ -36,23 +48,6 @@ function useView(): View {
     return () => window.removeEventListener("hashchange", onHash);
   }, []);
   return view;
-}
-
-function Nav({ view }: { view: View }) {
-  const link = (target: View, href: string, label: string) => (
-    <a href={href} aria-current={view === target ? "page" : undefined}>
-      {label}
-    </a>
-  );
-  return (
-    <nav className="views" aria-label="Views">
-      {link("fleet", "#", "Fleet")}
-      {link("clock", "#clock", "Clock")}
-      {link("prs", "#prs", "PRs")}
-      {link("usage", "#usage", "Usage")}
-      {link("status", "#status", "Status")}
-    </nav>
-  );
 }
 
 function FleetView({
@@ -66,10 +61,11 @@ function FleetView({
 }) {
   const fleet = usePoll(client.fleet, FLEET_MS);
   const recent = usePoll(client.recent, RECENT_MS);
+  useReportFreshness(RECENT_MS, fleet, recent);
   return (
     <>
       <Banner errors={[fleet, recent, usage]} localNow={localNow} />
-      <main className="layout">
+      <div className="layout">
         {fleet.data ? (
           <Fleet fleet={fleet.data} now={nowOf(fleet, localNow)} />
         ) : (
@@ -80,7 +76,23 @@ function FleetView({
         ) : (
           <Loading name="Recently" area="recent" />
         )}
-      </main>
+      </div>
+    </>
+  );
+}
+
+function UsageView({ usage, localNow }: { usage: PollState<UsageResponse>; localNow: number }) {
+  useReportFreshness(USAGE_MS, usage);
+  return (
+    <>
+      <Banner errors={[usage]} localNow={localNow} />
+      <div>
+        {usage.data ? (
+          <Usage usage={usage.data} now={nowOf(usage, localNow)} />
+        ) : (
+          <Loading name="Usage" area="usage" />
+        )}
+      </div>
     </>
   );
 }
@@ -103,32 +115,30 @@ export function AppScreen({
   localNow: number;
 }) {
   const usage = usePoll(client.usage, USAGE_MS);
+  const [theme, setTheme] = useTheme();
+  const [freshness, setFreshness] = useState<PageFreshness | null>(null);
   return (
-    <div className="page">
-      <header className="top">
-        <h1>Lightbooth</h1>
-        <Nav view={view} />
-      </header>
-      {view === "status" ? (
-        <StatusView client={client} localNow={localNow} />
-      ) : view === "usage" ? (
-        <>
-          <Banner errors={[usage]} localNow={localNow} />
-          <main>
-            {usage.data ? (
-              <Usage usage={usage.data} now={nowOf(usage, localNow)} />
-            ) : (
-              <Loading name="Usage" area="usage" />
-            )}
-          </main>
-        </>
-      ) : view === "prs" ? (
-        <PullsView client={client} localNow={localNow} />
-      ) : view === "clock" ? (
-        <ClockView client={client} localNow={localNow} />
-      ) : (
-        <FleetView client={client} localNow={localNow} usage={usage} />
-      )}
-    </div>
+    <FreshnessContext value={setFreshness}>
+      <AppBar
+        tabs={TABS}
+        current={view}
+        theme={theme}
+        onTheme={setTheme}
+        freshness={freshness ? <Freshness {...freshness} now={localNow} /> : null}
+      />
+      <main className="ui-page">
+        {view === "status" ? (
+          <StatusView client={client} localNow={localNow} />
+        ) : view === "usage" ? (
+          <UsageView usage={usage} localNow={localNow} />
+        ) : view === "prs" ? (
+          <PullsView client={client} localNow={localNow} />
+        ) : view === "clock" ? (
+          <ClockView client={client} localNow={localNow} />
+        ) : (
+          <FleetView client={client} localNow={localNow} usage={usage} />
+        )}
+      </main>
+    </FreshnessContext>
   );
 }

@@ -11,11 +11,10 @@ function ScreenInstance({ view, state }: { view: View; state: State }) {
   const client = useMemo(() => fixtureClient(state), [state]);
   const [currentView, setCurrentView] = useState(view);
   useEffect(() => {
-    const hash = view === "fleet" ? "" : `#${view}`;
     window.history.replaceState(
       null,
       "",
-      `${window.location.pathname}${window.location.search}${hash}`,
+      `${window.location.pathname}${window.location.search}#${view}`,
     );
     const onHash = () => setCurrentView(viewOf(window.location.hash));
     window.addEventListener("hashchange", onHash);

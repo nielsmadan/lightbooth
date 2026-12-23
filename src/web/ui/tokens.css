@@ -1,0 +1,50 @@
+:root {
+  color-scheme: light dark;
+
+  --bg: light-dark(#f3f4f6, #0e1014);
+  --surface: light-dark(#ffffff, #161920);
+  --surface-2: light-dark(#f7f8fa, #1d212a);
+  --border: light-dark(#dde1e7, #2a2f3a);
+  --text: light-dark(#15171b, #e9ebef);
+  --text-muted: light-dark(#59616d, #98a0ae);
+  --text-faint: light-dark(#676f7b, #838b99);
+  --attention: light-dark(#855900, #f5a524);
+  --attention-bg: light-dark(#fff4e0, rgb(245 165 36 / 0.12));
+  --attention-solid: #f5a524;
+  --on-attention: #1c1303;
+  --link: light-dark(#1f5fd1, #7fb0ff);
+  --ok: light-dark(#0f7043, #3ccf8e);
+  --warn: light-dark(#b53a08, #fb7c4a);
+  --bad: light-dark(#b8143c, #f8708a);
+  --neutral: var(--text-muted);
+  --shadow: 0 1px 2px light-dark(rgb(0 0 0 / 0.05), transparent);
+
+  --font: system-ui, sans-serif;
+  --mono: ui-monospace, monospace;
+  --size-12: 0.75rem;
+  --size-13: 0.8125rem;
+  --size-14: 0.875rem;
+  --size-16: 1rem;
+  --size-20: 1.25rem;
+  --size-32: 2rem;
+
+  --space-4: 4px;
+  --space-8: 8px;
+  --space-12: 12px;
+  --space-16: 16px;
+  --space-24: 24px;
+  --space-32: 32px;
+
+  --radius-card: 10px;
+  --radius-control: 6px;
+  --radius-pill: 999px;
+  --page-width: 1280px;
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+}

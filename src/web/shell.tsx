@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { createContext, useContext, useEffect, useState } from "react";
 import { describeError } from "./api";
 import { ago, serverNow } from "./time";
 import type { PollState } from "./usePoll";
@@ -28,6 +28,23 @@ export function useLocalNow(): number {
     };
   }, []);
   return localNow;
+}
+
+export interface PageFreshness {
+  receivedAt: number;
+  intervalMs: number;
+}
+
+export const FreshnessContext = createContext<(freshness: PageFreshness | null) => void>(() => {});
+
+export function useReportFreshness(intervalMs: number, ...states: PollState<unknown>[]): void {
+  const report = useContext(FreshnessContext);
+  const received = states.flatMap(({ receivedAt }) => (receivedAt === null ? [] : [receivedAt]));
+  const oldest = received.length > 0 ? Math.min(...received) : null;
+  useEffect(() => {
+    report(oldest === null ? null : { receivedAt: oldest, intervalMs });
+    return () => report(null);
+  }, [report, oldest, intervalMs]);
 }
 
 export function Banner({ errors, localNow }: { errors: PollState<unknown>[]; localNow: number }) {
