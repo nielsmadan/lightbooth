@@ -258,11 +258,13 @@ const section = (name: string) =>
   screen.getByRole("heading", { name, level: 2 }).closest("section") as HTMLElement;
 
 describe("viewOf", () => {
-  test("maps supported hashes and falls back to Fleet", () => {
+  test("maps supported hashes and falls back to Home", () => {
     expect(viewOf("#clock")).toBe("clock");
     expect(viewOf("#usage")).toBe("usage");
-    expect(viewOf("")).toBe("fleet");
-    expect(viewOf("#other")).toBe("fleet");
+    expect(viewOf("#fleet")).toBe("fleet");
+    expect(viewOf("#home")).toBe("home");
+    expect(viewOf("")).toBe("home");
+    expect(viewOf("#other")).toBe("home");
   });
 });
 
@@ -286,7 +288,7 @@ describe("Clock view navigation", () => {
     render(<App />);
     await screen.findByText("slimemold 0.2.0 (abc1234)");
     await act(async () => {
-      window.location.hash = "";
+      window.location.hash = "#fleet";
       window.dispatchEvent(new HashChangeEvent("hashchange"));
     });
     expect(await screen.findByRole("heading", { name: "Alive" })).toBeTruthy();

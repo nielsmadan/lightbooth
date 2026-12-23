@@ -4,6 +4,7 @@ import type { Tone } from "./tone";
 interface StatProps {
   value: ReactNode;
   label: string;
+  href?: string;
   tone?: Exclude<Tone, "neutral" | "info">;
   unknownHint?: string;
 }
@@ -17,13 +18,21 @@ export function Unknown({ hint = "Not known" }: { hint?: string }) {
   );
 }
 
-export function Stat({ value, label, tone, unknownHint }: StatProps) {
+export function Stat({ value, label, href, tone, unknownHint }: StatProps) {
   const unknown = value === null || value === undefined;
-  return (
-    <div className="ui-stat" data-tone={unknown ? undefined : tone}>
-      <span className="ui-stat-value">{unknown ? <Unknown hint={unknownHint} /> : value}</span>
+  const content = (
+    <>
+      <span className="ui-stat-value">{unknown ? <Unknown hint={unknownHint} /> : value}</span>{" "}
       <span className="ui-stat-label">{label}</span>
-    </div>
+    </>
+  );
+  const shared = { className: "ui-stat", "data-tone": unknown ? undefined : tone };
+  return href ? (
+    <a href={href} {...shared}>
+      {content}
+    </a>
+  ) : (
+    <div {...shared}>{content}</div>
   );
 }
 

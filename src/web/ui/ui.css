@@ -327,6 +327,23 @@ a {
   font-size: var(--size-12);
 }
 
+a.ui-stat {
+  color: inherit;
+  text-decoration: none;
+}
+
+a.ui-stat:hover .ui-stat-label {
+  color: var(--link);
+  text-decoration: underline;
+}
+
+.ui-output {
+  margin: 0;
+  color: var(--text-muted);
+  font: var(--size-12) / 1.5 var(--mono);
+  white-space: pre-wrap;
+}
+
 .ui-pill {
   display: inline-block;
   max-width: 100%;
@@ -580,6 +597,16 @@ a {
 
   .ui-page {
     padding-top: var(--space-16);
+  }
+
+  .ui-stats {
+    column-gap: var(--space-16);
+  }
+
+  .ui-pagehead .ui-stats {
+    display: grid;
+    flex: 1 1 100%;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .ui-grid {

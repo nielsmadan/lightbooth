@@ -55,6 +55,11 @@ const combine = (tallies: Tally[]): Tally => ({
 export const tallyText = ({ count, complete }: Tally): string =>
   complete ? `${count}` : count > 0 ? `${count}+` : "—";
 
+export const isUnknown = ({ count, complete }: Tally): boolean => count === 0 && !complete;
+
+export const knownText = (tally: Tally): string | null =>
+  isUnknown(tally) ? null : tallyText(tally);
+
 export const badgeText = (tally: Tally): string | null =>
   tally.count > 0 ? tallyText(tally) : null;
 

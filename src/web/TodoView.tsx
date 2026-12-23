@@ -4,13 +4,12 @@ import { type Row as PullEntry, reviewText, safePullUrl } from "./pullRows";
 import { Banner, nowOf, useReportFreshness } from "./shell";
 import { unixAgo } from "./time";
 import {
+  knownText,
   pullWord,
   selectTodo,
-  type Tally,
   type TodoPulls,
   type TodoTask,
   type TodoTasks,
-  tallyText,
   taskLink,
   taskWord,
   todoSummary,
@@ -31,13 +30,11 @@ import type { PollState } from "./usePoll";
 
 const POLL_MS = 30_000;
 
-const known = (tally: Tally) => (tally.complete || tally.count > 0 ? tallyText(tally) : null);
-
 function Pending({ failed }: { failed: boolean }) {
   return <EmptyState tick={false}>{failed ? "Could not be loaded" : "Loading…"}</EmptyState>;
 }
 
-function PullItem({ row: { pull, displayRepo }, now }: { row: PullEntry; now: number }) {
+export function PullItem({ row: { pull, displayRepo }, now }: { row: PullEntry; now: number }) {
   return (
     <Row
       title={pull.title}
@@ -79,7 +76,7 @@ function PullList({ pulls, now }: { pulls: TodoPulls; now: number }) {
   );
 }
 
-function TaskItem({ item: { task, owner }, now }: { item: TodoTask; now: number }) {
+export function TaskItem({ item: { task, owner }, now }: { item: TodoTask; now: number }) {
   const link = taskLink(task.link);
   return (
     <Row
@@ -108,17 +105,21 @@ const taskItems = (items: TodoTask[], now: number) =>
     <TaskItem key={index} item={item} now={now} />
   ));
 
-function TaskList({ tasks, now }: { tasks: TodoTasks; now: number }) {
+export function TaskSource({ tasks }: { tasks: TodoTasks }) {
   if (tasks.status === "unconfigured")
     return <EmptyState tick={false}>Tasks are not configured</EmptyState>;
-  if (!tasks.complete)
-    return (
-      <SourceError
-        source="Task"
-        command="slimemold work"
-        message={`Task source status: ${tasks.status}`}
-      />
-    );
+  if (tasks.status === "ok") return null;
+  return (
+    <SourceError
+      source="Task"
+      command="slimemold work"
+      message={`Task source status: ${tasks.status}`}
+    />
+  );
+}
+
+function TaskList({ tasks, now }: { tasks: TodoTasks; now: number }) {
+  if (tasks.status !== "ok") return <TaskSource tasks={tasks} />;
   if (tasks.listed === 0) return <EmptyState>Nothing waiting for you</EmptyState>;
   return (
     <>
@@ -157,7 +158,7 @@ export function TodoView({
         summary={todoSummary(todo, loading)}
         stats={
           <Stat
-            value={known(todo.total)}
+            value={knownText(todo.total)}
             label="Waiting for you"
             tone={todo.total.count > 0 ? "attention" : undefined}
             unknownHint={loading ? "Still loading" : "Sources unreadable"}
@@ -167,7 +168,7 @@ export function TodoView({
       <CardGrid>
         <Card
           title="Pull requests for you"
-          count={known(todo.pulls)}
+          count={knownText(todo.pulls)}
           action={{ href: "#prs", label: "Open PRs" }}
         >
           {pulls.data ? (
@@ -180,7 +181,7 @@ export function TodoView({
         </Card>
         <Card
           title="Decisions and tasks for you"
-          count={todo.tasks.status === "unconfigured" ? undefined : known(todo.tasks)}
+          count={todo.tasks.status === "unconfigured" ? undefined : knownText(todo.tasks)}
           action={{ href: "#status", label: "Open Status" }}
           footer={count > listed ? `Showing ${listed} of ${count}` : undefined}
         >

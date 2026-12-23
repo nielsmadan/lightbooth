@@ -1,8 +1,12 @@
 // @vitest-environment jsdom
 import { act, cleanup, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { FleetResponse, RecentResponse, UsageResponse } from "../../src/shared/api";
 import { App } from "../../src/web/App";
+
+beforeEach(() => {
+  window.history.replaceState(null, "", "/#fleet");
+});
 
 afterEach(() => {
   cleanup();
@@ -171,7 +175,7 @@ describe("App poll intervals", () => {
       });
       expect(counts.usage).toBe(1);
       await act(async () => {
-        window.location.hash = "";
+        window.location.hash = "#fleet";
         window.dispatchEvent(new HashChangeEvent("hashchange"));
       });
       expect(counts.usage).toBe(1);
