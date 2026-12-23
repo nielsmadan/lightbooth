@@ -49,12 +49,12 @@ describe("app shell", () => {
     ]);
   });
 
-  test("routes each tab's hash and falls back to Fleet", () => {
+  test("routes each tab's hash and falls back to Home", () => {
     expect(["#fleet", "#prs", "", "#example"].map(viewOf)).toEqual([
       "fleet",
       "prs",
-      "fleet",
-      "fleet",
+      "home",
+      "home",
     ]);
   });
 

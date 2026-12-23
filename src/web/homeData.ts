@@ -1,0 +1,178 @@
+import type {
+  ClockResponse,
+  FleetResponse,
+  Open,
+  Phase,
+  PullsResponse,
+  QuotaWindow,
+  SessionView,
+  StewardView,
+  WorkResponse,
+} from "../shared/api";
+import { forYou, hasUnreadRepos, isActive, pullRows, type Row } from "./pullRows";
+import { isUnknown, type Tally, type Todo, type TodoTask, tallyText } from "./todo";
+
+const DAY_MS = 86_400_000;
+const UNKNOWN: Tally = { count: 0, complete: false };
+
+const newestFirst = (a: number, b: number) => b - a;
+
+export function blockedTasks(part: WorkResponse["work"] | null): Tally {
+  if (!part?.ok) return UNKNOWN;
+  const { owners, unowned, sources } = part.data;
+  const counts = [...owners.map((owner) => owner.counts.blocked), unowned.counts.blocked];
+  return {
+    count: counts.reduce<number>((sum, count) => sum + (count ?? 0), 0),
+    complete: sources.tasks?.status === "ok" && counts.every((count) => count !== null),
+  };
+}
+
+export interface PullCounts {
+  open: Tally;
+  others: Tally;
+  merged: Tally;
+}
+
+export function pullCounts(part: PullsResponse["pulls"] | null, now: number): PullCounts {
+  if (!part?.ok) return { open: UNKNOWN, others: UNKNOWN, merged: UNKNOWN };
+  const rows = pullRows(part.data);
+  const complete = !hasUnreadRepos(part.data, part.warnings);
+  const tally = (matches: (row: Row) => boolean): Tally => ({
+    count: rows.filter(matches).length,
+    complete,
+  });
+  return {
+    open: tally(isActive),
+    others: tally((row) => isActive(row) && !forYou(row.pull, part.data.maintainer)),
+    merged: tally(
+      ({ pull }) =>
+        pull.state === "merged" && pull.mergedAt !== null && pull.mergedAt * 1000 > now - DAY_MS,
+    ),
+  };
+}
+
+type SessionState = "working" | "idle" | "notRunning" | "other";
+
+export interface RecentSession {
+  name: string;
+  session: SessionView;
+}
+
+export interface SessionCounts {
+  total: Tally;
+  working: Tally;
+  idle: Tally;
+  notRunning: Tally;
+  other: Tally;
+  recent: RecentSession[];
+}
+
+const phaseState = (phase: Open<Phase>): SessionState =>
+  phase === "working" ? "working" : phase === "idle" ? "idle" : "other";
+
+function stewardState({ session, bindingState }: StewardView): SessionState {
+  if (session) return phaseState(session.phase);
+  return bindingState === null || bindingState === "failed" ? "notRunning" : "other";
+}
+
+export function sessionCounts(fleet: FleetResponse | null): SessionCounts {
+  const stewards = fleet?.stewards.ok ? fleet.stewards.data : [];
+  const others = fleet?.otherSessions.ok ? fleet.otherSessions.data : [];
+  const complete =
+    fleet !== null &&
+    [fleet.stewards, fleet.otherSessions].every((part) => part.ok && part.warnings.length === 0);
+  const states = [...stewards.map(stewardState), ...others.map(({ phase }) => phaseState(phase))];
+  const tally = (state: SessionState): Tally => ({
+    count: states.filter((other) => other === state).length,
+    complete,
+  });
+  const named: RecentSession[] = [
+    ...stewards.flatMap(({ name, session }) => (session ? [{ name, session }] : [])),
+    ...others.map((session) => ({ name: session.title ?? "Untitled session", session })),
+  ];
+  return {
+    total: { count: states.length, complete },
+    working: tally("working"),
+    idle: tally("idle"),
+    notRunning: tally("notRunning"),
+    other: tally("other"),
+    recent: named
+      .toSorted((a, b) =>
+        newestFirst(Date.parse(a.session.observedAt), Date.parse(b.session.observedAt)),
+      )
+      .slice(0, 3),
+  };
+}
+
+export interface ClockFailure {
+  job: string;
+  at: number;
+  message: string;
+}
+
+export interface ClockSummary {
+  healthy: boolean | null;
+  lastTick: number | null;
+  failure: ClockFailure | null;
+  held: boolean;
+}
+
+export function clockSummary(clock: ClockResponse | null): ClockSummary {
+  const jobs = clock?.health.ok ? clock.health.data.jobs : [];
+  const runs = jobs.flatMap(({ lastRunAt }) => (lastRunAt === null ? [] : [lastRunAt]));
+  const failures = jobs.flatMap(({ name, lastError, failedRuns }): ClockFailure[] => [
+    ...(lastError ? [{ job: name, ...lastError }] : []),
+    ...(failedRuns ?? []).map(({ startedAt, exit }) => ({
+      job: name,
+      at: startedAt,
+      message: `Exit ${exit}`,
+    })),
+  ]);
+  const decision = clock?.pause.ok ? clock.pause.data.decision : null;
+  return {
+    healthy: jobs.length > 0 ? jobs.every((job) => job.healthy) : null,
+    lastTick: runs.length > 0 ? Math.max(...runs) : null,
+    failure: failures.toSorted((a, b) => newestFirst(a.at, b.at))[0] ?? null,
+    held: decision === "paused" || decision === "unavailable",
+  };
+}
+
+export type WaitingItem =
+  | { kind: "pull"; at: number | null; row: Row }
+  | { kind: "task"; at: number | null; item: TodoTask };
+
+export function oldestWaiting({ pulls, tasks }: Todo, limit = 5): WaitingItem[] {
+  const items: WaitingItem[] = [
+    ...pulls.rows.map((row) => ({ kind: "pull" as const, at: row.pull.updatedAt, row })),
+    ...tasks.open.map((item) => ({ kind: "task" as const, at: item.task.updatedAt, item })),
+  ];
+  return items
+    .toSorted((a, b) => (a.at ?? Number.MAX_VALUE) - (b.at ?? Number.MAX_VALUE))
+    .slice(0, limit);
+}
+
+export const fullestQuota = (quotas: readonly QuotaWindow[]): QuotaWindow | null =>
+  quotas.toSorted((a, b) => b.usedPercent - a.usedPercent)[0] ?? null;
+
+function waitingText(todo: Tally): string {
+  if (isUnknown(todo)) return "can't tell what waits for you";
+  if (todo.count === 0) return "nothing waits for you";
+  return todo.count === 1 && todo.complete
+    ? "1 thing waits for you"
+    : `${tallyText(todo)} things wait for you`;
+}
+
+function workingText(working: Tally): string {
+  if (isUnknown(working)) return "sessions unknown";
+  return `${tallyText(working)} ${working.count === 1 && working.complete ? "session" : "sessions"} working`;
+}
+
+function clockText({ healthy, held }: ClockSummary): string {
+  const health = healthy === null ? "clock unknown" : healthy ? "clock healthy" : "clock unhealthy";
+  return held ? `${health}, starts held` : health;
+}
+
+export function homeSummary(todo: Tally, working: Tally, clock: ClockSummary): string {
+  const text = [waitingText(todo), workingText(working), clockText(clock)].join(" · ");
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}

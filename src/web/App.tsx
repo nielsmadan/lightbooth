@@ -3,6 +3,7 @@ import type { UsageResponse } from "../shared/api";
 import { type Client, createClient } from "./api";
 import { ClockView } from "./Clock";
 import { Fleet } from "./Fleet";
+import { HomeView } from "./Home";
 import { PullsView } from "./Pulls";
 import { Recent } from "./Recent";
 import { StatusView } from "./Status";
@@ -30,6 +31,7 @@ const WORK_MS = 30_000;
 const WORK_TIMEOUT_MS = 45_000;
 
 const TABS = [
+  { id: "home", label: "Home" },
   { id: "todo", label: "Todo" },
   { id: "status", label: "Status" },
   { id: "prs", label: "PRs" },
@@ -40,7 +42,7 @@ const TABS = [
 
 export type View = (typeof TABS)[number]["id"];
 
-const DEFAULT_VIEW: View = "fleet";
+const DEFAULT_VIEW: View = "home";
 
 export function viewOf(hash: string): View {
   return TABS.find((tab) => hash === `#${tab.id}`)?.id ?? DEFAULT_VIEW;
@@ -146,8 +148,10 @@ export function AppScreen({
           <PullsView client={client} localNow={localNow} />
         ) : view === "clock" ? (
           <ClockView client={client} localNow={localNow} />
-        ) : (
+        ) : view === "fleet" ? (
           <FleetView client={client} localNow={localNow} usage={usage} />
+        ) : (
+          <HomeView client={client} localNow={localNow} pulls={pulls} work={work} usage={usage} />
         )}
       </main>
     </FreshnessContext>

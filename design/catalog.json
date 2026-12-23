@@ -33,6 +33,21 @@
       "gaps": []
     },
     {
+      "id": "home",
+      "sources": ["src/web/App.tsx", "src/web/Home.tsx", "src/web/homeData.ts"],
+      "stories": [
+        "views-home--populated",
+        "views-home--all-clear",
+        "views-home--sources-failing",
+        "views-home--partly-read",
+        "views-home--first-load",
+        "views-home--usage-paused",
+        "views-home--long-content",
+        "views-home--phone"
+      ],
+      "gaps": ["Unhealthy clock and held starts", "Failed requests to Lightbooth itself"]
+    },
+    {
       "id": "todo",
       "sources": ["src/web/App.tsx", "src/web/TodoView.tsx", "src/web/todo.ts"],
       "stories": [
