@@ -1,7 +1,8 @@
 import type { ReactNode } from "react";
 import type { Sourced, SourceName } from "../shared/api";
+import { plural } from "./pills";
 import { ago } from "./time";
-import { SourceError } from "./ui";
+import { Disclosure, SourceError } from "./ui";
 
 const SOURCE_LABELS: Record<SourceName, string> = {
   slimemold: "Slime Mold",
@@ -10,6 +11,26 @@ const SOURCE_LABELS: Record<SourceName, string> = {
   hooklinesinker: "Hooklinesinker",
   ringleader: "Ringleader",
 };
+
+export function Warnings({ warnings }: { warnings: string[] }) {
+  if (warnings.length === 0) return null;
+  return (
+    <Disclosure
+      summary={
+        <span className="ui-warn-text">
+          Data may be incomplete ({plural(warnings.length, "warning")})
+        </span>
+      }
+    >
+      <ul className="ui-warnings">
+        {warnings.map((warning, index) => (
+          // biome-ignore lint/suspicious/noArrayIndexKey: warnings are an ordered, static list
+          <li key={index}>{warning}</li>
+        ))}
+      </ul>
+    </Disclosure>
+  );
+}
 
 interface PartProps<T> {
   part: Sourced<T>;
@@ -20,6 +41,7 @@ interface PartProps<T> {
 export function Part<T>({ part, now, children }: PartProps<T>) {
   return (
     <div className="ui-part">
+      <Warnings warnings={part.warnings} />
       {part.ok ? (
         <>
           {part.stale ? (
@@ -39,14 +61,6 @@ export function Part<T>({ part, now, children }: PartProps<T>) {
           message={part.error.message}
         />
       )}
-      {part.warnings.length > 0 ? (
-        <ul className="warnings">
-          {part.warnings.map((warning, index) => (
-            // biome-ignore lint/suspicious/noArrayIndexKey: warnings are an ordered, static list
-            <li key={index}>{warning}</li>
-          ))}
-        </ul>
-      ) : null}
     </div>
   );
 }

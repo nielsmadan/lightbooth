@@ -25,11 +25,12 @@ function TabCount({ count }: { count: Tab["count"] }) {
   );
 }
 
-function TabLink({ tab, current }: { tab: Tab; current: boolean }) {
+function TabLink({ tab, current, counts }: { tab: Tab; current: boolean; counts: string }) {
   const link = useRef<HTMLAnchorElement>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a badge that appears moves the current tab
   useEffect(() => {
     if (current) link.current?.scrollIntoView?.({ block: "nearest", inline: "center" });
-  }, [current]);
+  }, [current, counts]);
   return (
     <a
       ref={link}
@@ -44,6 +45,7 @@ function TabLink({ tab, current }: { tab: Tab; current: boolean }) {
 }
 
 export function AppBar({ tabs, current, freshness, theme, onTheme }: AppBarProps) {
+  const counts = tabs.map((tab) => tab.count).join();
   const next = nextTheme(theme);
   const label = `Theme: ${theme}. Switch to ${next}`;
   return (
@@ -52,7 +54,7 @@ export function AppBar({ tabs, current, freshness, theme, onTheme }: AppBarProps
         <span className="ui-brand">Lightbooth</span>
         <nav className="ui-tabs" aria-label="Views">
           {tabs.map((tab) => (
-            <TabLink key={tab.id} tab={tab} current={tab.id === current} />
+            <TabLink key={tab.id} tab={tab} current={tab.id === current} counts={counts} />
           ))}
         </nav>
         <div className="ui-appbar-side">

@@ -1,126 +1,131 @@
 import type { Pull, PullsSnapshot } from "../shared/api";
 import type { Client } from "./api";
 import { Part } from "./Part";
+import { plural } from "./pills";
 import {
   forYou,
   hasUnreadRepos,
   isActive,
+  type Row as PullEntry,
   pullRows,
-  type Row,
   reviewText,
   safePullUrl,
 } from "./pullRows";
 import { Banner, Loading, nowOf, useReportFreshness } from "./shell";
 import { ago, unixIso } from "./time";
+import { knownText, tallyText } from "./todo";
+import {
+  Card,
+  CardGrid,
+  Disclosure,
+  EmptyState,
+  PageHeader,
+  Pill,
+  Row,
+  RowList,
+  Stat,
+  type Tone,
+} from "./ui";
 import { usePoll } from "./usePoll";
 
 const age = (at: number | null, now: number) =>
-  at === null || !Number.isFinite(at) || Math.abs(at) > 8640000000000
-    ? "unknown time"
-    : ago(unixIso(at), now);
+  at === null || !Number.isFinite(at) || Math.abs(at) > 8640000000000 ? "—" : ago(unixIso(at), now);
 const ranks = ["conflict", "checks", "reviewer", "author", "merge", "nobody", "nothing"];
 
-function waiting(pull: Pull): string {
+const personText = (who: string | null, maintainer: string | null, missing: string) =>
+  who === null ? missing : who === maintainer ? "you" : who;
+
+function waiting(pull: Pull, maintainer: string | null): string {
   const { kind, who } = pull.waitingFor;
-  const person = who ?? "unknown";
+  const person = personText(who, maintainer, "unknown");
   if (kind === "maintainer") return "Your review";
   if (kind === "reviewer") return `Review by ${person}`;
   if (kind === "checks") return `Checks ${pull.checks}`;
   if (kind === "conflict") return `Merge conflict · ${person}`;
-  if (kind === "author") return `${person} to act`;
+  if (kind === "author") return `${person === "you" ? "You" : person} to act`;
   if (kind === "merge") return `Ready to merge · ${person}`;
   if (kind === "nobody") return "Unowned";
   return kind;
 }
 
-function Title({ pull, repo }: { pull: Pull; repo: string }) {
-  const url = safePullUrl(pull);
-  return url ? (
-    <a
-      href={url}
-      target="_blank"
-      rel="noopener noreferrer"
-      aria-label={`${pull.title} · ${repo} #${pull.number}`}
-    >
-      {pull.title}
-    </a>
-  ) : (
-    pull.title
+const WAITING_TONES: Partial<Record<string, Tone>> = { conflict: "bad", merge: "ok" };
+const CHECK_TONES: Partial<Record<string, Tone>> = { failing: "bad", running: "warn" };
+
+function WaitingPill({ pull, maintainer }: { pull: Pull; maintainer: string | null }) {
+  const { kind } = pull.waitingFor;
+  const tone = forYou(pull, maintainer)
+    ? "attention"
+    : kind === "checks"
+      ? CHECK_TONES[pull.checks]
+      : WAITING_TONES[kind];
+  return <Pill tone={tone}>{waiting(pull, maintainer)}</Pill>;
+}
+
+function Reviewed({ pull }: { pull: Pull }) {
+  const notes = [
+    pull.answers.maintainer === true ? (["For you:", pull.maintainerText] as const) : null,
+    pull.answers.lookCloser === true ? (["Look closer:", pull.lookCloserText] as const) : null,
+  ];
+  return notes.map((note) =>
+    note?.[1] ? (
+      <div key={note[0]}>
+        <strong>{note[0]}</strong> {reviewText(note[1])}
+      </div>
+    ) : null,
   );
 }
 
-function Reviewed({ pull, maintainer }: { pull: Pull; maintainer: string | null }) {
-  return (
-    <>
-      {pull.answers.maintainer === true && pull.maintainerText !== null ? (
-        <span className="pull-review">
-          <strong>For {maintainer ?? "maintainer"}:</strong> {reviewText(pull.maintainerText)}
-        </span>
-      ) : null}
-      {pull.answers.lookCloser === true && pull.lookCloserText !== null ? (
-        <span className="pull-review">
-          <strong>Look closer:</strong> {reviewText(pull.lookCloserText)}
-        </span>
-      ) : null}
-    </>
-  );
-}
+const STATE_LABELS: Partial<Record<string, string>> = { draft: "Draft", open: "" };
 
 export function PullRow({
   row,
   now,
   maintainer,
-  terminal = false,
+  notes = [],
 }: {
-  row: Row;
+  row: PullEntry;
   now: number;
   maintainer: string | null;
-  terminal?: boolean;
+  notes?: string[];
 }) {
   const { pull, displayRepo } = row;
-  const timestamp =
-    pull.state === "merged"
-      ? pull.mergedAt
-      : pull.state === "closed"
-        ? pull.closedAt
-        : pull.updatedAt;
-  const verb = pull.state === "merged" ? "merged" : pull.state === "closed" ? "closed" : "updated";
-  if (terminal)
-    return (
-      <li className="pull-terminal">
-        <Title pull={pull} repo={displayRepo} />{" "}
-        <span className="muted">
-          · {displayRepo} · #{pull.number} · {pull.agent ?? "none"} · {verb} {age(timestamp, now)}{" "}
-          by {pull.state === "closed" ? (pull.closedBy ?? "unknown") : (pull.mergedBy ?? "unknown")}
-          {pull.state === "closed" && pull.closingComment
-            ? ` · ${pull.closingComment.slice(0, 300)}`
-            : ""}
-        </span>{" "}
-        <Reviewed pull={pull} maintainer={maintainer} />
-      </li>
-    );
+  const { state } = pull;
+  const closed = state === "merged" || state === "closed";
+  const verb = closed ? state : "updated";
+  const at =
+    state === "merged" ? pull.mergedAt : state === "closed" ? pull.closedAt : pull.updatedAt;
+  const by = state === "merged" ? pull.mergedBy : pull.closedBy;
   return (
-    <li className="pull-row">
-      <div className="pull-heading">
-        <strong className="pull-title">
-          <Title pull={pull} repo={displayRepo} />
-        </strong>
-        <span className={`pull-badge${forYou(pull, maintainer) ? " pull-badge-you" : ""}`}>
-          {waiting(pull)}
-        </span>
-      </div>
-      <div className="pull-meta">
-        {displayRepo} · #{pull.number} · {pull.agent ?? "none"}
-        {pull.state === "draft"
-          ? " · Draft"
-          : pull.state !== "open"
-            ? ` · State: ${pull.state}`
-            : ""}
-        {["passing", "failing", "running"].includes(pull.checks) ? ` · checks ${pull.checks}` : ""}
-        {pull.conflict === true ? " · conflict" : ""} · {verb} {age(timestamp, now)}
-      </div>
-      <Reviewed pull={pull} maintainer={maintainer} />
-    </li>
+    <Row
+      title={pull.title}
+      href={safePullUrl(pull)}
+      linkLabel={`${pull.title} · ${displayRepo} #${pull.number}`}
+      pill={closed ? null : <WaitingPill pull={pull} maintainer={maintainer} />}
+      age={`${verb} ${age(at, now)}`}
+      meta={[
+        <code key="repo" className="ui-mono">
+          {displayRepo}
+        </code>,
+        `#${pull.number}`,
+        pull.agent ?? "no agent",
+        closed
+          ? `${verb} by ${personText(by, maintainer, "—")}`
+          : (STATE_LABELS[state] ?? `State: ${state}`),
+        pull.waitingFor.kind !== "checks" && ["passing", "failing", "running"].includes(pull.checks)
+          ? `checks ${pull.checks}`
+          : null,
+        pull.conflict === true && pull.waitingFor.kind !== "conflict" ? "conflict" : null,
+        ...notes,
+      ]}
+      extra={
+        <>
+          {state === "closed" && pull.closingComment ? (
+            <div>{pull.closingComment.slice(0, 300)}</div>
+          ) : null}
+          <Reviewed pull={pull} />
+        </>
+      }
+    />
   );
 }
 
@@ -159,75 +164,87 @@ function Pulls({
   const empty = unread
     ? "No recorded pull requests; repository coverage may be incomplete."
     : "No pull requests.";
-  const list = (items: Row[], terminal = false) =>
+  const list = (items: PullEntry[], none = <EmptyState tick={false}>{empty}</EmptyState>) =>
     items.length ? (
-      <ul className="plain">
+      <RowList>
         {items.map((row) => (
           <PullRow
             key={`${row.repo}#${row.pull.number}`}
             row={row}
             now={now}
             maintainer={snapshot.maintainer}
-            terminal={terminal}
           />
         ))}
-      </ul>
+      </RowList>
     ) : (
-      <p className="muted">{empty}</p>
+      none
     );
+  const closed = rows
+    .filter(({ pull }) => pull.state === "closed")
+    .toSorted((a, b) => (b.pull.closedAt ?? 0) - (a.pull.closedAt ?? 0));
+  const merged = rows
+    .filter(({ pull }) => pull.state === "merged")
+    .toSorted((a, b) => (b.pull.mergedAt ?? 0) - (a.pull.mergedAt ?? 0));
+  const known = (items: PullEntry[]) => knownText({ count: items.length, complete: !unread });
+  const repoCount = plural(snapshot.repos.length, "repository", "repositories");
   return (
     <>
-      <details
-        className="pull-repos"
-        open={unread || undefined}
-        onToggle={(event) => {
-          if (unread) event.currentTarget.open = true;
-        }}
-      >
-        <summary aria-disabled={unread || undefined}>
-          Repositories ({snapshot.repos.length})
-          {unread ? " · incomplete" : oldest === null ? "" : ` · oldest read ${age(oldest, now)}`}
-        </summary>
-        <ul className="plain">
-          {snapshot.repos.map((repo) => (
-            <li key={repo.repo}>
-              {repo.repo}: {repo.readAt === null || !repo.complete ? "unread · " : ""}
-              {repo.readAt === null ? "never read" : age(repo.readAt, now)}
-            </li>
-          ))}
-        </ul>
-      </details>
-      <section className="pull-group">
-        <h3>Waiting for you ({yours.length})</h3>
-        {list(yours)}
-      </section>
-      <section className="pull-group">
-        <h3>Waiting on others ({others.length})</h3>
+      <PageHeader
+        title="Pull requests"
+        summary={`${tallyText({ count: active.length, complete: !unread })} open across ${repoCount}${unread ? ", coverage is incomplete" : ""}`}
+        stats={
+          <>
+            <Stat
+              value={known(yours)}
+              label="Waiting for you"
+              tone={yours.length ? "attention" : undefined}
+            />
+            <Stat value={known(others)} label="Waiting on others" />
+          </>
+        }
+      />
+      <Card title="Waiting for you" count={known(yours)} attention={yours.length > 0}>
+        {list(yours, unread ? undefined : <EmptyState>Nothing waiting for you.</EmptyState>)}
+      </Card>
+      <Card title="Waiting on others" count={known(others)}>
         {list(others)}
-      </section>
+      </Card>
       {otherStates.length ? (
-        <section className="pull-group">
-          <h3>Other ({otherStates.length})</h3>
+        <Card title="Other" count={known(otherStates)}>
           {list(otherStates)}
-        </section>
+        </Card>
       ) : null}
-      {(["closed", "merged"] as const).map((state) => {
-        const group = rows
-          .filter(({ pull }) => pull.state === state)
-          .toSorted(
-            (a, b) =>
-              ((state === "closed" ? b.pull.closedAt : b.pull.mergedAt) ?? 0) -
-              ((state === "closed" ? a.pull.closedAt : a.pull.mergedAt) ?? 0),
-          );
-        return (
-          <details className="pull-history" key={state}>
-            <summary>
-              {state === "closed" ? "Closed" : "Merged"} ({group.length})
-            </summary>
-            {list(group, true)}
-          </details>
-        );
-      })}
+      <CardGrid>
+        <Card title="History" span={7}>
+          <Disclosure summary={`Closed (${closed.length})`}>{list(closed)}</Disclosure>
+          <Disclosure summary={`Merged (${merged.length})`}>{list(merged)}</Disclosure>
+        </Card>
+        <Card title="Coverage" span={5}>
+          <Disclosure
+            locked={unread}
+            summary={
+              unread ? (
+                <span className="ui-warn-text">{`Repositories (${snapshot.repos.length}) · incomplete`}</span>
+              ) : (
+                `Repositories (${snapshot.repos.length})${oldest === null ? "" : ` · oldest read ${age(oldest, now)}`}`
+              )
+            }
+          >
+            <RowList>
+              {snapshot.repos.map((repo) => (
+                <Row
+                  key={repo.repo}
+                  title={<code className="ui-mono">{repo.repo}</code>}
+                  pill={
+                    repo.readAt === null || !repo.complete ? <Pill tone="warn">Unread</Pill> : null
+                  }
+                  age={repo.readAt === null ? "never read" : age(repo.readAt, now)}
+                />
+              ))}
+            </RowList>
+          </Disclosure>
+        </Card>
+      </CardGrid>
     </>
   );
 }
@@ -238,24 +255,30 @@ export function PullsView({ client, localNow }: { client: Client; localNow: numb
   return (
     <>
       <Banner errors={[pulls]} localNow={localNow} />
-      <div>
-        {pulls.data ? (
-          <section>
-            <h2>Pull requests</h2>
-            <Part part={pulls.data.pulls} now={nowOf(pulls, localNow)}>
-              {(snapshot) => (
-                <Pulls
-                  snapshot={snapshot}
-                  now={nowOf(pulls, localNow)}
-                  warnings={pulls.data?.pulls.warnings ?? []}
-                />
-              )}
-            </Part>
-          </section>
-        ) : (
-          <Loading name="Pull requests" area="pulls" />
-        )}
-      </div>
+      {pulls.data?.pulls.ok ? (
+        <Part part={pulls.data.pulls} now={nowOf(pulls, localNow)}>
+          {(snapshot) => (
+            <Pulls
+              snapshot={snapshot}
+              now={nowOf(pulls, localNow)}
+              warnings={pulls.data?.pulls.warnings ?? []}
+            />
+          )}
+        </Part>
+      ) : (
+        <>
+          <PageHeader title="Pull requests" summary="Open work across the repositories" />
+          {pulls.data ? (
+            <Card title="Open pull requests">
+              <Part part={pulls.data.pulls} now={nowOf(pulls, localNow)}>
+                {() => null}
+              </Part>
+            </Card>
+          ) : (
+            <Loading name="Open pull requests" />
+          )}
+        </>
+      )}
     </>
   );
 }

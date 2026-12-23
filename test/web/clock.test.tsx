@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type {
   ClockLogEntry,
@@ -12,6 +12,9 @@ import type {
   LeftoverSessions,
 } from "../../src/shared/api";
 import { App, viewOf } from "../../src/web/App";
+import type { Client } from "../../src/web/api";
+import { ClockView } from "../../src/web/Clock";
+import { fixtureClient } from "../../src/web/stories/fixtures";
 import { clockTime, unixIso } from "../../src/web/time";
 
 const SERVER_TIME = "2026-01-01T12:00:00Z";
@@ -254,8 +257,16 @@ afterEach(() => {
   window.location.hash = "";
 });
 
-const section = (name: string) =>
-  screen.getByRole("heading", { name, level: 2 }).closest("section") as HTMLElement;
+const section = (name: string) => screen.getByRole("region", { name });
+
+const rowParts = (row: Element) => ({
+  title: row.querySelector(".ui-row-title")?.textContent,
+  pills: [...row.querySelectorAll(".ui-pill")].map((pill) => pill.textContent),
+  age: row.querySelector(".ui-row-age")?.textContent,
+  meta: [...row.querySelectorAll(".ui-row-meta > span")].map((item) => item.textContent),
+});
+
+const rowsIn = (box: HTMLElement) => [...box.querySelectorAll(".ui-row")].map(rowParts);
 
 describe("viewOf", () => {
   test("maps supported hashes and falls back to Home", () => {
@@ -291,7 +302,7 @@ describe("Clock view navigation", () => {
       window.location.hash = "#fleet";
       window.dispatchEvent(new HashChangeEvent("hashchange"));
     });
-    expect(await screen.findByRole("heading", { name: "Alive" })).toBeTruthy();
+    expect(await screen.findByRole("region", { name: "Stewards" })).toBeTruthy();
     expect(screen.getByRole("link", { name: "Fleet" }).getAttribute("aria-current")).toBe("page");
   });
 
@@ -317,27 +328,45 @@ describe("Clock health panel", () => {
     serve(defaultRoute());
     render(<App />);
     await screen.findByText("slimemold 0.2.0 (abc1234)");
-    const card = within(section("Clock health")).getByRole("article");
-    expect(within(card).getByText("unhealthy")).toBeTruthy();
-    expect(within(card).getByText("last run failed")).toBeTruthy();
+    const card = section("Jobs");
+    expect(rowsIn(card)).toEqual([
+      {
+        title: "tick",
+        pills: ["Unhealthy"],
+        age: "ran 2 min ago",
+        meta: ["last run failed", "last success 1 h ago"],
+      },
+    ]);
+    expect(card.querySelector("details")?.open).toBe(true);
     const value = (term: string) => within(card).getByText(term).nextElementSibling?.textContent;
-    expect(value("last run")).toBe("2 min ago");
-    expect(value("last success")).toBe("1 h ago");
-    expect(value("last error")).toBe("exit 1 2 min ago");
-    expect(value("launchd exit")).toBe("1");
-    expect(value("failed (24 h)")).toBe("1");
-    expect(value("missed slots")).toBe("2, newest 10 min ago");
-    expect(value("history gaps")).toBe("-");
+    expect(value("Last error")).toBe("exit 1, 2 min ago");
+    expect(value("Launchd exit")).toBe("1");
+    expect(value("Failed (24 h)")).toBe("1");
+    expect(value("Missed slots")).toBe("2, newest 10 min ago");
+    expect(value("History gaps")).toBe("—");
   });
 
   test("lists self-check results with their messages", async () => {
     serve(defaultRoute());
     render(<App />);
     await screen.findByText("slimemold 0.2.0 (abc1234)");
-    const items = within(section("Clock health"))
-      .getAllByRole("listitem")
-      .map((li) => li.textContent);
-    expect(items).toEqual(["passed binary_starts", "failed store_opens store missing"]);
+    expect(
+      rowsIn(section("Self-check")).map(({ title, pills, meta }) => [title, ...pills, ...meta]),
+    ).toEqual([
+      ["binary_starts", "Passed"],
+      ["store_opens", "Failed", "store missing"],
+    ]);
+  });
+
+  test("summarises problems in the header and leaves unreported leftovers unknown", async () => {
+    serve(defaultRoute());
+    render(<App />);
+    await screen.findByText("slimemold 0.2.0 (abc1234)");
+    const stat = (label: string) =>
+      screen.getByText(label, { selector: ".ui-stat-label" }).previousElementSibling?.textContent;
+    expect([stat("Unhealthy jobs"), stat("Failed self-checks"), stat("Leftover sessions")]).toEqual(
+      ["1", "1", "—Not reported in full"],
+    );
   });
 });
 
@@ -371,15 +400,8 @@ async function renderLeftovers(leftoverSessions: LeftoverSessions | undefined) {
   serve((url) => (url === "/api/clock" ? { ...body, health } : defaultRoute()(url)));
   render(<App />);
   await screen.findByText("slimemold 0.2.0 (abc1234)");
-  const heading = within(section("Clock health")).getByRole("heading", {
-    name: "Leftover sessions",
-  });
-  const block = [];
-  for (let node = heading.nextElementSibling; node && node.tagName !== "H3"; ) {
-    block.push(node);
-    node = node.nextElementSibling;
-  }
-  return block;
+  const cardBody = section("Leftover sessions").querySelector(".ui-card-body");
+  return [...(cardBody?.children ?? [])];
 }
 
 const texts = (nodes: Element[]) => nodes.map((node) => node.textContent);
@@ -393,18 +415,15 @@ describe("Leftover sessions", () => {
   test("a 0.3.0 server response without the field keeps every clock panel", async () => {
     const block = await renderLeftovers(undefined);
     expect(texts(block)).toEqual(["Not reported by this Lightbooth server."]);
-    const card = within(section("Clock health")).getByRole("article");
-    expect(within(card).getByText("last run failed")).toBeTruthy();
-    expect(within(section("Clock health")).getAllByRole("listitem")).toHaveLength(2);
-    expect(
-      within(section("Restarts and phases")).getByText("alpha", { selector: "td" }),
-    ).toBeTruthy();
-    expect(within(section("Runs and pause")).getAllByRole("row")).toHaveLength(3);
+    expect(within(section("Jobs")).getByText("last run failed")).toBeTruthy();
+    expect(rowsIn(section("Self-check"))).toHaveLength(2);
+    expect(rowsIn(section("Agents")).map(({ title }) => title)).toEqual(["alpha"]);
+    expect(rowsIn(section("Recent runs"))).toHaveLength(2);
   });
 
   test("an ok inventory with no findings is the only clear verdict", async () => {
     const block = await renderLeftovers(reported({}));
-    expect(texts(block)).toEqual(["No leftovers observed."]);
+    expect(texts(block)).toEqual(["✓No leftovers observed."]);
   });
 
   test("an unavailable inventory shows its issues as a coverage gap, not a clear verdict", async () => {
@@ -432,12 +451,14 @@ describe("Leftover sessions", () => {
     expect(items).toHaveLength(1);
     const value = (term: string) =>
       within(items[0] as HTMLElement).getByText(term).nextElementSibling?.textContent;
-    expect(items[0]?.textContent).toContain(
-      "alpha pi ended: the native process exited, another is still live",
-    );
-    expect(value("launch")).toBe("launch-1");
-    expect(value("session")).toBe("unknown");
-    expect(value("processes")).toBe("pid 2143 started 5 min ago");
+    expect(rowParts(items[0] as HTMLElement)).toMatchObject({
+      title: "alpha",
+      pills: ["Ended"],
+      meta: ["pi", "the native process exited, another is still live"],
+    });
+    expect(value("Launch")).toBe("launch-1");
+    expect(value("Session")).toBe("—");
+    expect(value("Processes")).toBe("pid 2143 started 5 min ago");
   });
 
   test("ok findings list each launch; an unknown reason or status shows as given", async () => {
@@ -461,12 +482,14 @@ describe("Leftover sessions", () => {
     );
     expect(block[0]?.textContent).toBe("Coverage gap: inventory example-status");
     const items = within(block[1] as HTMLElement).getAllByRole("listitem");
-    expect(items.map((item) => item.firstElementChild?.textContent)).toEqual([
-      "alpha pi duplicate: another launch holds the live binding",
-      "beta codex example-reason",
-    ]);
+    expect(items.map(rowParts).map(({ title, pills, meta }) => [title, ...pills, ...meta])).toEqual(
+      [
+        ["alpha", "Duplicate", "pi", "another launch holds the live binding"],
+        ["beta", "Example-reason", "codex"],
+      ],
+    );
     expect(
-      within(items[1] as HTMLElement).getByText("processes").nextElementSibling?.textContent,
+      within(items[1] as HTMLElement).getByText("Processes").nextElementSibling?.textContent,
     ).toBe("pid 1 started 1 min ago, pid 2 started 2 min ago");
   });
 
@@ -484,48 +507,107 @@ describe("Leftover sessions", () => {
   });
 });
 
-describe("Restarts and phases panel", () => {
+test("the header leaves leftovers unknown while an issue limits the inventory", async () => {
+  await renderLeftovers(reported({ issues: ["example_issue"] }));
+  const label = screen.getByText("Leftover sessions", { selector: ".ui-stat-label" });
+  expect(label.previousElementSibling?.textContent).toBe("—Not reported in full");
+});
+
+describe("Agents and triggers", () => {
   test("shows an unknown phase and the status warning", async () => {
     serve(defaultRoute());
     render(<App />);
-    await screen.findByText("alpha", { selector: "td" });
-    const box = section("Restarts and phases");
-    const row = within(box)
-      .getByText("alpha", { selector: "td" })
-      .closest("tr") as HTMLTableRowElement;
-    expect([...row.cells].map((c) => c.textContent)).toEqual([
-      "alpha",
-      "unknown",
-      "slot:alpha__1",
-      "5 min ago",
-    ]);
+    await screen.findByRole("region", { name: "Agents" });
+    const box = section("Agents");
+    expect(rowsIn(box)[0]).toEqual({
+      title: "alpha",
+      pills: ["Phase unknown"],
+      age: "5 min ago",
+      meta: ["slot:alpha__1"],
+    });
     expect(within(box).getByText("live inventory unavailable")).toBeTruthy();
   });
 
   test("lists triggers newest first and opens a trace with its actions and links", async () => {
     serve(defaultRoute());
     render(<App />);
-    const buttons = await screen.findAllByRole("button", { expanded: false });
-    expect(buttons.map((b) => b.textContent)).toEqual([
-      `${clockTime(unixIso(T - 100))} idle clock → alpha 1 action`,
-      `${clockTime(unixIso(T - 300))} schedule clock → alpha 2 actions`,
+    const card = await screen.findByRole("region", { name: "Recent triggers" });
+    expect(rowsIn(card)).toEqual([
+      {
+        title: "clock → alpha",
+        pills: [],
+        age: clockTime(unixIso(T - 100)),
+        meta: ["idle", "1 action"],
+      },
+      {
+        title: "clock → alpha",
+        pills: [],
+        age: clockTime(unixIso(T - 300)),
+        meta: ["schedule", "2 actions"],
+      },
     ]);
-    fireEvent.click(buttons[1] as HTMLElement);
-    await screen.findAllByText("sess-0002", { selector: "dd" });
+    fireEvent.click(within(card).getByText("schedule"));
+    const heading = await within(card).findByRole("heading", { name: "Actions 2" });
     expect(calls).toContain("/api/clock/trace/slot%3Aalpha__1");
-    const actions = screen
-      .getAllByRole("listitem")
-      .filter((li) => li.classList.contains("action-item"));
-    expect(actions.map((li) => li.querySelector("strong")?.textContent)).toEqual([
-      "phase",
-      "restart",
+    const actions = within(heading.parentElement as HTMLElement).getAllByRole("listitem");
+    expect(actions.map(rowParts).map(({ title, pills }) => [title, ...pills])).toEqual([
+      ["phase", "Pending"],
+      ["restart", "OK"],
     ]);
     expect(within(actions[0] as HTMLElement).getByText("bh_example_0001")).toBeTruthy();
-    const links = document.querySelector("dl.links") as HTMLElement;
-    const value = (term: string) => within(links).getByText(term).nextElementSibling?.textContent;
-    expect(value("bellhop sessions")).toBe("sess-0002");
-    expect(value("bellhop messages")).toBe("unavailable");
-    expect(value("callboard messages")).toBe("none");
+    const value = (term: string) => within(card).getByText(term).nextElementSibling?.textContent;
+    expect(value("Bellhop sessions")).toBe("sess-0002");
+    expect(value("Bellhop messages")).toBe("unavailable");
+    expect(value("Callboard messages")).toBe("none");
+  });
+
+  test("keeps one trace open at a time", async () => {
+    serve(defaultRoute());
+    render(<App />);
+    const card = await screen.findByRole("region", { name: "Recent triggers" });
+    fireEvent.click(within(card).getByText("schedule"));
+    await within(card).findByText("Bellhop sessions");
+    fireEvent.click(within(card).getByText("idle"));
+    await waitFor(() =>
+      expect(
+        [...card.querySelectorAll<HTMLDetailsElement>(".ui-row > details")].map(({ open }) => open),
+      ).toEqual([true, false]),
+    );
+  });
+
+  test("an open trigger stays in view when the list is short again", async () => {
+    render(<ClockView client={fixtureClient("long")} localNow={0} />);
+    const card = await screen.findByRole("region", { name: "Recent triggers" });
+    fireEvent.click(within(card).getByRole("button", { name: "Show 30 more" }));
+    const row = card.querySelectorAll<HTMLDetailsElement>(".ui-row > details")[14];
+    if (!row) throw new Error("missing fixture");
+    fireEvent.click(row.querySelector("summary") as HTMLElement);
+    await within(card).findByText("Bellhop sessions");
+    fireEvent.click(within(card).getByRole("button", { name: "Show fewer" }));
+    expect(card.contains(row)).toBe(true);
+    expect(within(card).getByRole("button", { name: "Show 25 more" })).toBeTruthy();
+  });
+
+  test("a failed trigger source is an error in both cards that read it", async () => {
+    const client = fixtureClient("populated");
+    const response = await client.clockTriggers(new AbortController().signal);
+    const failed: Client = {
+      ...client,
+      clockTriggers: async () => ({
+        ...response,
+        triggers: {
+          ok: false,
+          warnings: [],
+          error: { source: "slimemold", command: "example-read", message: "boom", code: "failed" },
+        } as unknown as typeof response.triggers,
+      }),
+    };
+    render(<ClockView client={failed} localNow={0} />);
+    const alerts = await screen.findAllByRole("alert");
+    expect(alerts.map((alert) => alert.closest("section"))).toEqual([
+      section("Recent triggers"),
+      section("Agents"),
+    ]);
   });
 
   test("shows a 404 for a trace the server no longer knows", async () => {
@@ -535,13 +617,15 @@ describe("Restarts and phases panel", () => {
         : defaultRoute()(url),
     );
     render(<App />);
-    const [first] = await screen.findAllByRole("button", { expanded: false });
-    fireEvent.click(first as HTMLElement);
-    expect((await screen.findByText("404: trigger not found")).getAttribute("role")).toBe("alert");
+    const card = await screen.findByRole("region", { name: "Recent triggers" });
+    fireEvent.click(within(card).getByText("idle"));
+    const alert = await within(card).findByRole("alert");
+    expect(within(alert).getByText("Trace data unavailable")).toBeTruthy();
+    expect(within(alert).getByText("404: trigger not found")).toBeTruthy();
   });
 });
 
-describe("Runs and pause panel", () => {
+describe("Runs and pause holds", () => {
   test("shows an unavailable start check as a hold", async () => {
     serve(defaultRoute());
     render(<App />);
@@ -554,12 +638,19 @@ describe("Runs and pause panel", () => {
     serve(defaultRoute());
     render(<App />);
     await screen.findByText("Recent runs");
-    const rows = within(section("Runs and pause")).getAllByRole("row").slice(1);
-    expect(
-      rows.map((r) => [...(r as HTMLTableRowElement).cells].map((c) => c.textContent)),
-    ).toEqual([
-      ["unknown", "unknown", clockTime(unixIso(T - 60)), "4.2 s", "0", "ok"],
-      ["tick", clockTime(unixIso(T - 120)), "no finish observed", "-", "-", "-"],
+    expect(rowsIn(section("Recent runs"))).toEqual([
+      {
+        title: "Unknown job",
+        pills: ["OK"],
+        age: "4.2 s",
+        meta: ["started —", `finished ${clockTime(unixIso(T - 60))}`, "exit 0"],
+      },
+      {
+        title: "tick",
+        pills: [],
+        age: "—",
+        meta: [`started ${clockTime(unixIso(T - 120))}`, "no finish observed", "exit —"],
+      },
     ]);
   });
 
@@ -567,10 +658,14 @@ describe("Runs and pause panel", () => {
     serve(defaultRoute());
     render(<App />);
     await screen.findByText("Pause holds");
-    const holds = section("Runs and pause").querySelector("ul.holds") as HTMLElement;
-    expect(holds.textContent).toBe(
-      `${clockTime(unixIso(T - 180))} nudge unavailable policy store locked`,
-    );
+    expect(rowsIn(section("Pause holds"))).toEqual([
+      {
+        title: "nudge",
+        pills: [],
+        age: clockTime(unixIso(T - 180)),
+        meta: ["unavailable", "policy store locked"],
+      },
+    ]);
   });
 
   test("loads older entries with the first page's cursor and completes a run across pages", async () => {
@@ -579,12 +674,23 @@ describe("Runs and pause panel", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Load older" }));
     await screen.findByText("No older log entries.");
     expect(calls).toContain("/api/clock/log?before=event%3A8");
-    const rows = within(section("Runs and pause")).getAllByRole("row").slice(1);
-    expect(
-      rows.map((r) => [...(r as HTMLTableRowElement).cells].map((c) => c.textContent)),
-    ).toEqual([
-      ["tick", clockTime(unixIso(T - 120)), "no finish observed", "-", "-", "-"],
-      ["nudge", clockTime(unixIso(T - 600)), clockTime(unixIso(T - 60)), "4.2 s", "0", "ok"],
+    expect(rowsIn(section("Recent runs"))).toEqual([
+      {
+        title: "tick",
+        pills: [],
+        age: "—",
+        meta: [`started ${clockTime(unixIso(T - 120))}`, "no finish observed", "exit —"],
+      },
+      {
+        title: "nudge",
+        pills: ["OK"],
+        age: "4.2 s",
+        meta: [
+          `started ${clockTime(unixIso(T - 600))}`,
+          `finished ${clockTime(unixIso(T - 60))}`,
+          "exit 0",
+        ],
+      },
     ]);
   });
 
@@ -665,8 +771,7 @@ describe("Runs and pause panel", () => {
         await vi.advanceTimersByTimeAsync(30_000);
       });
       expect(await screen.findByRole("button", { name: "Load older" })).toBeTruthy();
-      const rows = within(section("Runs and pause")).getAllByRole("row").slice(1);
-      expect(rows.map((r) => (r as HTMLTableRowElement).cells[0]?.textContent)).toEqual(["late"]);
+      expect(rowsIn(section("Recent runs")).map(({ title }) => title)).toEqual(["late"]);
     } finally {
       vi.useRealTimers();
     }
@@ -685,9 +790,10 @@ describe("Runs and pause panel", () => {
     render(<App />);
     fireEvent.click(await screen.findByRole("button", { name: "Load older" }));
     expect(await screen.findByText("1 slimemold records skipped")).toBeTruthy();
-    expect(section("Runs and pause").querySelector("p.stale")?.textContent).toMatch(
-      /^older page stale since .+: slimemold log store busy$/,
-    );
+    const card = within(section("Recent runs"));
+    expect(card.getByText(/^Older log data stale since .+/)).toBeTruthy();
+    expect(card.getByText("slimemold log")).toBeTruthy();
+    expect(card.getByText("store busy")).toBeTruthy();
   });
 
   test("offers a retry when loading older entries fails", async () => {

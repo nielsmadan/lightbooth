@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { FleetResponse, RecentResponse, UsageResponse } from "../../src/shared/api";
 import { App } from "../../src/web/App";
@@ -72,12 +72,12 @@ function stubFetch(handler: (url: string) => Response | Promise<Response>) {
 const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200 });
 
 describe("App loading state", () => {
-  test("places Fleet loading panels in their sections", () => {
+  test("shows a loading card for each Fleet read", () => {
     vi.stubGlobal("fetch", () => new Promise(() => {}));
     render(<App />);
-    const area = (name: string) => screen.getByRole("heading", { name }).closest("section");
-    expect(area("Alive")?.className).toBe("fleet");
-    expect(area("Recently")?.className).toBe("recent");
+    for (const name of ["Stewards", "Group messages"]) {
+      expect(within(screen.getByRole("region", { name })).getByText("Loading...")).toBeTruthy();
+    }
     expect(screen.queryByRole("heading", { name: "Usage" })).toBeNull();
   });
 });
@@ -89,7 +89,7 @@ describe("Usage view", () => {
     );
     render(<App />);
     expect(await screen.findByText("hello group")).toBeTruthy();
-    expect(screen.queryByRole("region", { name: "Usage" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Usage" })).toBeNull();
     const link = screen.getByRole("link", { name: "Usage" });
     expect(link.getAttribute("href")).toBe("#usage");
     await act(async () => {
@@ -97,9 +97,9 @@ describe("Usage view", () => {
       window.dispatchEvent(new HashChangeEvent("hashchange"));
     });
     expect(await screen.findByText("No quota windows.")).toBeTruthy();
-    expect(screen.getByRole("region", { name: "Usage" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Usage", level: 1 })).toBeTruthy();
     expect(link.getAttribute("aria-current")).toBe("page");
-    expect(screen.queryByRole("region", { name: "Alive" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "Stewards" })).toBeNull();
   });
 
   test("shows paused usage without an error banner", async () => {

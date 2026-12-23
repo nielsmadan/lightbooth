@@ -2,8 +2,6 @@ import type { ReactNode } from "react";
 import type {
   ClockResponse,
   FleetResponse,
-  Open,
-  Phase,
   PullsResponse,
   Sourced,
   UsageResponse,
@@ -23,6 +21,7 @@ import {
   sessionCounts,
 } from "./homeData";
 import { Part } from "./Part";
+import { PhasePill } from "./pills";
 import { nowOf, useReportFreshness } from "./shell";
 import { PullItem, TaskItem, TaskSource } from "./TodoView";
 import { ago, unixIso, until } from "./time";
@@ -38,7 +37,6 @@ import {
   SourceError,
   Stat,
   StatGroup,
-  type Tone,
   Unknown,
 } from "./ui";
 import { type PollState, usePoll } from "./usePoll";
@@ -189,19 +187,6 @@ function WaitingCard({
       )}
     </Card>
   );
-}
-
-const PHASES: Record<string, { word: string; tone: Tone }> = {
-  working: { word: "Working", tone: "ok" },
-  idle: { word: "Idle", tone: "neutral" },
-  permission: { word: "Needs permission", tone: "warn" },
-  compacting: { word: "Compacting", tone: "info" },
-  unknown: { word: "Unknown", tone: "neutral" },
-};
-
-function PhasePill({ phase }: { phase: Open<Phase> }) {
-  const { word, tone } = PHASES[phase] ?? { word: phase, tone: "neutral" as const };
-  return <Pill tone={tone}>{word}</Pill>;
 }
 
 function FleetCard({

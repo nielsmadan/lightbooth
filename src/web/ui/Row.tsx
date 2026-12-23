@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { Children, type ReactNode, useState } from "react";
 import { Disclosure } from "./Disclosure";
 
 interface RowProps {
@@ -14,8 +14,27 @@ interface RowProps {
   onToggle?: (open: boolean) => void;
 }
 
-export function RowList({ children }: { children: ReactNode }) {
-  return <ul className="ui-rows">{children}</ul>;
+export function RowList({ limit, children }: { limit?: number; children: ReactNode }) {
+  const [expanded, setExpanded] = useState(false);
+  const rows = Children.toArray(children);
+  const extra = limit === undefined ? 0 : Math.max(0, rows.length - limit);
+  return (
+    <ul className="ui-rows">
+      {expanded || extra === 0 ? rows : rows.slice(0, limit)}
+      {extra > 0 ? (
+        <li className="ui-more">
+          <button
+            type="button"
+            className="ui-button"
+            aria-expanded={expanded}
+            onClick={() => setExpanded(!expanded)}
+          >
+            {expanded ? "Show fewer" : `Show ${extra} more`}
+          </button>
+        </li>
+      ) : null}
+    </ul>
+  );
 }
 
 const present = (item: ReactNode) =>

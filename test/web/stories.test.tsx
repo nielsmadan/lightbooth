@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, test } from "vitest";
 import * as ClockStories from "../../src/web/stories/Clock.stories";
 import * as FleetStories from "../../src/web/stories/Fleet.stories";
@@ -51,11 +51,16 @@ describe.each([
           ? "40 actions"
           : "Example pull request 100";
     if (view === "clock") {
+      const triggers = within(await screen.findByRole("region", { name: "Recent triggers" }));
+      fireEvent.click(await triggers.findByRole("button", { name: "Show 30 more" }));
       expect((await screen.findAllByText("schedule", { exact: false })).length).toBe(40);
     } else if (view === "prs") {
       fireEvent.click(await screen.findByText("Merged (90)"));
       expect(await screen.findByRole("link", { name: /Example pull request 100/ })).toBeTruthy();
     } else {
+      if (view === "fleet") {
+        fireEvent.click(await screen.findByRole("button", { name: /^Show \d+ more$/ }));
+      }
       expect(await screen.findByText(marker, { exact: false })).toBeTruthy();
     }
   });

@@ -2,30 +2,26 @@ import { useLayoutEffect, useMemo, useRef } from "react";
 import type { ChatMessage, ClockWake, RecentResponse } from "../shared/api";
 import { Part } from "./Part";
 import { ago, clockTime } from "./time";
+import { Card, EmptyState, Row, RowList } from "./ui";
 
 function Wakes({ wakes }: { wakes: ClockWake[] }) {
-  if (wakes.length === 0) return <p className="muted">No clock wakes.</p>;
-  const bySteward = new Map<string, ClockWake[]>();
-  for (const w of wakes) {
-    const group = bySteward.get(w.steward) ?? [];
-    group.push(w);
-    bySteward.set(w.steward, group);
-  }
+  if (wakes.length === 0) return <EmptyState tick={false}>No clock wakes.</EmptyState>;
+  const stewards = [...new Set(wakes.map((wake) => wake.steward))];
   return (
-    <>
-      {[...bySteward].map(([name, group]) => (
-        <div key={name} className="wakes">
-          <h4>{name}</h4>
-          <ul>
-            {group.map((w) => (
-              <li key={w.messageId}>
-                <time dateTime={w.at}>{clockTime(w.at)}</time> <span>{w.body}</span>
-              </li>
-            ))}
-          </ul>
-        </div>
-      ))}
-    </>
+    <RowList limit={6}>
+      {stewards.flatMap((name) =>
+        wakes
+          .filter((wake) => wake.steward === name)
+          .map((wake) => (
+            <Row
+              key={wake.messageId}
+              title={name}
+              age={clockTime(wake.at)}
+              extra={<span className="ui-message">{wake.body}</span>}
+            />
+          )),
+      )}
+    </RowList>
   );
 }
 
@@ -43,52 +39,53 @@ function Feed({ messages, now }: { messages: ChatMessage[]; now: number }) {
 
   return (
     <div
-      className="feed"
+      className="ui-scroll"
       ref={box}
       onScroll={(e) => {
         const el = e.currentTarget;
         pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight <= AT_BOTTOM_PX;
       }}
     >
-      <ul className="messages">
-        {messages.map((m) => (
-          <li key={m.id}>
-            <div>
-              <strong>{m.sender}</strong> <span className="muted">{ago(m.createdAt, now)}</span>
-            </div>
-            <div className="body">
-              {m.body}
-              {m.bodyTruncated ? <span className="muted"> (truncated)</span> : null}
-            </div>
-          </li>
+      <RowList>
+        {messages.map((message) => (
+          <Row
+            key={message.id}
+            title={message.sender}
+            age={ago(message.createdAt, now)}
+            extra={
+              <>
+                <span className="ui-message">{message.body}</span>
+                {message.bodyTruncated ? <span> (truncated)</span> : null}
+              </>
+            }
+          />
         ))}
-      </ul>
+      </RowList>
     </div>
   );
 }
 
 function GroupFeed({ group, now }: { group: ChatMessage[]; now: number }) {
   const messages = useMemo(() => [...group].sort((a, b) => a.seq - b.seq), [group]);
-  if (messages.length === 0) return <p className="muted">No messages.</p>;
+  if (messages.length === 0) return <EmptyState tick={false}>No messages.</EmptyState>;
   return <Feed messages={messages} now={now} />;
 }
 
 export function Recent({ recent, now }: { recent: RecentResponse; now: number }) {
   return (
-    <section className="recent" aria-labelledby="recent-h">
-      <h2 id="recent-h">Recently</h2>
+    <>
       {recent.clockWakes ? (
-        <>
-          <h3>Clock wakes</h3>
+        <Card title="Clock wakes">
           <Part part={recent.clockWakes} now={now}>
             {(wakes) => <Wakes wakes={wakes} />}
           </Part>
-        </>
+        </Card>
       ) : null}
-      <h3>Group messages</h3>
-      <Part part={recent.group} now={now}>
-        {(group) => <GroupFeed group={group.messages} now={now} />}
-      </Part>
-    </section>
+      <Card title="Group messages">
+        <Part part={recent.group} now={now}>
+          {(group) => <GroupFeed group={group.messages} now={now} />}
+        </Part>
+      </Card>
+    </>
   );
 }

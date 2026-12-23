@@ -4,7 +4,7 @@ A read-only web view of a Slime Mold fleet: is it alive and well, what happened 
 
 ## Scope and goal
 
-Lightbooth opens on **Home**, one page with what waits for you and whether the fleet is healthy; each card links to the view behind it. The Fleet view shows two panels for a fleet of agents (stewards are bellhop agents; the scheduler, or clock, is the callboard handle that wakes them): **Alive** (each steward's binding and session, other sessions on the machine, health checks) and **Recently** (the latest messages in one callboard group chat and the last scheduler wake-up per steward). **Usage** shows token and cost totals for the last few days, plus rate-limit windows. The [Clock](#clock-view) view shows Slime Mold's own clock, and [PRs](#prs-view) shows fleet pull requests. It is served on a tailnet behind `tailscale serve`, or in [local mode](#local-mode) only to the machine itself. It only reads: it sends no messages, approves nothing and starts nothing.
+Lightbooth opens on **Home**, one page with what waits for you and whether the fleet is healthy; each card links to the view behind it. The Fleet view shows a fleet of agents (stewards are bellhop agents; the scheduler, or clock, is the callboard handle that wakes them): each **steward**'s binding and session, **other live sessions** on the machine, **health** checks, the last **clock wake** per steward and the latest **messages** in one callboard group chat. **Usage** shows token and cost totals for the last few days, plus rate-limit windows. The [Clock](#clock-view) view shows Slime Mold's own clock, and [PRs](#prs-view) shows fleet pull requests. It is served on a tailnet behind `tailscale serve`, or in [local mode](#local-mode) only to the machine itself. It only reads: it sends no messages, approves nothing and starts nothing.
 
 All data comes from the `--json` output of the fleet's own CLIs: bellhop, hooklinesinker, callboard, ringleader and Slime Mold (`slimemold`). Lightbooth never opens their SQLite files or private state.
 
@@ -72,7 +72,7 @@ bellhop = "bellhop"
 | `port`                  | TCP port; `0` picks a free one. Default `7480`.                                                                                                                                                    |
 | `allowed_logins`        | Required in tailscale mode. Tailscale logins allowed to read anything, matched case-insensitively. Ignored in local mode.                                                                          |
 | `allowed_hosts`         | Host header patterns accepted besides loopback. `*.` matches any subdomain. Default `["*.ts.net"]`. Ignored in local mode.                                                                         |
-| `[recent] group`        | Required. Name of the callboard group chat shown in Recently.                                                                                                                                      |
+| `[recent] group`        | Required. Name of the callboard group chat shown in Fleet.                                                                                                                                         |
 | `[recent] clock_handle` | Optional. The scheduler's callboard handle; its latest wake-up per steward is listed. Omit to hide wake-ups (`/api/recent` then sends `clockWakes: null`).                                         |
 | `[usage] enabled`       | Set to `false` to pause usage reads and show a paused state. Default `true`.                                                                                                                       |
 | `[usage] days`          | Days of usage to total, 1 to 90. Default 7.                                                                                                                                                        |
@@ -124,7 +124,7 @@ The PRs view (`#prs`) groups active fleet pull requests by who needs to act, wit
 
 ## Clock view
 
-The Clock view reads Slime Mold's control-plane commands and has three panels: **Clock health** (each scheduled job's health, last run and success, errors, missed slots and history gaps, any leftover agent sessions Slime Mold found, plus the self-check), **Restarts and phases** (each agent's last trigger and the recent triggers; a trigger opens its trace with every action and the linked session and message ids) and **Runs and pause** (the current start decision, recent runs grouped by run id, and the ticks and nudges held by a pause; older log pages load on request). Open it with the Clock link at the top, or at `/#clock`. A missing or failing `slimemold` turns only these panels into errors.
+The Clock view reads Slime Mold's control-plane commands and has a card for each: the current start decision, each scheduled **job** (health, last run and success, errors, missed slots and history gaps), **recent runs** grouped by run id (older log pages load on request), the ticks and nudges held by a **pause**, each **agent**'s last trigger, the **recent triggers** (one opens its trace with every action and the linked session and message ids), the **self-check** and any **leftover sessions** Slime Mold found. Open it with the Clock link at the top, or at `/#clock`. A missing or failing `slimemold` turns only its cards into errors.
 
 ## Side effects of reading
 

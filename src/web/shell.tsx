@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useState } from "react";
 import { describeError } from "./api";
 import { ago, serverNow } from "./time";
+import { Card, EmptyState } from "./ui";
 import type { PollState } from "./usePoll";
 
 const TICK_MS = 5000;
@@ -52,7 +53,7 @@ export function Banner({ errors, localNow }: { errors: PollState<unknown>[]; loc
   if (!failed) return null;
   const { receivedAt } = failed;
   return (
-    <div className="banner">
+    <div className="ui-banner">
       <span role="alert">{describeError(failed.error)}</span>
       {receivedAt !== null
         ? ` (showing data from ${ago(new Date(receivedAt).toISOString(), localNow)})`
@@ -61,11 +62,10 @@ export function Banner({ errors, localNow }: { errors: PollState<unknown>[]; loc
   );
 }
 
-export function Loading({ name, area }: { name: string; area: string }) {
+export function Loading({ name }: { name: string }) {
   return (
-    <section className={area} aria-labelledby={`${area}-h`}>
-      <h2 id={`${area}-h`}>{name}</h2>
-      <p className="muted">Loading...</p>
-    </section>
+    <Card title={name}>
+      <EmptyState tick={false}>Loading...</EmptyState>
+    </Card>
   );
 }
