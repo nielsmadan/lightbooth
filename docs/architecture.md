@@ -200,4 +200,6 @@ The `/api/clock` routes read Slime Mold's own control-plane commands. The Alive 
 
 The PRs view (`#prs`) polls `/api/pulls` every 30 seconds. The feed caches for 30 seconds; closed and merged entries are filtered to the last 14 days using server time. Incomplete repositories retain their last good entries and are marked unread with their read age.
 
+The Todo view (`#todo`) lists what waits for the maintainer: the pull requests that the PRs view counts as "Waiting for you", and every task that `slimemold work` marks `for_maintainer`, owned or not. The app shell polls `/api/pulls` and `/api/work` every 30 seconds on every tab, because the Todo badge needs both. `selectTodo` in `src/web/todo.ts` is the one place that selects and counts these items. When one source is unread, the total is shown as a lower bound ("3+"), or as "—" without a badge when nothing is known. A task's `link` becomes a link only when it starts with `https://`; a path in `proposals/` is shown with a copy button, because Lightbooth does not serve those files.
+
 The Status view (`#status`) polls `/api/work` every 30 seconds; its feed caches for 30 seconds. Missing or unreadable sources remain unknown and are displayed with their status.

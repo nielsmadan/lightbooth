@@ -420,6 +420,21 @@ a {
   font-size: var(--size-13);
 }
 
+.ui-copy {
+  padding: 0 var(--space-8);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: none;
+  color: var(--text-muted);
+  font: 500 var(--size-12) / 20px var(--font);
+  cursor: pointer;
+}
+
+.ui-copy:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}
+
 .ui-disclosure > summary {
   display: flex;
   align-items: baseline;
@@ -491,6 +506,14 @@ a {
   padding: var(--space-12) var(--inset, 0px) var(--space-16) calc(var(--inset, 0px) + 14px);
   border-top: 1px solid var(--border);
   background: var(--surface-2);
+}
+
+.ui-row > .ui-disclosure > .ui-disclosure-body > .ui-rows:first-child {
+  margin-top: calc(-1 * var(--space-12));
+}
+
+.ui-row > .ui-disclosure > .ui-disclosure-body > .ui-rows:first-child > .ui-row:first-child {
+  border-top: 0;
 }
 
 .ui-empty {

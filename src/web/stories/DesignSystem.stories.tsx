@@ -4,6 +4,7 @@ import {
   AppBar as Bar,
   Card as CardBox,
   CardGrid,
+  CopyText as CopyTextValue,
   Disclosure as DisclosureBox,
   EmptyState as Empty,
   Freshness as Fresh,
@@ -175,6 +176,16 @@ export const Row: Story = {
             }
           />
         </RowList>
+      </CardBox>
+    </Page>
+  ),
+};
+
+export const CopyText: Story = {
+  render: () => (
+    <Page>
+      <CardBox title="Copyable text">
+        <CopyTextValue text="proposals/example-decision.md" />
       </CardBox>
     </Page>
   ),

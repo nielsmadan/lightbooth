@@ -15,6 +15,8 @@ import {
   useLocalNow,
   useReportFreshness,
 } from "./shell";
+import { TodoView } from "./TodoView";
+import { badgeText, selectTodo } from "./todo";
 import { Usage } from "./Usage";
 import { AppBar, Freshness, type Tab } from "./ui";
 import { useTheme } from "./ui/theme";
@@ -23,8 +25,12 @@ import { type PollState, usePoll } from "./usePoll";
 const FLEET_MS = 10_000;
 const RECENT_MS = 30_000;
 const USAGE_MS = 300_000;
+const PULLS_MS = 30_000;
+const WORK_MS = 30_000;
+const WORK_TIMEOUT_MS = 45_000;
 
 const TABS = [
+  { id: "todo", label: "Todo" },
   { id: "status", label: "Status" },
   { id: "prs", label: "PRs" },
   { id: "fleet", label: "Fleet" },
@@ -115,19 +121,24 @@ export function AppScreen({
   localNow: number;
 }) {
   const usage = usePoll(client.usage, USAGE_MS);
+  const pulls = usePoll(client.pulls, PULLS_MS);
+  const work = usePoll(client.work, WORK_MS, WORK_TIMEOUT_MS);
+  const waiting = badgeText(selectTodo(pulls.data, work.data).total) ?? undefined;
   const [theme, setTheme] = useTheme();
   const [freshness, setFreshness] = useState<PageFreshness | null>(null);
   return (
     <FreshnessContext value={setFreshness}>
       <AppBar
-        tabs={TABS}
+        tabs={TABS.map((tab) => (tab.id === "todo" ? { ...tab, count: waiting } : tab))}
         current={view}
         theme={theme}
         onTheme={setTheme}
         freshness={freshness ? <Freshness {...freshness} now={localNow} /> : null}
       />
       <main className="ui-page">
-        {view === "status" ? (
+        {view === "todo" ? (
+          <TodoView pulls={pulls} work={work} localNow={localNow} />
+        ) : view === "status" ? (
           <StatusView client={client} localNow={localNow} />
         ) : view === "usage" ? (
           <UsageView usage={usage} localNow={localNow} />

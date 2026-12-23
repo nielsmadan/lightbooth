@@ -444,6 +444,7 @@ const workTask = camelKeys(
     state: optionalString,
     phase: z.string(),
     hold_reason: optionalString,
+    link: optionalString,
     updated_at: optionalNumber,
     for_maintainer: z.boolean(),
     stale: orNull(z.boolean()),

@@ -37,6 +37,12 @@ export function unixIso(seconds: number): string {
   return new Date(seconds * 1000).toISOString();
 }
 
+export function unixAgo(at: number | null, nowMs: number): string {
+  return at === null || !Number.isFinite(at) || Math.abs(at) > 8640000000000
+    ? "at an unknown time"
+    : ago(unixIso(at), nowMs);
+}
+
 export function duration(ms: number): string {
   if (ms < 1000) return `${Math.max(0, Math.round(ms))} ms`;
   const seconds = ms / 1000;

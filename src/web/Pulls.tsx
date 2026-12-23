@@ -1,6 +1,15 @@
 import type { Pull, PullsSnapshot } from "../shared/api";
 import type { Client } from "./api";
 import { Part } from "./Part";
+import {
+  forYou,
+  hasUnreadRepos,
+  isActive,
+  pullRows,
+  type Row,
+  reviewText,
+  safePullUrl,
+} from "./pullRows";
 import { Banner, Loading, nowOf, useReportFreshness } from "./shell";
 import { ago, unixIso } from "./time";
 import { usePoll } from "./usePoll";
@@ -9,9 +18,6 @@ const age = (at: number | null, now: number) =>
   at === null || !Number.isFinite(at) || Math.abs(at) > 8640000000000
     ? "unknown time"
     : ago(unixIso(at), now);
-const forYou = (pull: Pull, maintainer: string | null) =>
-  pull.waitingFor.kind === "maintainer" ||
-  (pull.waitingFor.kind === "merge" && maintainer !== null && pull.waitingFor.who === maintainer);
 const ranks = ["conflict", "checks", "reviewer", "author", "merge", "nobody", "nothing"];
 
 function waiting(pull: Pull): string {
@@ -28,9 +34,10 @@ function waiting(pull: Pull): string {
 }
 
 function Title({ pull, repo }: { pull: Pull; repo: string }) {
-  return pull.url.startsWith("https://github.com/") ? (
+  const url = safePullUrl(pull);
+  return url ? (
     <a
-      href={pull.url}
+      href={url}
       target="_blank"
       rel="noopener noreferrer"
       aria-label={`${pull.title} · ${repo} #${pull.number}`}
@@ -41,8 +48,6 @@ function Title({ pull, repo }: { pull: Pull; repo: string }) {
     pull.title
   );
 }
-
-const reviewText = (text: string) => text.replaceAll("`", "").replace(/^\s*yes\s*[-–—]\s*/i, "");
 
 function Reviewed({ pull, maintainer }: { pull: Pull; maintainer: string | null }) {
   return (
@@ -61,7 +66,6 @@ function Reviewed({ pull, maintainer }: { pull: Pull; maintainer: string | null 
   );
 }
 
-type Row = { repo: string; displayRepo: string; pull: Pull };
 export function PullRow({
   row,
   now,
@@ -123,27 +127,17 @@ export function PullRow({
 function Pulls({
   snapshot,
   now,
-  incomplete,
+  warnings,
 }: {
   snapshot: PullsSnapshot;
   now: number;
-  incomplete: boolean;
+  warnings: string[];
 }) {
-  const unread =
-    incomplete || snapshot.repos.some((repo) => repo.readAt === null || !repo.complete);
+  const unread = hasUnreadRepos(snapshot, warnings);
   const readTimes = snapshot.repos.flatMap((repo) => (repo.readAt === null ? [] : [repo.readAt]));
   const oldest = readTimes.length ? Math.min(...readTimes) : null;
-  const names = snapshot.repos.map((repo) => repo.repo.split("/").at(-1) ?? repo.repo);
-  const rows: Row[] = snapshot.repos.flatMap((repo, index) => {
-    const name = names[index] ?? repo.repo;
-    const unique = names.filter((other) => other.toLowerCase() === name.toLowerCase()).length === 1;
-    return repo.pulls.map((pull) => ({
-      repo: repo.repo,
-      displayRepo: unique ? name : repo.repo,
-      pull,
-    }));
-  });
-  const active = rows.filter(({ pull }) => pull.state === "open" || pull.state === "draft");
+  const rows = pullRows(snapshot);
+  const active = rows.filter(isActive);
   const yours = active
     .filter(({ pull }) => forYou(pull, snapshot.maintainer))
     .toSorted((a, b) => b.pull.updatedAt - a.pull.updatedAt);
@@ -253,7 +247,7 @@ export function PullsView({ client, localNow }: { client: Client; localNow: numb
                 <Pulls
                   snapshot={snapshot}
                   now={nowOf(pulls, localNow)}
-                  incomplete={pulls.data?.pulls.warnings.length !== 0}
+                  warnings={pulls.data?.pulls.warnings ?? []}
                 />
               )}
             </Part>

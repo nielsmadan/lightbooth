@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { ago, clockTime, duration, serverNow, unixIso, until } from "../../src/web/time";
+import { ago, clockTime, duration, serverNow, unixAgo, unixIso, until } from "../../src/web/time";
 
 describe("time", () => {
   test("serverNow adds local elapsed time to the server time", () => {
@@ -49,4 +49,11 @@ describe("duration", () => {
   ])("formats %d ms as %s", (ms, text) => {
     expect(duration(ms)).toBe(text);
   });
+});
+
+test("ages Unix seconds and names an unknown time", () => {
+  const now = Date.parse("2026-01-01T12:00:00Z");
+  expect(unixAgo(now / 1000 - 300, now)).toBe("5 min ago");
+  expect(unixAgo(null, now)).toBe("at an unknown time");
+  expect(unixAgo(Number.MAX_VALUE, now)).toBe("at an unknown time");
 });

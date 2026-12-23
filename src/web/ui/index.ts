@@ -1,5 +1,6 @@
 export { AppBar, type Tab } from "./AppBar";
 export { Card, CardGrid } from "./Card";
+export { CopyText } from "./CopyText";
 export { Disclosure } from "./Disclosure";
 export { EmptyState } from "./EmptyState";
 export { Freshness } from "./Freshness";

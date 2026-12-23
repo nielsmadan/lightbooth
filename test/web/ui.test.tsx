@@ -28,8 +28,11 @@ const showApp = () =>
 describe("app shell", () => {
   test("lists the tabs in order and marks the current one", async () => {
     showApp();
-    const links = await screen.findAllByRole("link", { name: /^(Status|PRs|Fleet|Clock|Usage)$/ });
+    const links = await screen.findAllByRole("link", {
+      name: /^(Todo|Status|PRs|Fleet|Clock|Usage)( |$)/,
+    });
     expect(links.map((link) => link.getAttribute("href"))).toEqual([
+      "#todo",
       "#status",
       "#prs",
       "#fleet",
@@ -37,6 +40,7 @@ describe("app shell", () => {
       "#usage",
     ]);
     expect(links.map((link) => link.getAttribute("aria-current"))).toEqual([
+      null,
       "page",
       null,
       null,

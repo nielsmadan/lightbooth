@@ -2,7 +2,7 @@ import { type CSSProperties, type ReactNode, useId } from "react";
 
 interface CardProps {
   title: string;
-  count?: number | null;
+  count?: number | string | null;
   action?: { href: string; label: string };
   footer?: ReactNode;
   span?: 3 | 4 | 5 | 6 | 7 | 8 | 9 | 12;
