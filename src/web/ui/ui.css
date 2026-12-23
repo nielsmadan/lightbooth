@@ -245,6 +245,14 @@ a {
   overflow: clip;
 }
 
+.ui-column {
+  display: grid;
+  grid-column: span var(--span, 12);
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: var(--space-16);
+}
+
 .ui-grid > .ui-card {
   grid-column: span var(--span, 12);
 }
@@ -362,9 +370,17 @@ a.ui-stat:hover .ui-stat-label {
   list-style: none;
 }
 
-.ui-card-body > .ui-rows:last-child,
-.ui-disclosure-body > .ui-rows:last-child,
-.ui-card-body > .ui-part:last-child > .ui-rows:last-child {
+.ui-scroll > .ui-rows {
+  margin: 0;
+}
+
+:is(
+    .ui-card-body,
+    .ui-disclosure:last-child > .ui-disclosure-body,
+    .ui-part:last-child,
+    .ui-subsection:last-child
+  )
+  > .ui-rows:last-child {
   margin-bottom: calc(-1 * var(--space-16));
 }
 
@@ -432,6 +448,11 @@ a.ui-stat:hover .ui-stat-label {
   color: var(--text-faint);
 }
 
+.ui-more {
+  padding: var(--space-12) var(--inset, 0);
+  border-top: 1px solid var(--border);
+}
+
 .ui-row-extra {
   color: var(--text-muted);
   font-size: var(--size-13);
@@ -450,6 +471,10 @@ a.ui-stat:hover .ui-stat-label {
 .ui-copy:hover {
   background: var(--surface-2);
   color: var(--text);
+}
+
+.ui-row-extra:empty {
+  display: none;
 }
 
 .ui-disclosure > summary {
@@ -533,6 +558,133 @@ a.ui-stat:hover .ui-stat-label {
   border-top: 0;
 }
 
+.ui-subsection {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-8);
+}
+
+.ui-subsection h3 {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--size-12);
+  font-weight: 500;
+}
+
+.ui-facts {
+  display: grid;
+  gap: var(--space-4);
+  margin: 0;
+  font-size: var(--size-13);
+}
+
+.ui-facts > div {
+  display: grid;
+  grid-template-columns: 9rem minmax(0, 1fr);
+  gap: var(--space-12);
+}
+
+.ui-facts dt {
+  color: var(--text-muted);
+}
+
+.ui-facts dd {
+  margin: 0;
+}
+
+.ui-meter {
+  display: block;
+  height: 6px;
+  border-radius: var(--radius-pill);
+  background: var(--border);
+  overflow: hidden;
+}
+
+.ui-row-extra > .ui-meter {
+  margin: 6px 0 2px;
+}
+
+.ui-meter-fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--tone, var(--text-muted));
+}
+
+.ui-bars {
+  display: grid;
+  gap: var(--space-8);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--size-13);
+}
+
+.ui-bars li {
+  display: grid;
+  grid-template-columns: 5.5rem minmax(0, 1fr) 7rem;
+  align-items: center;
+  gap: var(--space-12);
+}
+
+.ui-bars li > :first-child {
+  color: var(--text-muted);
+}
+
+.ui-bars li > :last-child {
+  text-align: right;
+}
+
+.ui-scroll {
+  max-height: 60vh;
+  margin: 0 calc(-1 * var(--inset, 0px)) calc(-1 * var(--space-16));
+  overflow-y: auto;
+}
+
+.ui-message {
+  color: var(--text);
+  white-space: pre-wrap;
+}
+
+.ui-warn-text {
+  color: var(--warn);
+}
+
+.ui-banner {
+  padding: var(--space-12) var(--space-16);
+  border: 1px solid var(--bad);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  color: var(--bad);
+  font-weight: 500;
+}
+
+.ui-warnings {
+  margin: 0;
+  padding-left: var(--space-16);
+  color: var(--text-muted);
+  font-size: var(--size-12);
+}
+
+.ui-button {
+  padding: 6px var(--space-12);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface-2);
+  color: var(--text);
+  font: 500 var(--size-13) / 1.5 var(--font);
+  cursor: pointer;
+}
+
+.ui-button:hover {
+  border-color: var(--text-muted);
+}
+
+.ui-button:disabled {
+  color: var(--text-muted);
+  cursor: default;
+}
+
 .ui-empty {
   margin: 0;
   color: var(--text-muted);
@@ -548,6 +700,10 @@ a.ui-stat:hover .ui-stat-label {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--space-12);
+}
+
+.ui-page > .ui-part {
+  gap: var(--space-16);
 }
 
 .ui-source-error {
@@ -595,6 +751,10 @@ a.ui-stat:hover .ui-stat-label {
     display: none;
   }
 
+  .ui-row-title {
+    flex-basis: auto;
+  }
+
   .ui-page {
     padding-top: var(--space-16);
   }
@@ -603,7 +763,7 @@ a.ui-stat:hover .ui-stat-label {
     column-gap: var(--space-16);
   }
 
-  .ui-pagehead .ui-stats {
+  .ui-pagehead .ui-stats:has(> :nth-child(4)) {
     display: grid;
     flex: 1 1 100%;
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -613,6 +773,7 @@ a.ui-stat:hover .ui-stat-label {
     grid-template-columns: minmax(0, 1fr);
   }
 
+  .ui-column,
   .ui-grid > .ui-card {
     grid-column: auto;
   }

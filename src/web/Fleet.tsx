@@ -1,143 +1,163 @@
-import type {
-  FleetResponse,
-  HealthCheck,
-  Open,
-  Phase,
-  SessionView,
-  StewardView,
-} from "../shared/api";
+import type { FleetResponse, HealthCheck, SessionView, Sourced, StewardView } from "../shared/api";
 import { Part } from "./Part";
+import { PassPill, PhasePill, plural } from "./pills";
 import { ago, clockTime } from "./time";
+import { Card, CardColumn, EmptyState, Facts, PageHeader, Pill, Row, RowList, Stat } from "./ui";
 
-function phaseClass(phase: Open<Phase>): "working" | "idle" | "other" {
-  return phase === "working" ? "working" : phase === "idle" ? "idle" : "other";
-}
+const partCount = <T,>(part: Sourced<T[]>, test: (item: T) => boolean = () => true) =>
+  part.ok ? part.data.filter(test).length : null;
 
-function PhaseDot({ phase }: { phase: Open<Phase> }) {
-  return <span className={`dot ${phaseClass(phase)}`} role="img" aria-label={`phase ${phase}`} />;
-}
+const phaseCount = (fleet: FleetResponse, phase: string) => {
+  const stewards = partCount(fleet.stewards, (steward) => steward.session?.phase === phase);
+  const others = partCount(fleet.otherSessions, (session) => session.phase === phase);
+  return stewards === null || others === null ? null : stewards + others;
+};
 
-export function StewardCard({ steward, now }: { steward: StewardView; now: number }) {
-  const { session } = steward;
-  const unbound = steward.sessionId === null;
+export function FleetHeader({ fleet }: { fleet: FleetResponse | null }) {
+  const failing = fleet && partCount(fleet.health, (check) => !check.ok);
   return (
-    <article className="card">
-      <header>
-        {session ? (
-          <PhaseDot phase={session.phase} />
-        ) : (
-          <span
-            className="dot other"
-            role="img"
-            aria-label={unbound ? "unbound" : "session not found"}
-          />
-        )}
-        <strong>{steward.name}</strong>
-        <span className="muted">{steward.harness ?? "no harness"}</span>
-      </header>
-      <dl>
-        <dt>binding</dt>
-        <dd>{steward.bindingState ?? "unknown"}</dd>
-        {session ? (
-          <>
-            <dt>phase</dt>
-            <dd>{session.phase}</dd>
-            <dt>model</dt>
-            <dd>{session.model ?? "-"}</dd>
-            <dt>turns</dt>
-            <dd>{session.turns ?? "-"}</dd>
-            <dt>subagents</dt>
-            <dd>{session.subagents ?? "-"}</dd>
-            <dt>seen</dt>
-            <dd>{ago(session.observedAt, now)}</dd>
-          </>
-        ) : (
-          <>
-            <dt>session</dt>
-            <dd>{unbound ? "unbound" : "session not found"}</dd>
-          </>
-        )}
-        <dt>started by</dt>
-        <dd>{steward.cause ?? "-"}</dd>
-        <dt>delivery</dt>
-        <dd>
-          {steward.reachable === null ? "unknown" : steward.reachable ? "reachable" : "unreachable"}
-          {steward.pending ? ` (${steward.pending} queued)` : ""}
-        </dd>
-      </dl>
-      {steward.detail ? <p className="muted">{steward.detail}</p> : null}
-    </article>
+    <PageHeader
+      title="Fleet"
+      summary={
+        fleet
+          ? `${plural(partCount(fleet.stewards), "steward")} and ${plural(
+              partCount(fleet.otherSessions),
+              "other live session",
+            )}`
+          : "Loading..."
+      }
+      stats={
+        <>
+          <Stat value={fleet && phaseCount(fleet, "working")} label="Working" />
+          <Stat value={fleet && phaseCount(fleet, "idle")} label="Idle" />
+          <Stat value={failing} label="Failing checks" tone={failing ? "bad" : undefined} />
+        </>
+      }
+    />
+  );
+}
+
+export function StewardRow({ steward, now }: { steward: StewardView; now: number }) {
+  const { session } = steward;
+  const missing = steward.sessionId === null ? "Unbound" : "Session not found";
+  const queued = steward.pending ? ` (${steward.pending} queued)` : "";
+  return (
+    <Row
+      title={steward.name}
+      pill={
+        <>
+          {steward.reachable === false ? <Pill tone="bad">Unreachable</Pill> : null}
+          {steward.bindingState === "failed" ? <Pill tone="bad">Binding failed</Pill> : null}
+          {session ? <PhasePill phase={session.phase} /> : <Pill tone="neutral">{missing}</Pill>}
+        </>
+      }
+      age={session ? ago(session.observedAt, now) : null}
+      meta={[
+        steward.harness ?? "no harness",
+        session ? (session.model ?? "model —") : null,
+        session ? plural(session.turns, "turn") : null,
+        session ? plural(session.subagents, "subagent") : null,
+      ]}
+      details={
+        <Facts
+          items={[
+            ["Binding", steward.bindingState],
+            ["Started by", steward.cause],
+            [
+              "Delivery",
+              steward.reachable === null
+                ? queued
+                  ? `—${queued}`
+                  : null
+                : `${steward.reachable ? "reachable" : "unreachable"}${queued}`,
+            ],
+            ...(steward.detail ? [["Detail", steward.detail] as const] : []),
+          ]}
+        />
+      }
+    />
+  );
+}
+
+function SessionRow({ session, now }: { session: SessionView; now: number }) {
+  const place = [session.repo, session.branch].filter(Boolean).join(" / ");
+  return (
+    <Row
+      title={session.title ?? "Untitled session"}
+      pill={<PhasePill phase={session.phase} />}
+      age={ago(session.observedAt, now)}
+      meta={[
+        session.harness,
+        place ? (
+          <code key="place" className="ui-mono">
+            {place}
+          </code>
+        ) : null,
+        `started ${session.startedAt ? clockTime(session.startedAt) : "—"}`,
+      ]}
+    />
   );
 }
 
 function Health({ checks }: { checks: HealthCheck[] }) {
+  if (checks.length === 0) return <EmptyState tick={false}>No health checks.</EmptyState>;
   return (
-    <ul className="health">
+    <RowList>
       {checks.map((check) => (
-        <li key={check.name} className={check.ok ? "ok" : "fail"}>
-          <strong>{check.ok ? "ok" : "failing"}</strong> {check.name}
-          {check.detail ? <span className="muted"> {check.detail}</span> : null}
-        </li>
+        <Row
+          key={check.name}
+          title={check.name}
+          pill={<PassPill ok={check.ok} words={["Passing", "Failing"]} />}
+          meta={[check.detail]}
+        />
       ))}
-    </ul>
-  );
-}
-
-function SessionsTable({ sessions, now }: { sessions: SessionView[]; now: number }) {
-  if (sessions.length === 0) return <p className="muted">No other live sessions.</p>;
-  return (
-    <div className="scroll">
-      <table>
-        <thead>
-          <tr>
-            <th scope="col">harness</th>
-            <th scope="col">title</th>
-            <th scope="col">phase</th>
-            <th scope="col">repo / branch</th>
-            <th scope="col">started</th>
-            <th scope="col">last seen</th>
-          </tr>
-        </thead>
-        <tbody>
-          {sessions.map((s) => (
-            <tr key={s.id}>
-              <td>{s.harness}</td>
-              <td>{s.title ?? "-"}</td>
-              <td>
-                <PhaseDot phase={s.phase} /> {s.phase}
-              </td>
-              <td>{[s.repo, s.branch].filter(Boolean).join(" / ") || "-"}</td>
-              <td>{s.startedAt ? clockTime(s.startedAt) : "-"}</td>
-              <td>{ago(s.observedAt, now)}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+    </RowList>
   );
 }
 
 export function Fleet({ fleet, now }: { fleet: FleetResponse; now: number }) {
   return (
-    <section className="fleet" aria-labelledby="fleet-h">
-      <h2 id="fleet-h">Alive</h2>
-      <Part part={fleet.stewards} now={now}>
-        {(stewards) => (
-          <div className="cards">
-            {stewards.map((s) => (
-              <StewardCard key={s.name} steward={s} now={now} />
-            ))}
-          </div>
-        )}
-      </Part>
-      <h3>Health</h3>
-      <Part part={fleet.health} now={now}>
+    <CardColumn span={7}>
+      <Card title="Stewards" count={partCount(fleet.stewards)}>
+        <Part part={fleet.stewards} now={now}>
+          {(stewards) =>
+            stewards.length === 0 ? (
+              <EmptyState tick={false}>No stewards.</EmptyState>
+            ) : (
+              <RowList>
+                {stewards.map((steward) => (
+                  <StewardRow key={steward.name} steward={steward} now={now} />
+                ))}
+              </RowList>
+            )
+          }
+        </Part>
+      </Card>
+      <Card title="Other live sessions" count={partCount(fleet.otherSessions)}>
+        <Part part={fleet.otherSessions} now={now}>
+          {(sessions) =>
+            sessions.length === 0 ? (
+              <EmptyState tick={false}>No other live sessions.</EmptyState>
+            ) : (
+              <RowList limit={10}>
+                {sessions.map((session) => (
+                  <SessionRow key={session.id} session={session} now={now} />
+                ))}
+              </RowList>
+            )
+          }
+        </Part>
+      </Card>
+    </CardColumn>
+  );
+}
+
+export function HealthCard({ health, now }: { health: FleetResponse["health"]; now: number }) {
+  return (
+    <Card title="Health">
+      <Part part={health} now={now}>
         {(checks) => <Health checks={checks} />}
       </Part>
-      <h3>Other live sessions</h3>
-      <Part part={fleet.otherSessions} now={now}>
-        {(sessions) => <SessionsTable sessions={sessions} now={now} />}
-      </Part>
-    </section>
+    </Card>
   );
 }

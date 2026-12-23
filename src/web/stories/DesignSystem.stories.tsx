@@ -7,14 +7,17 @@ import {
   CopyText as CopyTextValue,
   Disclosure as DisclosureBox,
   EmptyState as Empty,
+  Facts as FactList,
   Freshness as Fresh,
   PageHeader as Header,
+  Meter as MeterBar,
   Pill as PillLabel,
   Row as RowItem,
   RowList,
   SourceError as SourceErrorBox,
   StatGroup,
   Stat as StatValue,
+  Subsection,
 } from "../ui";
 import type { Theme } from "../ui/theme";
 
@@ -237,6 +240,35 @@ export const SourceError: Story = {
           message="timed out"
           since="5 min ago"
         />
+      </CardBox>
+    </Page>
+  ),
+};
+
+export const Facts: Story = {
+  render: () => (
+    <Page>
+      <CardBox title="Facts in a subsection">
+        <Subsection title="Delivery" count={2}>
+          <FactList
+            items={[
+              ["Binding", "live"],
+              ["Launchd exit", null],
+            ]}
+          />
+        </Subsection>
+      </CardBox>
+    </Page>
+  ),
+};
+
+export const Meter: Story = {
+  render: () => (
+    <Page>
+      <CardBox title="Meters">
+        <MeterBar fraction={0.45} label="Example quota used" />
+        <MeterBar fraction={0.8} label="Example quota nearly used" tone="warn" />
+        <MeterBar fraction={0.95} label="Example quota almost gone" tone="bad" />
       </CardBox>
     </Page>
   ),

@@ -1,9 +1,11 @@
 export { AppBar, type Tab } from "./AppBar";
-export { Card, CardGrid } from "./Card";
+export { Card, CardColumn, CardGrid, Subsection } from "./Card";
 export { CopyText } from "./CopyText";
 export { Disclosure } from "./Disclosure";
 export { EmptyState } from "./EmptyState";
+export { Facts } from "./Facts";
 export { Freshness } from "./Freshness";
+export { Meter } from "./Meter";
 export { PageHeader } from "./PageHeader";
 export { Pill } from "./Pill";
 export { Row, RowList } from "./Row";

@@ -1,9 +1,18 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { AppScreen, viewOf } from "../../src/web/App";
 import { fixtureClient } from "../../src/web/stories/fixtures";
-import { AppBar, Card, Disclosure, Freshness, Row, SourceError, Stat } from "../../src/web/ui";
+import {
+  AppBar,
+  Card,
+  Disclosure,
+  Freshness,
+  Row,
+  RowList,
+  SourceError,
+  Stat,
+} from "../../src/web/ui";
 import { applyTheme, readTheme } from "../../src/web/ui/theme";
 
 const NOW = Date.parse("2026-01-01T12:00:00Z");
@@ -24,6 +33,33 @@ afterEach(() => {
 
 const showApp = () =>
   render(<AppScreen client={fixtureClient("populated")} view="status" localNow={0} />);
+
+describe("row list", () => {
+  const list = (rows: number) => (
+    <RowList limit={2}>
+      {Array.from({ length: rows }, (_, index) => `row ${index + 1}`).map((title) => (
+        <Row key={title} title={title} />
+      ))}
+    </RowList>
+  );
+  const titles = () =>
+    [...document.querySelectorAll(".ui-row-title")].map((title) => title.textContent);
+
+  test("holds rows over the limit back until asked, and says how many", () => {
+    render(list(5));
+    expect(titles()).toEqual(["row 1", "row 2"]);
+    fireEvent.click(screen.getByRole("button", { name: "Show 3 more" }));
+    expect(titles()).toEqual(["row 1", "row 2", "row 3", "row 4", "row 5"]);
+    fireEvent.click(screen.getByRole("button", { name: "Show fewer" }));
+    expect(titles()).toEqual(["row 1", "row 2"]);
+  });
+
+  test("shows a list at the limit whole, without a button", () => {
+    render(list(2));
+    expect(titles()).toEqual(["row 1", "row 2"]);
+    expect(screen.queryByRole("button")).toBeNull();
+  });
+});
 
 describe("app shell", () => {
   test("lists the tabs in order and marks the current one", async () => {
@@ -60,16 +96,16 @@ describe("app shell", () => {
 
   test("shows the current view's freshness once its data arrives", async () => {
     showApp();
-    expect(await screen.findByText(/^updated 0s ago$/)).toBeTruthy();
+    expect(await within(screen.getByRole("banner")).findByText("updated 0s ago")).toBeTruthy();
   });
 
   test("drops the previous view's freshness until the next view has data", async () => {
     const client = fixtureClient("populated");
     const { rerender } = render(<AppScreen client={client} view="status" localNow={0} />);
-    await screen.findByText(/^updated/);
+    await within(screen.getByRole("banner")).findByText(/^updated/);
     client.pulls = () => new Promise(() => {});
     rerender(<AppScreen client={client} view="prs" localNow={0} />);
-    expect(screen.queryByText(/^updated/)).toBeNull();
+    expect(within(screen.getByRole("banner")).queryByText(/^updated/)).toBeNull();
   });
 
   test("cycles the theme, applies it and remembers it", async () => {
@@ -81,7 +117,7 @@ describe("app shell", () => {
     expect(readTheme()).toBe("dark");
     fireEvent.click(screen.getByRole("button", { name: "Theme: dark. Switch to system" }));
     expect(document.documentElement.hasAttribute("data-theme")).toBe(false);
-    await screen.findByText(/^updated/);
+    await within(screen.getByRole("banner")).findByText(/^updated/);
   });
 
   test("still switches the theme when storage is blocked", async () => {
@@ -92,7 +128,7 @@ describe("app shell", () => {
     showApp();
     fireEvent.click(screen.getByRole("button", { name: "Theme: system. Switch to light" }));
     expect(document.documentElement.dataset.theme).toBe("light");
-    await screen.findByText(/^updated/);
+    await within(screen.getByRole("banner")).findByText(/^updated/);
   });
 });
 
@@ -172,4 +208,29 @@ test("a row skips empty meta and opens outside links in a new tab", () => {
   ).toEqual(["one", "two"]);
   expect(screen.getByRole("link", { name: "Outside" }).getAttribute("target")).toBe("_blank");
   expect(screen.getByRole("link", { name: "Inside" }).getAttribute("target")).toBeNull();
+});
+
+test("the current tab is scrolled back into view when a badge moves it", () => {
+  const scrolled: (string | null)[] = [];
+  Element.prototype.scrollIntoView = function scrollIntoView() {
+    scrolled.push(this.textContent);
+  };
+  const bar = (count?: number) => (
+    <AppBar
+      tabs={[
+        { id: "todo", label: "Todo", count },
+        { id: "usage", label: "Usage" },
+      ]}
+      current="usage"
+      theme="system"
+      onTheme={() => undefined}
+    />
+  );
+  try {
+    const { rerender } = render(bar());
+    rerender(bar(3));
+    expect(scrolled).toEqual(["Usage", "Usage"]);
+  } finally {
+    Reflect.deleteProperty(Element.prototype, "scrollIntoView");
+  }
 });

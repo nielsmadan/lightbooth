@@ -13,7 +13,7 @@ import type {
   StewardView,
   UsageResponse,
 } from "../../src/shared/api";
-import { Fleet, StewardCard } from "../../src/web/Fleet";
+import { Fleet, FleetHeader, HealthCard, StewardRow } from "../../src/web/Fleet";
 import { Recent } from "../../src/web/Recent";
 import { clockTime } from "../../src/web/time";
 import { Usage } from "../../src/web/Usage";
@@ -78,44 +78,111 @@ function fleetWith(parts: Partial<Omit<FleetResponse, "serverTime">>): FleetResp
   };
 }
 
-const rowsOf = (table: HTMLElement) =>
-  within(table)
-    .getAllByRole("row")
-    .slice(1)
-    .map((row) =>
-      within(row)
-        .getAllByRole("cell")
-        .map((cell) => cell.textContent?.trim()),
+const rowParts = (row: HTMLElement) => ({
+  title: row.querySelector(".ui-row-title")?.textContent,
+  pills: [...row.querySelectorAll(".ui-pill")].map((pill) => pill.textContent),
+  age: row.querySelector(".ui-row-age")?.textContent,
+  meta: [...row.querySelectorAll(".ui-row-meta > span")].map((item) => item.textContent),
+});
+
+const rowsIn = (name: string) =>
+  within(screen.getByRole("region", { name })).getAllByRole("listitem").map(rowParts);
+
+const fact = (term: string) => screen.getByText(term).nextElementSibling?.textContent;
+
+describe("steward row", () => {
+  const show = (fields: Partial<StewardView>) =>
+    render(
+      <ul>
+        <StewardRow steward={{ ...steward, ...fields }} now={NOW} />
+      </ul>,
     );
 
-describe("steward card", () => {
-  test("renders name, phase and cause", () => {
-    render(<StewardCard steward={steward} now={NOW} />);
-    expect(screen.getByText("alpha")).toBeTruthy();
-    expect(screen.getByLabelText("phase working")).toBeTruthy();
-    expect(screen.getByText("clock")).toBeTruthy();
-    expect(screen.getByText("3 min ago")).toBeTruthy();
+  test("renders name, phase, activity and cause", () => {
+    show({});
+    expect(rowParts(screen.getByRole("listitem"))).toEqual({
+      title: "alpha",
+      pills: ["Working"],
+      age: "3 min ago",
+      meta: ["claude", "model-x", "7 turns", "2 subagents"],
+    });
+    expect(fact("Started by")).toBe("clock");
+    expect(fact("Binding")).toBe("bound");
+  });
+
+  test("renders unknown session values as a dash, not zero", () => {
+    show({ session: { ...session, model: null, turns: null, subagents: 0 } });
+    expect(rowParts(screen.getByRole("listitem")).meta).toEqual([
+      "claude",
+      "model —",
+      "— turns",
+      "0 subagents",
+    ]);
   });
 
   test("renders a steward without a session as unbound", () => {
-    render(<StewardCard steward={{ ...steward, session: null, sessionId: null }} now={NOW} />);
-    expect(screen.getByText("unbound")).toBeTruthy();
+    show({ session: null, sessionId: null });
+    expect(screen.getByText("Unbound")).toBeTruthy();
   });
 
   test("renders a bound steward whose session is missing as session not found", () => {
-    render(<StewardCard steward={{ ...steward, session: null }} now={NOW} />);
-    expect(screen.getByText("session not found")).toBeTruthy();
-    expect(screen.getByRole("img", { name: "session not found" })).toBeTruthy();
+    show({ session: null });
+    expect(screen.getByText("Session not found")).toBeTruthy();
   });
 
   test("renders delivery as reachable with the queued count", () => {
-    render(<StewardCard steward={{ ...steward, pending: 3 }} now={NOW} />);
-    expect(screen.getByText("reachable (3 queued)")).toBeTruthy();
+    show({ pending: 3 });
+    expect(fact("Delivery")).toBe("reachable (3 queued)");
   });
 
   test("renders delivery as unknown when reachability is not reported", () => {
-    render(<StewardCard steward={{ ...steward, reachable: null }} now={NOW} />);
-    expect(screen.getByText("unknown")).toBeTruthy();
+    show({ reachable: null });
+    expect(fact("Delivery")).toBe("—");
+  });
+
+  test("keeps the queued count when reachability is not reported", () => {
+    show({ reachable: null, pending: 3 });
+    expect(fact("Delivery")).toBe("— (3 queued)");
+  });
+
+  test("flags a failed binding without expanding the row", () => {
+    show({ session: null, sessionId: null, bindingState: "failed" });
+    expect(rowParts(screen.getByRole("listitem")).pills).toEqual(["Binding failed", "Unbound"]);
+  });
+
+  test("flags an unreachable steward without expanding it", () => {
+    show({ reachable: false });
+    expect(rowParts(screen.getByRole("listitem")).pills).toEqual(["Unreachable", "Working"]);
+  });
+});
+
+describe("fleet header", () => {
+  const stat = (label: string) => screen.getByText(label).previousElementSibling?.textContent;
+
+  test("counts phases across stewards and other sessions, and failing checks", () => {
+    render(
+      <FleetHeader
+        fleet={fleetWith({
+          stewards: ok([steward]),
+          otherSessions: ok([{ ...session, id: "sess-0002" }]),
+          health: ok([{ name: "bellhop", ok: false, detail: "" }]),
+        })}
+      />,
+    );
+    expect([stat("Working"), stat("Idle"), stat("Failing checks")]).toEqual(["2", "0", "1"]);
+    expect(screen.getByText("1 steward and 1 other live session")).toBeTruthy();
+  });
+
+  test("shows counts of an unread source as unknown", () => {
+    render(
+      <FleetHeader
+        fleet={fleetWith({
+          stewards: failed({ source: "bellhop", command: "bellhop agents", message: "boom" }),
+        })}
+      />,
+    );
+    expect(stat("Working")).toBe("—Not known");
+    expect(stat("Failing checks")).toBe("0");
   });
 });
 
@@ -125,7 +192,12 @@ describe("fleet section", () => {
       stewards: failed({ source: "bellhop", command: "bellhop agents", message: "boom" }),
       health: ok([{ name: "bellhop", ok: true, detail: "" }]),
     });
-    render(<Fleet fleet={fleet} now={NOW} />);
+    render(
+      <>
+        <Fleet fleet={fleet} now={NOW} />
+        <HealthCard health={fleet.health} now={NOW} />
+      </>,
+    );
     expect(within(screen.getByRole("alert")).getByText("bellhop agents")).toBeTruthy();
     expect(screen.getByText("bellhop")).toBeTruthy();
     expect(screen.getByText("No other live sessions.")).toBeTruthy();
@@ -137,14 +209,12 @@ describe("fleet section", () => {
       { name: "bellhop", ok: true, detail: "" },
       { name: "callboard", ok: false, detail: "" },
     ];
-    const { container } = render(<Fleet fleet={fleetWith({ health: ok(checks) })} now={NOW} />);
-    const items = [...container.querySelectorAll(".health li")];
-    expect(items.map((li) => li.textContent)).toEqual([
-      "failing hooklinesinker socket missing",
-      "ok bellhop",
-      "failing callboard",
+    render(<HealthCard health={ok(checks)} now={NOW} />);
+    expect(rowsIn("Health").map(({ title, pills, meta }) => [title, ...pills, ...meta])).toEqual([
+      ["hooklinesinker", "Failing", "socket missing"],
+      ["bellhop", "Passing"],
+      ["callboard", "Failing"],
     ]);
-    expect(items.map((li) => li.className)).toEqual(["fail", "ok", "fail"]);
   });
 
   test("lists other live sessions with their harness, title, phase and place", () => {
@@ -163,19 +233,20 @@ describe("fleet section", () => {
       { ...session, id: "sess-0003", harness: "pi", phase: "waiting", repo: null, branch: "b" },
     ];
     render(<Fleet fleet={fleetWith({ otherSessions: ok(sessions) })} now={NOW} />);
-    expect(rowsOf(screen.getByRole("table"))).toEqual([
-      [
-        "codex",
-        "fix the build",
-        "idle",
-        "repo-a / main",
-        clockTime("2026-01-01T10:00:00Z"),
-        "30s ago",
-      ],
-      ["pi", "-", "waiting", "b", "-", "3 min ago"],
+    expect(rowsIn("Other live sessions")).toEqual([
+      {
+        title: "fix the build",
+        pills: ["Idle"],
+        age: "30s ago",
+        meta: ["codex", "repo-a / main", `started ${clockTime("2026-01-01T10:00:00Z")}`],
+      },
+      {
+        title: "Untitled session",
+        pills: ["Waiting"],
+        age: "3 min ago",
+        meta: ["pi", "b", "started —"],
+      },
     ]);
-    expect(screen.getByLabelText("phase idle").className).toBe("dot idle");
-    expect(screen.getByLabelText("phase waiting").className).toBe("dot other");
   });
 
   test("says when there are no other live sessions", () => {
@@ -213,26 +284,35 @@ const recent: RecentResponse = {
 
 describe("recent section", () => {
   test("renders group messages inside the feed oldest first by seq", () => {
-    const { container } = render(<Recent recent={recent} now={NOW} />);
-    const feed = container.querySelector(".feed");
-    expect(Array.from(feed?.querySelectorAll("li") ?? []).map((li) => li.textContent)).toEqual([
-      "sender-1 1 h agofirst (truncated)",
-      "sender-2 1 h agosecond",
-      "sender-3 1 h agothird",
+    render(<Recent recent={recent} now={NOW} />);
+    const messages = within(screen.getByRole("region", { name: "Group messages" }));
+    expect(
+      messages
+        .getAllByRole("listitem")
+        .map((li) => [
+          rowParts(li).title,
+          rowParts(li).age,
+          li.querySelector(".ui-row-extra")?.textContent,
+        ]),
+    ).toEqual([
+      ["sender-1", "1 h ago", "first (truncated)"],
+      ["sender-2", "1 h ago", "second"],
+      ["sender-3", "1 h ago", "third"],
     ]);
   });
 
   test("groups wakes per steward", () => {
     render(<Recent recent={recent} now={NOW} />);
-    const wakesOf = (name: string) =>
-      within(screen.getByRole("heading", { name }).parentElement as HTMLElement)
+    const wakes = within(screen.getByRole("region", { name: "Clock wakes" }));
+    expect(
+      wakes
         .getAllByRole("listitem")
-        .map((li) => li.textContent);
-    expect(wakesOf("alpha")).toEqual([
-      expect.stringContaining("wake-a1"),
-      expect.stringContaining("wake-a2"),
+        .map((li) => [rowParts(li).title, li.querySelector(".ui-message")?.textContent]),
+    ).toEqual([
+      ["alpha", "wake-a1"],
+      ["alpha", "wake-a2"],
+      ["beta", "wake-b"],
     ]);
-    expect(wakesOf("beta")).toEqual([expect.stringContaining("wake-b")]);
   });
 
   test("marks truncated messages", () => {
@@ -273,10 +353,7 @@ describe("recent section", () => {
 
   test("omits the clock section when the server has no clock handle", () => {
     render(<Recent recent={{ ...recent, clockWakes: null }} now={NOW} />);
-    expect(screen.getAllByRole("heading").map((h) => h.textContent)).toEqual([
-      "Recently",
-      "Group messages",
-    ]);
+    expect(screen.getAllByRole("heading").map((h) => h.textContent)).toEqual(["Group messages"]);
     expect(screen.getByText("third")).toBeTruthy();
   });
 
@@ -318,11 +395,22 @@ describe("usage section", () => {
 
   test("renders per-day rows in order, the partial marker and a quota percentage", () => {
     render(<Usage usage={usage} now={NOW} />);
-    const days = document.querySelectorAll(".days .label");
-    expect([...days].map((d) => d.textContent)).toEqual(["2025-12-30", "2025-12-31", "2026-01-01"]);
-    expect(screen.getByText("partial")).toBeTruthy();
+    const days = within(screen.getByRole("region", { name: "Tokens per day" }));
+    expect(days.getAllByRole("listitem").map((li) => li.textContent)).toEqual([
+      "2025-12-301,000",
+      "2025-12-312,000",
+      "2026-01-013,000",
+    ]);
+    expect(screen.getByText("Cost (partial)").previousElementSibling?.textContent).toBe("$1.50+");
     expect(screen.getByText("42%")).toBeTruthy();
     expect(screen.getByText("resets in 2 h")).toBeTruthy();
+  });
+
+  test("shows an unknown cost as unknown", () => {
+    render(<Usage usage={{ ...usage, totals: ok({ ...totals, cost: null }) }} now={NOW} />);
+    expect(screen.getByText("Cost (partial)").previousElementSibling?.textContent).toBe(
+      "—Not known",
+    );
   });
 
   test("renders a quota error while still showing the totals", () => {

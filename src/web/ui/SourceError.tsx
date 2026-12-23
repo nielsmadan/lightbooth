@@ -2,7 +2,7 @@ import { Disclosure } from "./Disclosure";
 
 interface SourceErrorProps {
   source: string;
-  command: string;
+  command?: string;
   message: string;
   since?: string;
 }
@@ -18,7 +18,7 @@ export function SourceError({ source, command, message, since }: SourceErrorProp
         <strong>
           {since ? `${source} data stale since ${since}` : `${source} data unavailable`}
         </strong>
-        <code className="ui-mono">{command}</code>
+        {command ? <code className="ui-mono">{command}</code> : null}
       </div>
       <Disclosure summary="Error details">
         <pre>{message}</pre>

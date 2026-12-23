@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { UsageResponse } from "../shared/api";
 import { type Client, createClient } from "./api";
 import { ClockView } from "./Clock";
-import { Fleet } from "./Fleet";
+import { Fleet, FleetHeader, HealthCard } from "./Fleet";
 import { HomeView } from "./Home";
 import { PullsView } from "./Pulls";
 import { Recent } from "./Recent";
@@ -19,7 +19,7 @@ import {
 import { TodoView } from "./TodoView";
 import { badgeText, selectTodo } from "./todo";
 import { Usage } from "./Usage";
-import { AppBar, Freshness, type Tab } from "./ui";
+import { AppBar, CardColumn, CardGrid, Freshness, PageHeader, type Tab } from "./ui";
 import { useTheme } from "./ui/theme";
 import { type PollState, usePoll } from "./usePoll";
 
@@ -73,18 +73,26 @@ function FleetView({
   return (
     <>
       <Banner errors={[fleet, recent, usage]} localNow={localNow} />
-      <div className="layout">
+      <FleetHeader fleet={fleet.data} />
+      <CardGrid>
         {fleet.data ? (
           <Fleet fleet={fleet.data} now={nowOf(fleet, localNow)} />
         ) : (
-          <Loading name="Alive" area="fleet" />
+          <CardColumn span={7}>
+            <Loading name="Stewards" />
+          </CardColumn>
         )}
-        {recent.data ? (
-          <Recent recent={recent.data} now={nowOf(recent, localNow)} />
-        ) : (
-          <Loading name="Recently" area="recent" />
-        )}
-      </div>
+        <CardColumn span={5}>
+          {recent.data ? (
+            <Recent recent={recent.data} now={nowOf(recent, localNow)} />
+          ) : (
+            <Loading name="Group messages" />
+          )}
+          {fleet.data ? (
+            <HealthCard health={fleet.data.health} now={nowOf(fleet, localNow)} />
+          ) : null}
+        </CardColumn>
+      </CardGrid>
     </>
   );
 }
@@ -94,13 +102,14 @@ function UsageView({ usage, localNow }: { usage: PollState<UsageResponse>; local
   return (
     <>
       <Banner errors={[usage]} localNow={localNow} />
-      <div>
-        {usage.data ? (
-          <Usage usage={usage.data} now={nowOf(usage, localNow)} />
-        ) : (
-          <Loading name="Usage" area="usage" />
-        )}
-      </div>
+      {usage.data ? (
+        <Usage usage={usage.data} now={nowOf(usage, localNow)} />
+      ) : (
+        <>
+          <PageHeader title="Usage" summary="Tokens, cost and quotas" />
+          <Loading name="Usage readings" />
+        </>
+      )}
     </>
   );
 }
@@ -126,6 +135,8 @@ export function AppScreen({
   const pulls = usePoll(client.pulls, PULLS_MS);
   const work = usePoll(client.work, WORK_MS, WORK_TIMEOUT_MS);
   const waiting = badgeText(selectTodo(pulls.data, work.data).total) ?? undefined;
+  const board = pulls.data?.pulls;
+  const maintainer = board?.ok ? board.data.maintainer : null;
   const [theme, setTheme] = useTheme();
   const [freshness, setFreshness] = useState<PageFreshness | null>(null);
   return (
@@ -141,7 +152,7 @@ export function AppScreen({
         {view === "todo" ? (
           <TodoView pulls={pulls} work={work} localNow={localNow} />
         ) : view === "status" ? (
-          <StatusView client={client} localNow={localNow} />
+          <StatusView client={client} localNow={localNow} maintainer={maintainer} />
         ) : view === "usage" ? (
           <UsageView usage={usage} localNow={localNow} />
         ) : view === "prs" ? (
