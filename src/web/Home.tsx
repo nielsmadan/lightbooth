@@ -8,6 +8,7 @@ import type {
   UsageResponse,
   WorkResponse,
 } from "../shared/api";
+import { compact } from "./amounts";
 import { type Client, describeError } from "./api";
 import {
   blockedTasks,
@@ -23,7 +24,7 @@ import {
 } from "./homeData";
 import { LimitsSummary } from "./Limits";
 import { Part } from "./Part";
-import { PhasePill } from "./pills";
+import { PhasePill, passRail, phaseRail } from "./pills";
 import { nowOf, useReportFreshness } from "./shell";
 import { ListGap, listItems, PullItem, TaskItem, TaskSource } from "./TodoView";
 import { ago, unixIso } from "./time";
@@ -39,6 +40,7 @@ import {
 } from "./todo";
 import {
   Card,
+  CardColumn,
   CardGrid,
   EmptyState,
   PageHeader,
@@ -53,8 +55,6 @@ import {
 import { type PollState, usePoll } from "./usePoll";
 
 const HOME_MS = 30_000;
-
-const compact = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 });
 
 const age = (seconds: number | null, now: number): ReactNode =>
   seconds === null ? <Unknown hint="Time not known" /> : ago(unixIso(seconds), now);
@@ -74,7 +74,12 @@ function Polled<T>({
   children: (data: T) => ReactNode;
 }) {
   const { data, error, receivedAt } = poll;
-  if (data === null && !error) return <EmptyState tick={false}>Loading…</EmptyState>;
+  if (data === null && !error)
+    return (
+      <EmptyState tick={false} icon="running">
+        Loading…
+      </EmptyState>
+    );
   return (
     <>
       {error ? (
@@ -114,7 +119,7 @@ function UnreadRepos({ pulls }: { pulls: PullsResponse["pulls"] }) {
   const unread = pulls.data.repos.filter((repo) => repo.readAt === null || !repo.complete);
   if (unread.length === 0) return null;
   return (
-    <EmptyState tick={false}>
+    <EmptyState tick={false} icon="alert">
       Pull requests not fully read: {unread.map(({ repo }) => repo).join(", ")}
     </EmptyState>
   );
@@ -123,7 +128,9 @@ function UnreadRepos({ pulls }: { pulls: PullsResponse["pulls"] }) {
 function WaitingBody({ total, held }: { total: Tally; held: number }) {
   if (total.count > 0) {
     return held === total.count ? (
-      <EmptyState tick={false}>Everything waiting for you is on hold</EmptyState>
+      <EmptyState tick={false} icon="pause">
+        Everything waiting for you is on hold
+      </EmptyState>
     ) : null;
   }
   return total.complete ? <EmptyState>Nothing waiting for you</EmptyState> : null;
@@ -147,6 +154,8 @@ function WaitingFrame({
   return (
     <Card
       title="Waiting for you"
+      icon="bell"
+      domain="tasks"
       span={7}
       attention={total.count > 0}
       action={{ href: "#todo", label: "Open Todo" }}
@@ -196,7 +205,9 @@ function WaitingCard({
   return (
     <WaitingFrame total={todo.total} shown={items.length} held={held}>
       {pending(pulls) && pending(work) ? (
-        <EmptyState tick={false}>Loading…</EmptyState>
+        <EmptyState tick={false} icon="running">
+          Loading…
+        </EmptyState>
       ) : (
         <>
           <Polled poll={pulls} path="/api/pulls" localNow={localNow}>
@@ -250,13 +261,22 @@ function FleetCard({
   localNow: number;
 }) {
   return (
-    <Card title="Fleet" span={5} action={{ href: "#fleet", label: "Open Fleet" }}>
+    <Card
+      title="Fleet"
+      icon="fleet"
+      domain="fleet"
+      action={{ href: "#fleet", label: "Open Fleet" }}
+    >
       <Polled poll={poll} path="/api/fleet" localNow={localNow}>
         {(data) => (
           <>
             <Notices parts={[data.stewards, data.otherSessions]} now={now} />
             <StatGroup>
-              <Stat value={knownText(sessions.working)} label="Working" />
+              <Stat
+                value={knownText(sessions.working)}
+                label="Working"
+                tone={sessions.working.count > 0 ? "ok" : undefined}
+              />
               <Stat value={knownText(sessions.idle)} label="Idle" />
               <Stat value={knownText(sessions.notRunning)} label="Not running" />
               {sessions.other.count > 0 ? (
@@ -268,6 +288,8 @@ function FleetCard({
                 {sessions.recent.map(({ name, meta, session }) => (
                   <Row
                     key={session.id}
+                    icon="session"
+                    tone={phaseRail(session.phase)}
                     title={name}
                     pill={<PhasePill phase={session.phase} />}
                     age={ago(session.observedAt, now)}
@@ -296,13 +318,21 @@ function ClockCard({
 }) {
   const { healthy, failure } = clock;
   return (
-    <Card title="Clock" span={4} action={{ href: "#clock", label: "Open Clock" }}>
+    <Card
+      title="Clock"
+      icon="clock"
+      domain="clock"
+      span={7}
+      action={{ href: "#clock", label: "Open Clock" }}
+    >
       <Polled poll={poll} path="/api/clock" localNow={localNow}>
         {(data) => (
           <>
             <Notices parts={[data.health, data.pause]} now={now} />
             <RowList>
               <Row
+                icon="health"
+                tone={healthy === null ? undefined : passRail(healthy)}
                 title="Health"
                 pill={
                   healthy === null ? (
@@ -312,10 +342,22 @@ function ClockCard({
                   )
                 }
               />
-              {clock.held ? <Row title="Starts" pill={<Pill tone="warn">Held</Pill>} /> : null}
-              <Row title="Last tick" age={age(clock.lastTick, now)} />
+              {clock.held ? (
+                <Row
+                  icon="play"
+                  tone="warn"
+                  title="Starts"
+                  pill={
+                    <Pill tone="warn" icon="pause">
+                      Held
+                    </Pill>
+                  }
+                />
+              ) : null}
+              <Row icon="timer" title="Last tick" age={age(clock.lastTick, now)} />
               {data.health.ok ? (
                 <Row
+                  icon={failure ? "alert" : "tick"}
                   title="Latest failure"
                   age={failure ? age(failure.at, now) : "None"}
                   meta={failure ? [failure.job] : []}
@@ -344,7 +386,13 @@ function PullsCard({
   localNow: number;
 }) {
   return (
-    <Card title="Pull requests" span={4} action={{ href: "#prs", label: "Open PRs" }}>
+    <Card
+      title="Pull requests"
+      icon="pull"
+      domain="prs"
+      span={7}
+      action={{ href: "#prs", label: "Open PRs" }}
+    >
       <Polled poll={poll} path="/api/pulls" localNow={localNow}>
         {(data) => (
           <>
@@ -357,7 +405,11 @@ function PullsCard({
                 tone={yours.count > 0 ? "attention" : undefined}
               />
               <Stat value={knownText(counts.others)} label="Waiting on others" />
-              <Stat value={knownText(counts.merged)} label="Merged in 24 h" />
+              <Stat
+                value={knownText(counts.merged)}
+                label="Merged in 24 h"
+                tone={counts.merged.count > 0 ? "ok" : undefined}
+              />
             </StatGroup>
           </>
         )}
@@ -370,7 +422,7 @@ function tokenFooter(usage: UsageResponse | null): string | null {
   if (usage === null || usage.paused) return null;
   const { totals } = usage;
   if (!totals.ok) return "Token totals unavailable";
-  const text = `${compact.format(totals.data.tokens)} tokens in ${totals.data.days} days`;
+  const text = `${compact(totals.data.tokens)} tokens in ${totals.data.days} days`;
   return totals.stale || totals.warnings.length > 0 ? `${text} · may be out of date` : text;
 }
 
@@ -400,11 +452,13 @@ export function HomeView({
   const pullsNow = nowOf(pulls, localNow);
   const counts = pullCounts(pulls.data?.pulls ?? null, pullsNow);
   const total = knownText(sessions.total);
+  const blocked = blockedTasks(work.data?.work ?? null);
   const loading = [pulls, work, fleet, clock].some(pending);
   return (
     <>
       <PageHeader
         title="Home"
+        icon="home"
         summary={
           loading ? (
             <span className="ui-invisible">
@@ -417,35 +471,69 @@ export function HomeView({
         stats={
           <>
             <Stat
+              icon="bell"
+              domain="tasks"
               href="#todo"
               value={knownText(waiting)}
               label="Waiting for you"
               tone={waiting.count > 0 ? "attention" : undefined}
             />
             <Stat
+              icon="fleet"
+              domain="fleet"
+              tone={sessions.working.count > 0 ? "ok" : undefined}
               href="#fleet"
               value={knownText(sessions.working)}
               label={total === null ? "Sessions working" : `of ${total} sessions working`}
             />
             <Stat
+              icon="pause"
+              domain="tasks"
+              tone={blocked.count > 0 ? "warn" : undefined}
               href="#status"
-              value={knownText(blockedTasks(work.data?.work ?? null))}
+              value={knownText(blocked)}
               label="Blocked tasks"
             />
-            <Stat href="#prs" value={knownText(counts.open)} label="Open PRs" />
+            <Stat
+              icon="pull"
+              domain="prs"
+              href="#prs"
+              value={knownText(counts.open)}
+              label="Open PRs"
+            />
           </>
         }
       />
-      <CardGrid>
+      <CardGrid aside>
         {list ? (
           <ListedCard list={list} work={work} localNow={localNow} />
         ) : (
           <WaitingCard pulls={pulls} work={work} todo={todo} localNow={localNow} />
         )}
-        <FleetCard
-          poll={fleet}
-          sessions={sessions}
-          now={nowOf(fleet, localNow)}
+        <CardColumn span={5}>
+          <FleetCard
+            poll={fleet}
+            sessions={sessions}
+            now={nowOf(fleet, localNow)}
+            localNow={localNow}
+          />
+          <Card
+            title="Subscriptions"
+            icon="usage"
+            domain="usage"
+            action={{ href: "#usage", label: "Open Usage" }}
+            footer={tokenFooter(usage.data)}
+          >
+            <Polled poll={limits} path="/api/limits" localNow={localNow}>
+              {(data) => <LimitsSummary limits={data} now={nowOf(limits, localNow)} />}
+            </Polled>
+          </Card>
+        </CardColumn>
+        <PullsCard
+          poll={pulls}
+          yours={list ? listTally(list, "pull") : todo.pulls}
+          counts={counts}
+          now={pullsNow}
           localNow={localNow}
         />
         <ClockCard
@@ -454,23 +542,6 @@ export function HomeView({
           now={nowOf(clock, localNow)}
           localNow={localNow}
         />
-        <PullsCard
-          poll={pulls}
-          yours={list ? listTally(list, "pull") : todo.pulls}
-          counts={counts}
-          now={pullsNow}
-          localNow={localNow}
-        />
-        <Card
-          title="Subscriptions"
-          span={4}
-          action={{ href: "#usage", label: "Open Usage" }}
-          footer={tokenFooter(usage.data)}
-        >
-          <Polled poll={limits} path="/api/limits" localNow={localNow}>
-            {(data) => <LimitsSummary limits={data} now={nowOf(limits, localNow)} />}
-          </Polled>
-        </Card>
       </CardGrid>
     </>
   );

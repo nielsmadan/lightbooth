@@ -32,13 +32,13 @@ const WORK_MS = 30_000;
 const WORK_TIMEOUT_MS = 45_000;
 
 const TABS = [
-  { id: "home", label: "Home" },
-  { id: "todo", label: "Todo" },
-  { id: "status", label: "Status" },
-  { id: "prs", label: "PRs" },
-  { id: "fleet", label: "Fleet" },
-  { id: "clock", label: "Clock" },
-  { id: "usage", label: "Usage" },
+  { id: "home", label: "Home", icon: "home" },
+  { id: "todo", label: "Todo", icon: "todo" },
+  { id: "status", label: "Status", icon: "status" },
+  { id: "prs", label: "PRs", icon: "pull" },
+  { id: "fleet", label: "Fleet", icon: "fleet" },
+  { id: "clock", label: "Clock", icon: "clock" },
+  { id: "usage", label: "Usage", icon: "usage" },
 ] as const satisfies readonly Tab[];
 
 export type View = (typeof TABS)[number]["id"];
@@ -82,14 +82,14 @@ function FleetView({
           <Fleet fleet={fleet.data} work={work.data} now={nowOf(fleet, localNow)} />
         ) : (
           <CardColumn span={7}>
-            <Loading name="Agents" />
+            <Loading name="Agents" icon="fleet" domain="fleet" />
           </CardColumn>
         )}
         <CardColumn span={5}>
           {recent.data ? (
             <Recent recent={recent.data} now={nowOf(recent, localNow)} />
           ) : (
-            <Loading name="Group messages" />
+            <Loading name="Group messages" icon="message" domain="fleet" />
           )}
           {fleet.data ? (
             <HealthCard health={fleet.data.health} now={nowOf(fleet, localNow)} />

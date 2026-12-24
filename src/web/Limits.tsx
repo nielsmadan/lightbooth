@@ -17,11 +17,21 @@ function WindowRow({ title, row, now }: { title: string; row: LimitRow; now: num
         : [`resets ${until(resetsAt, now)}`, clockTime(resetsAt)];
   return (
     <Row
+      icon="usage"
+      tone={percent === null || usedTone(percent) === "ok" ? undefined : usedTone(percent)}
       title={title}
       pill={
         <>
-          {account.stale ? <Pill tone="warn">Stale</Pill> : null}
-          {percent !== null ? <Pill tone={usedTone(percent)}>{percent}%</Pill> : null}
+          {account.stale ? (
+            <Pill tone="warn" icon="wait">
+              Stale
+            </Pill>
+          ) : null}
+          {percent !== null ? (
+            <span className="ui-figure" data-tone={usedTone(percent)}>
+              {percent}%
+            </span>
+          ) : null}
           {state === "unknown" ? <Unknown hint="Used share not known" /> : null}
         </>
       }
@@ -53,7 +63,11 @@ function AccountList({ accounts, now }: { accounts: AccountLimits[]; now: number
       {accounts
         .filter((account) => account.windows.length > 0)
         .map((account) => (
-          <Subsection key={`${account.provider}/${account.label}`} title={account.label}>
+          <Subsection
+            key={`${account.provider}/${account.label}`}
+            icon="user"
+            title={account.label}
+          >
             <RowList>
               {account.windows.map((window) => (
                 <WindowRow

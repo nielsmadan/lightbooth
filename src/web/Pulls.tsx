@@ -1,7 +1,7 @@
 import type { Pull, PullsSnapshot } from "../shared/api";
 import type { Client } from "./api";
 import { Part } from "./Part";
-import { plural } from "./pills";
+import { plural, type RailTone } from "./pills";
 import {
   forYou,
   hasUnreadRepos,
@@ -17,14 +17,16 @@ import { knownText, tallyText } from "./todo";
 import {
   Card,
   CardGrid,
+  Chip,
+  Clamp,
   Disclosure,
   EmptyState,
+  type IconName,
   PageHeader,
   Pill,
   Row,
   RowList,
   Stat,
-  type Tone,
 } from "./ui";
 import { usePoll } from "./usePoll";
 
@@ -48,28 +50,70 @@ function waiting(pull: Pull, maintainer: string | null): string {
   return kind;
 }
 
-const WAITING_TONES: Partial<Record<string, Tone>> = { conflict: "bad", merge: "ok" };
-const CHECK_TONES: Partial<Record<string, Tone>> = { failing: "bad", running: "warn" };
+const WAITING_TONES: Partial<Record<string, RailTone>> = { conflict: "bad", merge: "ok" };
+const CHECK_TONES: Partial<Record<string, RailTone>> = {
+  passing: "ok",
+  failing: "bad",
+  running: "warn",
+};
+const CHECK_ICONS: Partial<Record<string, IconName>> = {
+  passing: "check",
+  failing: "x",
+  running: "running",
+};
+const WAITING_ICONS: Partial<Record<string, IconName>> = {
+  maintainer: "review",
+  reviewer: "review",
+  conflict: "conflict",
+  author: "user",
+  merge: "merge",
+  nobody: "unowned",
+};
+const STATE_ICONS: Partial<Record<string, IconName>> = {
+  draft: "draft",
+  closed: "closed",
+  merged: "merge",
+};
+
+const waitingTone = (pull: Pull, maintainer: string | null): RailTone | undefined => {
+  const { kind } = pull.waitingFor;
+  if (forYou(pull, maintainer)) return "attention";
+  return kind === "checks" ? CHECK_TONES[pull.checks] : WAITING_TONES[kind];
+};
 
 function WaitingPill({ pull, maintainer }: { pull: Pull; maintainer: string | null }) {
   const { kind } = pull.waitingFor;
-  const tone = forYou(pull, maintainer)
-    ? "attention"
-    : kind === "checks"
-      ? CHECK_TONES[pull.checks]
-      : WAITING_TONES[kind];
-  return <Pill tone={tone}>{waiting(pull, maintainer)}</Pill>;
+  return (
+    <Pill
+      tone={waitingTone(pull, maintainer)}
+      icon={kind === "checks" ? CHECK_ICONS[pull.checks] : WAITING_ICONS[kind]}
+    >
+      {waiting(pull, maintainer)}
+    </Pill>
+  );
 }
+
+export const checksChip = (checks: string) => (
+  <Chip key="checks" icon={CHECK_ICONS[checks]} tone={CHECK_TONES[checks]}>
+    checks {checks}
+  </Chip>
+);
 
 function Reviewed({ pull }: { pull: Pull }) {
   const notes = [
-    pull.answers.maintainer === true ? (["For you:", pull.maintainerText] as const) : null,
-    pull.answers.lookCloser === true ? (["Look closer:", pull.lookCloserText] as const) : null,
+    pull.answers.maintainer === true
+      ? (["For you:", pull.maintainerText, "attention"] as const)
+      : null,
+    pull.answers.lookCloser === true
+      ? (["Look closer:", pull.lookCloserText, "warn"] as const)
+      : null,
   ];
   return notes.map((note) =>
     note?.[1] ? (
-      <div key={note[0]}>
-        <strong>{note[0]}</strong> {reviewText(note[1])}
+      <div key={note[0]} className="ui-note" data-tone={note[2]}>
+        <Clamp>
+          <strong>{note[0]}</strong> {reviewText(note[1])}
+        </Clamp>
       </div>
     ) : null,
   );
@@ -97,30 +141,38 @@ export function PullRow({
   const by = state === "merged" ? pull.mergedBy : pull.closedBy;
   return (
     <Row
+      icon={STATE_ICONS[state] ?? "pull"}
+      tone={closed ? undefined : waitingTone(pull, maintainer)}
       title={pull.title}
       href={safePullUrl(pull)}
       linkLabel={`${pull.title} · ${displayRepo} #${pull.number}`}
       pill={closed ? null : <WaitingPill pull={pull} maintainer={maintainer} />}
       age={`${verb} ${age(at, now)}`}
       meta={[
-        <code key="repo" className="ui-mono">
-          {displayRepo}
-        </code>,
+        <Chip key="repo" icon="repo">
+          <code className="ui-mono">{displayRepo}</code>
+        </Chip>,
         `#${pull.number}`,
-        pull.agent ?? "no agent",
+        <Chip key="agent" icon="user">
+          {pull.agent ?? "no agent"}
+        </Chip>,
         closed
           ? `${verb} by ${personText(by, maintainer, "—")}`
           : (STATE_LABELS[state] ?? `State: ${state}`),
         pull.waitingFor.kind !== "checks" && ["passing", "failing", "running"].includes(pull.checks)
-          ? `checks ${pull.checks}`
+          ? checksChip(pull.checks)
           : null,
-        pull.conflict === true && pull.waitingFor.kind !== "conflict" ? "conflict" : null,
+        pull.conflict === true && pull.waitingFor.kind !== "conflict" ? (
+          <Chip key="conflict" icon="conflict" tone="bad">
+            conflict
+          </Chip>
+        ) : null,
         ...notes,
       ]}
       extra={
         <>
           {state === "closed" && pull.closingComment ? (
-            <div>{pull.closingComment.slice(0, 300)}</div>
+            <Clamp>{pull.closingComment.slice(0, 300)}</Clamp>
           ) : null}
           <Reviewed pull={pull} />
         </>
@@ -164,9 +216,12 @@ function Pulls({
   const empty = unread
     ? "No recorded pull requests; repository coverage may be incomplete."
     : "No pull requests.";
-  const list = (items: PullEntry[], none = <EmptyState tick={false}>{empty}</EmptyState>) =>
+  const list = (
+    items: PullEntry[],
+    { none = <EmptyState tick={false}>{empty}</EmptyState>, columns = false } = {},
+  ) =>
     items.length ? (
-      <RowList>
+      <RowList columns={columns}>
         {items.map((row) => (
           <PullRow
             key={`${row.repo}#${row.pull.number}`}
@@ -186,40 +241,66 @@ function Pulls({
     .filter(({ pull }) => pull.state === "merged")
     .toSorted((a, b) => (b.pull.mergedAt ?? 0) - (a.pull.mergedAt ?? 0));
   const known = (items: PullEntry[]) => knownText({ count: items.length, complete: !unread });
+  const failing = active.filter(({ pull }) => pull.checks === "failing");
+  const conflicts = active.filter(({ pull }) => pull.conflict === true);
   const repoCount = plural(snapshot.repos.length, "repository", "repositories");
   return (
     <>
       <PageHeader
         title="Pull requests"
+        icon="pull"
+        domain="prs"
         summary={`${tallyText({ count: active.length, complete: !unread })} open across ${repoCount}${unread ? ", coverage is incomplete" : ""}`}
         stats={
           <>
             <Stat
+              icon="bell"
               value={known(yours)}
               label="Waiting for you"
               tone={yours.length ? "attention" : undefined}
             />
-            <Stat value={known(others)} label="Waiting on others" />
+            <Stat icon="wait" value={known(others)} label="Waiting on others" />
+            <Stat
+              icon="fail"
+              value={known(failing)}
+              label="Failing checks"
+              tone={failing.length ? "bad" : undefined}
+            />
+            <Stat
+              icon="conflict"
+              value={known(conflicts)}
+              label="Merge conflicts"
+              tone={conflicts.length ? "bad" : undefined}
+            />
           </>
         }
       />
-      <Card title="Waiting for you" count={known(yours)} attention={yours.length > 0}>
-        {list(yours, unread ? undefined : <EmptyState>Nothing waiting for you.</EmptyState>)}
+      <Card
+        title="Waiting for you"
+        icon="bell"
+        domain="prs"
+        count={known(yours)}
+        attention={yours.length > 0}
+      >
+        {list(yours, {
+          columns: true,
+          none: unread ? undefined : <EmptyState>Nothing waiting for you.</EmptyState>,
+        })}
       </Card>
-      <Card title="Waiting on others" count={known(others)}>
-        {list(others)}
+      <Card title="Waiting on others" icon="wait" domain="prs" count={known(others)}>
+        {list(others, { columns: true })}
       </Card>
       {otherStates.length ? (
-        <Card title="Other" count={known(otherStates)}>
-          {list(otherStates)}
+        <Card title="Other" icon="unknown" domain="prs" count={known(otherStates)}>
+          {list(otherStates, { columns: true })}
         </Card>
       ) : null}
       <CardGrid>
-        <Card title="History" span={7}>
+        <Card title="History" icon="history" domain="prs" span={7}>
           <Disclosure summary={`Closed (${closed.length})`}>{list(closed)}</Disclosure>
           <Disclosure summary={`Merged (${merged.length})`}>{list(merged)}</Disclosure>
         </Card>
-        <Card title="Coverage" span={5}>
+        <Card title="Coverage" icon="sources" domain="prs" span={5}>
           <Disclosure
             locked={unread}
             summary={
@@ -234,6 +315,8 @@ function Pulls({
               {snapshot.repos.map((repo) => (
                 <Row
                   key={repo.repo}
+                  icon="repo"
+                  tone={repo.readAt === null || !repo.complete ? "warn" : undefined}
                   title={<code className="ui-mono">{repo.repo}</code>}
                   pill={
                     repo.readAt === null || !repo.complete ? <Pill tone="warn">Unread</Pill> : null
@@ -267,15 +350,20 @@ export function PullsView({ client, localNow }: { client: Client; localNow: numb
         </Part>
       ) : (
         <>
-          <PageHeader title="Pull requests" summary="Open work across the repositories" />
+          <PageHeader
+            title="Pull requests"
+            icon="pull"
+            domain="prs"
+            summary="Open work across the repositories"
+          />
           {pulls.data ? (
-            <Card title="Open pull requests">
+            <Card title="Open pull requests" icon="pull" domain="prs">
               <Part part={pulls.data.pulls} now={nowOf(pulls, localNow)}>
                 {() => null}
               </Part>
             </Card>
           ) : (
-            <Loading name="Open pull requests" />
+            <Loading name="Open pull requests" icon="pull" domain="prs" />
           )}
         </>
       )}

@@ -41,7 +41,7 @@ describe("Todo with the single list", () => {
     expect(titles.map((title) => title?.textContent)).toEqual([
       "Pull requests 2",
       "Tasks 4",
-      "Waits on you 1",
+      "Blocked on you 1",
     ]);
     const pulls = texts(card(/^Pull requests/));
     expect(pulls[0]).toContain("example-owner/example-repo#7");
@@ -62,8 +62,8 @@ describe("Todo with the single list", () => {
     if (!group) throw new Error("missing group");
     expect(group.open).toBe(false);
     expect(within(group).getByText("Example task on hold")).toBeTruthy();
-    expect(card(/^Waits on you/).getByText("Example task blocked on an answer")).toBeTruthy();
-    expect(card(/^Waits on you/).queryByText(/On hold/)).toBeNull();
+    expect(card(/^Blocked on you/).getByText("Example task blocked on an answer")).toBeTruthy();
+    expect(card(/^Blocked on you/).queryByText(/On hold/)).toBeNull();
   });
 
   test("shows no age for an unknown since", async () => {

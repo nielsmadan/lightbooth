@@ -334,9 +334,10 @@ describe("Clock health panel", () => {
         title: "tick",
         pills: ["Unhealthy"],
         age: "ran 2 min ago",
-        meta: ["last run failed", "last success 1 h ago"],
+        meta: ["last success 1 h ago"],
       },
     ]);
+    expect(card.querySelector(".ui-row-extra")?.textContent).toBe("last run failed");
     expect(card.querySelector("details")?.open).toBe(true);
     const value = (term: string) => within(card).getByText(term).nextElementSibling?.textContent;
     expect(value("Last error")).toBe("exit 1, 2 min ago");
@@ -346,16 +347,19 @@ describe("Clock health panel", () => {
     expect(value("History gaps")).toBe("—");
   });
 
-  test("lists self-check results with their messages", async () => {
+  test("lists failed self-checks with their messages and folds the passed ones", async () => {
     serve(defaultRoute());
     render(<App />);
     await screen.findByText("slimemold 0.2.0 (abc1234)");
-    expect(
-      rowsIn(section("Self-check")).map(({ title, pills, meta }) => [title, ...pills, ...meta]),
-    ).toEqual([
+    const card = section("Self-check");
+    expect(rowsIn(card).map(({ title, pills }) => [title, ...pills])).toEqual([
+      ["store_opens", "Failed"],
       ["binary_starts", "Passed"],
-      ["store_opens", "Failed", "store missing"],
     ]);
+    const folded = within(card).getByText("1 passed").closest("details");
+    expect(folded?.open).toBe(false);
+    expect(folded && rowsIn(folded).map(({ title }) => title)).toEqual(["binary_starts"]);
+    expect(within(card).getByText("store missing").closest("details")).toBeNull();
   });
 
   test("summarises problems in the header and leaves unreported leftovers unknown", async () => {
@@ -423,7 +427,8 @@ describe("Leftover sessions", () => {
 
   test("an ok inventory with no findings is the only clear verdict", async () => {
     const block = await renderLeftovers(reported({}));
-    expect(texts(block)).toEqual(["✓No leftovers observed."]);
+    expect(texts(block)).toEqual(["No leftovers observed."]);
+    expect(block[0]?.querySelector("svg")?.dataset.icon).toBe("tick");
   });
 
   test("an unavailable inventory shows its issues as a coverage gap, not a clear verdict", async () => {

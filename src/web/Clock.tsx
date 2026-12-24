@@ -14,6 +14,7 @@ import type {
 } from "../shared/api";
 import { type ClockHold, type ClockRun, groupRuns, pauseHolds } from "../shared/clock";
 import { type Client, describeError } from "./api";
+import { CheckList } from "./CheckList";
 import {
   awaitFresh,
   firstPageArrived,
@@ -26,15 +27,27 @@ import {
 } from "./clockLog";
 import { MessageText } from "./MessageText";
 import { Part, Warnings } from "./Part";
-import { OutcomePill, PassPill, PhasePill, plural, sentence } from "./pills";
+import {
+  OutcomePill,
+  outcomeRail,
+  PassPill,
+  PhasePill,
+  passRail,
+  phaseRail,
+  plural,
+  type RailTone,
+  sentence,
+} from "./pills";
 import { Banner, Loading, nowOf, useReportFreshness } from "./shell";
 import { ago, clockTime, duration, unixIso } from "./time";
 import {
   Card,
   CardColumn,
   CardGrid,
+  Chip,
   EmptyState,
   Facts,
+  Icon,
   PageHeader,
   Pill,
   Row,
@@ -42,7 +55,6 @@ import {
   SourceError,
   Stat,
   Subsection,
-  type Tone,
 } from "./ui";
 import { usePoll } from "./usePoll";
 
@@ -65,10 +77,17 @@ function Slots({ slots, now }: { slots: number[]; now: number }) {
 function JobRow({ job, now }: { job: ClockJob; now: number }) {
   return (
     <Row
+      icon="timer"
+      tone={passRail(job.healthy)}
       title={job.name}
       pill={<PassPill ok={job.healthy} words={["Healthy", "Unhealthy"]} />}
       age={job.lastRunAt === null ? "never run" : `ran ${age(job.lastRunAt, now)}`}
-      meta={[job.reason, `last success ${age(job.lastSuccessAt, now)}`]}
+      meta={[
+        <Chip key="success" icon="check">
+          last success {age(job.lastSuccessAt, now)}
+        </Chip>,
+      ]}
+      extra={job.reason}
       open={!job.healthy}
       details={
         <Facts
@@ -96,11 +115,9 @@ function JobRow({ job, now }: { job: ClockJob; now: number }) {
 function Jobs({ jobs, now }: { jobs: ClockJob[]; now: number }) {
   if (jobs.length === 0) return <EmptyState tick={false}>No jobs.</EmptyState>;
   return (
-    <RowList>
-      {jobs.map((job) => (
-        <JobRow key={job.name} job={job} now={now} />
-      ))}
-    </RowList>
+    <CheckList items={jobs} passes={({ healthy }) => healthy} word="healthy">
+      {(job) => <JobRow key={job.name} job={job} now={now} />}
+    </CheckList>
   );
 }
 
@@ -109,16 +126,18 @@ function SelfChecks({ selfcheck }: { selfcheck: ClockSelfCheck }) {
     return <EmptyState tick={false}>No self-checks.</EmptyState>;
   }
   return (
-    <RowList>
-      {selfcheck.checks.map((check) => (
+    <CheckList items={selfcheck.checks} passes={({ pass }) => pass} word="passed">
+      {(check) => (
         <Row
           key={check.name}
+          icon="shield"
+          tone={passRail(check.pass)}
           title={check.name}
           pill={<PassPill ok={check.pass} words={["Passed", "Failed"]} />}
-          meta={[check.message]}
+          extra={check.message}
         />
-      ))}
-    </RowList>
+      )}
+    </CheckList>
   );
 }
 
@@ -133,6 +152,8 @@ const issueText = (code: string) => code.replaceAll("_", " ");
 function Finding({ finding, now }: { finding: LeftoverFinding; now: number }) {
   return (
     <Row
+      icon="ghost"
+      tone="bad"
       title={finding.agent}
       pill={<Pill tone="bad">{sentence(finding.reason)}</Pill>}
       meta={[finding.harness, REASONS[finding.reason]]}
@@ -155,7 +176,12 @@ function Finding({ finding, now }: { finding: LeftoverFinding; now: number }) {
 }
 
 function CoverageGap({ children }: { children: ReactNode }) {
-  return <p className="ui-empty ui-warn-text">Coverage gap: {children}</p>;
+  return (
+    <p className="ui-empty ui-warn-text">
+      <Icon name="alert" size={18} />
+      <span>Coverage gap: {children}</span>
+    </p>
+  );
 }
 
 const fullyCovered = ({
@@ -222,6 +248,8 @@ function TraceAction({ entry }: { entry: ClockLogEntry }) {
   const extras = ACTION_EXTRAS.filter(([, key]) => entry[key] !== null);
   return (
     <Row
+      icon="wake"
+      tone={outcomeRail(entry.outcomeClass)}
       title={entry.action}
       pill={entry.outcomeClass ? <OutcomePill outcome={entry.outcomeClass} /> : null}
       age={at(entry.at)}
@@ -255,7 +283,7 @@ function TraceBody({ trace }: { trace: ClockTrace }) {
           ["Callboard messages", linkText(trace.links.callboardMessageIds)],
         ]}
       />
-      <Subsection title="Actions" count={actions.length}>
+      <Subsection title="Actions" icon="wake" count={actions.length}>
         {actions.length === 0 ? (
           <EmptyState tick={false}>No actions.</EmptyState>
         ) : (
@@ -302,6 +330,8 @@ function Agents({ agents, now }: { agents: ClockAgent[]; now: number }) {
       {agents.map((a) => (
         <Row
           key={a.agent}
+          icon="fleet"
+          tone={phaseRail(a.phase)}
           title={a.agent}
           pill={<PhasePill phase={a.phase} />}
           age={age(a.lastActionAt, now, "—")}
@@ -333,6 +363,7 @@ function Triggers({
       {newest.map((t) => (
         <Row
           key={t.id}
+          icon="wake"
           title={t.source === null ? (t.target ?? "—") : `${t.source} → ${t.target ?? "—"}`}
           age={at(t.at)}
           meta={[
@@ -341,7 +372,9 @@ function Triggers({
                 {t.id}
               </code>
             ),
-            plural(t.actions.length, "action"),
+            <Chip key="actions" icon="next">
+              {plural(t.actions.length, "action")}
+            </Chip>,
           ]}
           open={open === t.id}
           onToggle={(opened) =>
@@ -367,17 +400,22 @@ function decisionText({ decision, reason }: StartCheck): string {
   return `Start decision ${decision}${why}`;
 }
 
-const DECISIONS: Partial<Record<string, readonly [Tone, string]>> = {
+const DECISIONS: Partial<Record<string, readonly [RailTone, string]>> = {
   allowed: ["ok", "Allowed"],
   paused: ["warn", "Held"],
   unavailable: ["warn", "Held"],
 };
 
 function StartDecision({ pause }: { pause: StartCheck }) {
-  const [tone, label] = DECISIONS[pause.decision] ?? ["neutral", sentence(pause.decision)];
+  const [tone, label] = DECISIONS[pause.decision] ?? [undefined, sentence(pause.decision)];
   return (
     <RowList>
-      <Row title={decisionText(pause)} pill={<Pill tone={tone}>{label}</Pill>} />
+      <Row
+        icon={pause.decision === "allowed" ? "play" : "pause"}
+        tone={tone}
+        title={decisionText(pause)}
+        pill={<Pill tone={tone}>{label}</Pill>}
+      />
     </RowList>
   );
 }
@@ -385,6 +423,8 @@ function StartDecision({ pause }: { pause: StartCheck }) {
 function RunRow({ run }: { run: ClockRun }) {
   return (
     <Row
+      icon="timer"
+      tone={outcomeRail(run.outcomeClass)}
       title={run.job ?? "Unknown job"}
       pill={run.outcomeClass === null ? null : <OutcomePill outcome={run.outcomeClass} />}
       age={runDuration(run)}
@@ -423,7 +463,13 @@ function Holds({ holds }: { holds: ClockHold[] }) {
   return (
     <RowList>
       {holds.map((h) => (
-        <Row key={h.id} title={h.action} age={at(h.at)} meta={[h.decision, h.detail]} />
+        <Row
+          key={h.id}
+          icon="pause"
+          title={h.action}
+          age={at(h.at)}
+          meta={[h.decision, h.detail]}
+        />
       ))}
     </RowList>
   );
@@ -588,7 +634,7 @@ function RunCards({ clock, client, now }: { clock: ClockResponse; client: Client
   const holds = useMemo(() => pauseHolds(older.entries), [older.entries]);
   return (
     <>
-      <Card title="Recent runs">
+      <Card title="Recent runs" icon="history" domain="clock">
         <Part part={clock.log} now={now}>
           {() => (
             <>
@@ -599,7 +645,7 @@ function RunCards({ clock, client, now }: { clock: ClockResponse; client: Client
           )}
         </Part>
       </Card>
-      <Card title="Pause holds">
+      <Card title="Pause holds" icon="pause" domain="clock">
         <Part part={clock.log} now={now}>
           {() => <Holds holds={holds} />}
         </Part>
@@ -620,6 +666,8 @@ function ClockHeader({ clock }: { clock: ClockResponse | null }) {
   return (
     <PageHeader
       title="Clock"
+      icon="clock"
+      domain="clock"
       summary={
         health
           ? `slimemold ${health.version}${health.commit ? ` (${health.commit})` : ""}`
@@ -627,12 +675,23 @@ function ClockHeader({ clock }: { clock: ClockResponse | null }) {
       }
       stats={
         <>
-          <Stat value={unhealthy} label="Unhealthy jobs" tone={unhealthy ? "bad" : undefined} />
-          <Stat value={failed} label="Failed self-checks" tone={failed ? "bad" : undefined} />
           <Stat
+            icon="timer"
+            value={unhealthy}
+            label="Unhealthy jobs"
+            tone={unhealthy ? "bad" : "ok"}
+          />
+          <Stat
+            icon="shield"
+            value={failed}
+            label="Failed self-checks"
+            tone={failed ? "bad" : "ok"}
+          />
+          <Stat
+            icon="ghost"
             value={leftovers}
             label="Leftover sessions"
-            tone={leftovers ? "bad" : undefined}
+            tone={leftovers ? "bad" : "ok"}
             unknownHint="Not reported in full"
           />
         </>
@@ -655,12 +714,12 @@ export function ClockView({ client, localNow }: { client: Client; localNow: numb
         <CardColumn span={7}>
           {clock.data ? (
             <>
-              <Card title="Starts">
+              <Card title="Starts" icon="play" domain="clock">
                 <Part part={clock.data.pause} now={now}>
                   {(pause) => <StartDecision pause={pause} />}
                 </Part>
               </Card>
-              <Card title="Jobs">
+              <Card title="Jobs" icon="timer" domain="clock">
                 <Part part={clock.data.health} now={now}>
                   {(health) => <Jobs jobs={health.jobs} now={now} />}
                 </Part>
@@ -668,10 +727,10 @@ export function ClockView({ client, localNow }: { client: Client; localNow: numb
               <RunCards clock={clock.data} client={client} now={now} />
             </>
           ) : (
-            <Loading name="Jobs" />
+            <Loading name="Jobs" icon="timer" domain="clock" />
           )}
           {triggers.data ? (
-            <Card title="Recent triggers">
+            <Card title="Recent triggers" icon="wake" domain="clock">
               <Part part={triggers.data.triggers} now={triggersNow}>
                 {(data) => (
                   <Triggers triggers={data.triggers} client={client} localNow={localNow} />
@@ -682,23 +741,23 @@ export function ClockView({ client, localNow }: { client: Client; localNow: numb
         </CardColumn>
         <CardColumn span={5}>
           {triggers.data ? (
-            <Card title="Agents">
+            <Card title="Agents" icon="fleet" domain="fleet">
               <Part part={triggers.data.triggers} now={triggersNow}>
                 {(data) => <Agents agents={data.agents} now={triggersNow} />}
               </Part>
             </Card>
           ) : (
-            <Loading name="Agents" />
+            <Loading name="Agents" icon="fleet" domain="fleet" />
           )}
           {clock.data ? (
             <>
-              <Card title="Self-check">
+              <Card title="Self-check" icon="shield" domain="clock">
                 <Part part={clock.data.selfcheck} now={now}>
                   {(selfcheck) => <SelfChecks selfcheck={selfcheck} />}
                 </Part>
               </Card>
               {clock.data.health.ok ? (
-                <Card title="Leftover sessions">
+                <Card title="Leftover sessions" icon="ghost" domain="clock">
                   <Leftovers leftovers={clock.data.health.data.leftoverSessions} now={now} />
                 </Card>
               ) : null}

@@ -6,8 +6,10 @@ import { fixtureClient } from "../../src/web/stories/fixtures";
 import {
   AppBar,
   Card,
+  Clamp,
   Disclosure,
   Freshness,
+  Pill,
   Row,
   RowList,
   SourceError,
@@ -59,6 +61,61 @@ describe("row list", () => {
     expect(titles()).toEqual(["row 1", "row 2"]);
     expect(screen.queryByRole("button")).toBeNull();
   });
+});
+
+describe("long text", () => {
+  const overflowing = (cut: boolean) => {
+    Object.defineProperty(HTMLElement.prototype, "scrollHeight", {
+      configurable: true,
+      get: () => (cut ? 90 : 36),
+    });
+    Object.defineProperty(HTMLElement.prototype, "clientHeight", {
+      configurable: true,
+      get: () => 36,
+    });
+  };
+  afterEach(() => {
+    Reflect.deleteProperty(HTMLElement.prototype, "scrollHeight");
+    Reflect.deleteProperty(HTMLElement.prototype, "clientHeight");
+  });
+
+  test("that is cut off opens and closes on request", () => {
+    overflowing(true);
+    render(<Clamp>Example long reason</Clamp>);
+    const text = screen.getByText("Example long reason");
+    expect(text.dataset.open).toBeUndefined();
+    fireEvent.click(screen.getByRole("button", { name: "Show more", expanded: false }));
+    expect(text.dataset.open).toBe("true");
+    fireEvent.click(screen.getByRole("button", { name: "Show less", expanded: true }));
+    expect(text.dataset.open).toBeUndefined();
+  });
+
+  test("that fits has no button", () => {
+    overflowing(false);
+    render(<Clamp>Example short reason</Clamp>);
+    expect(screen.queryByRole("button")).toBeNull();
+  });
+
+  test("in a row that expands does not fold or unfold the row", () => {
+    overflowing(true);
+    render(<Row title="Example row" extra="Example long reason" details="Example details" />);
+    fireEvent.click(screen.getByRole("button", { name: "Show more" }));
+    expect(screen.getByText("Example details").closest("details")?.open).toBe(false);
+  });
+});
+
+test("a pill shows its state with an icon as well as a colour", () => {
+  render(
+    <>
+      <Pill tone="bad">Failing</Pill>
+      <Pill tone="warn" icon="running">
+        Running
+      </Pill>
+      <Pill>Quiet</Pill>
+    </>,
+  );
+  const icon = (text: string) => screen.getByText(text).querySelector("svg")?.dataset.icon;
+  expect(["Failing", "Running", "Quiet"].map(icon)).toEqual(["x", "running", undefined]);
 });
 
 describe("app shell", () => {
@@ -166,7 +223,7 @@ test("an unknown stat or count reads as unknown and zero stays zero", () => {
     <>
       <Stat value={null} label="Blocked" unknownHint="Tasks unreadable" />
       <Stat value={0} label="Waiting" />
-      <Card title="Tasks" count={null}>
+      <Card title="Tasks" icon="task" count={null}>
         body
       </Card>
     </>,

@@ -3,7 +3,7 @@ import type { ChatMessage, ClockWake, RecentResponse } from "../shared/api";
 import { MessageText } from "./MessageText";
 import { Part } from "./Part";
 import { ago, clockTime } from "./time";
-import { Card, EmptyState, Row, RowList } from "./ui";
+import { Card, Clamp, EmptyState, Row, RowList } from "./ui";
 
 function Wakes({ wakes }: { wakes: ClockWake[] }) {
   if (wakes.length === 0) return <EmptyState tick={false}>No clock wakes.</EmptyState>;
@@ -16,9 +16,14 @@ function Wakes({ wakes }: { wakes: ClockWake[] }) {
           .map((wake) => (
             <Row
               key={wake.messageId}
+              icon="wake"
               title={name}
               age={clockTime(wake.at)}
-              extra={<MessageText text={wake.body} />}
+              extra={
+                <Clamp lines={3}>
+                  <MessageText text={wake.body} />
+                </Clamp>
+              }
             />
           )),
       )}
@@ -51,13 +56,14 @@ function Feed({ messages, now }: { messages: ChatMessage[]; now: number }) {
         {messages.map((message) => (
           <Row
             key={message.id}
+            icon="message"
             title={message.sender}
             age={ago(message.createdAt, now)}
             extra={
-              <>
+              <Clamp lines={3}>
                 <MessageText text={message.body} />
                 {message.bodyTruncated ? <span> (truncated)</span> : null}
-              </>
+              </Clamp>
             }
           />
         ))}
@@ -76,13 +82,13 @@ export function Recent({ recent, now }: { recent: RecentResponse; now: number })
   return (
     <>
       {recent.clockWakes ? (
-        <Card title="Clock wakes">
+        <Card title="Clock wakes" icon="wake" domain="clock">
           <Part part={recent.clockWakes} now={now}>
             {(wakes) => <Wakes wakes={wakes} />}
           </Part>
         </Card>
       ) : null}
-      <Card title="Group messages">
+      <Card title="Group messages" icon="message" domain="fleet">
         <Part part={recent.group} now={now}>
           {(group) => <GroupFeed group={group.messages} now={now} />}
         </Part>

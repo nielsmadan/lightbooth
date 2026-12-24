@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { Icon } from "./Icon";
 
 const LABELS = { idle: "Copy", copied: "Copied", failed: "Copy failed" } as const;
 const RESET_MS = 3000;
@@ -19,9 +20,10 @@ export function CopyText({ text }: { text: string }) {
     timer.current = setTimeout(() => setState("idle"), RESET_MS);
   };
   return (
-    <span>
+    <span className="ui-copytext">
       <code className="ui-mono">{text}</code>{" "}
       <button type="button" className="ui-copy" aria-label={`Copy ${text}`} onClick={copy}>
+        <Icon name={state === "copied" ? "check" : "copy"} size={12} />
         {LABELS[state]}
       </button>
       <span className="ui-hidden" role="status">

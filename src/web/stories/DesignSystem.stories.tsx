@@ -4,12 +4,17 @@ import {
   AppBar as Bar,
   Card as CardBox,
   CardGrid,
+  Chip as ChipLabel,
+  ChipList as Chips,
+  Clamp as ClampText,
   CopyText as CopyTextValue,
   Disclosure as DisclosureBox,
   EmptyState as Empty,
   Facts as FactList,
   Freshness as Fresh,
   PageHeader as Header,
+  ICON_NAMES,
+  Icon as IconGlyph,
   Meter as MeterBar,
   Pill as PillLabel,
   Row as RowItem,
@@ -36,13 +41,13 @@ function BarExample() {
   return (
     <Bar
       tabs={[
-        { id: "home", label: "Home" },
-        { id: "todo", label: "Todo", count: 3 },
-        { id: "status", label: "Status" },
-        { id: "prs", label: "PRs" },
-        { id: "fleet", label: "Fleet" },
-        { id: "clock", label: "Clock" },
-        { id: "usage", label: "Usage" },
+        { id: "home", label: "Home", icon: "home" },
+        { id: "todo", label: "Todo", icon: "todo", count: 3 },
+        { id: "status", label: "Status", icon: "status" },
+        { id: "prs", label: "PRs", icon: "pull" },
+        { id: "fleet", label: "Fleet", icon: "fleet" },
+        { id: "clock", label: "Clock", icon: "clock" },
+        { id: "usage", label: "Usage", icon: "usage" },
       ]}
       current="status"
       freshness={<Fresh receivedAt={now - 12_000} intervalMs={30_000} now={now} />}
@@ -59,12 +64,19 @@ export const PageHeader: Story = {
     <Page>
       <Header
         title="Status"
+        icon="status"
+        domain="tasks"
         summary="7 owners, 2 of them waiting for you"
         stats={
           <>
-            <StatValue value={4} label="Waiting for you" tone="attention" />
-            <StatValue value={2} label="Blocked" />
-            <StatValue value={null} label="Running spores" unknownHint="Workers unreadable" />
+            <StatValue icon="bell" value={4} label="Waiting for you" tone="attention" />
+            <StatValue icon="pause" value={2} label="Blocked" tone="warn" />
+            <StatValue
+              icon="session"
+              value={null}
+              label="Running spores"
+              unknownHint="Workers unreadable"
+            />
           </>
         }
       />
@@ -78,26 +90,39 @@ export const Card: Story = {
       <CardGrid>
         <CardBox
           title="Waiting for you"
+          icon="bell"
           count={1}
           attention
           action={{ href: "#", label: "Open PRs" }}
         >
           <RowList>
             <RowItem
+              icon="pull"
+              tone="attention"
               title="Example pull request"
               pill={<PillLabel tone="attention">Your review</PillLabel>}
               age="5 min ago"
               meta={["example-repo", "#1"]}
             />
-            <RowItem title="Example ready" pill={<PillLabel tone="ok">Passing</PillLabel>} />
+            <RowItem
+              icon="pull"
+              tone="ok"
+              title="Example ready"
+              pill={<PillLabel tone="ok">Passing</PillLabel>}
+            />
           </RowList>
         </CardBox>
-        <CardBox title="Health" span={6} footer="Read 12s ago">
+        <CardBox title="Health" icon="health" domain="fleet" span={6} footer="Read 12s ago">
           <Empty>All checks pass</Empty>
         </CardBox>
-        <CardBox title="Tasks" count={null} span={6}>
+        <CardBox title="Tasks" icon="task" domain="tasks" count={null} span={6}>
           <Empty tick={false}>Tasks are not configured</Empty>
         </CardBox>
+        {(["prs", "tasks", "fleet", "clock", "usage"] as const).map((domain) => (
+          <CardBox key={domain} title={`Domain ${domain}`} icon="info" domain={domain} span={4}>
+            <Empty tick={false}>The accent of this domain</Empty>
+          </CardBox>
+        ))}
       </CardGrid>
     </Page>
   ),
@@ -106,13 +131,13 @@ export const Card: Story = {
 export const Stat: Story = {
   render: () => (
     <Page>
-      <CardBox title="Numbers">
+      <CardBox title="Numbers" icon="tokens">
         <StatGroup>
-          <StatValue value={3} label="Waiting for you" tone="attention" />
-          <StatValue value={12} label="Working" tone="ok" />
-          <StatValue value={1} label="Stale" tone="warn" />
-          <StatValue value={2} label="Failing" tone="bad" />
-          <StatValue value="12,000" label="Tokens" />
+          <StatValue icon="bell" value={3} label="Waiting for you" tone="attention" />
+          <StatValue icon="play" value={12} label="Working" tone="ok" />
+          <StatValue icon="wait" value={1} label="Stale" tone="warn" />
+          <StatValue icon="fail" value={2} label="Failing" tone="bad" />
+          <StatValue icon="tokens" value="12,000" label="Tokens" />
           <StatValue value={null} label="Not read" />
         </StatGroup>
       </CardBox>
@@ -123,15 +148,67 @@ export const Stat: Story = {
 export const Pill: Story = {
   render: () => (
     <Page>
-      <CardBox title="Tones">
-        <StatGroup>
-          <PillLabel tone="attention">Your review</PillLabel>
+      <CardBox title="Tones" icon="info">
+        <Chips>
+          <PillLabel tone="attention" icon="review">
+            Your review
+          </PillLabel>
           <PillLabel tone="ok">Passing</PillLabel>
           <PillLabel tone="warn">Checks running</PillLabel>
           <PillLabel tone="bad">Failing</PillLabel>
           <PillLabel>Idle</PillLabel>
           <PillLabel tone="info">Draft</PillLabel>
-        </StatGroup>
+        </Chips>
+      </CardBox>
+    </Page>
+  ),
+};
+
+export const Chip: Story = {
+  render: () => (
+    <Page>
+      <CardBox title="Chips" icon="info">
+        <Chips>
+          <ChipLabel icon="repo">example-repo</ChipLabel>
+          <ChipLabel>#1</ChipLabel>
+          <ChipLabel icon="check" tone="ok">
+            checks passing
+          </ChipLabel>
+          <ChipLabel icon="wait" tone="warn">
+            2 stale
+          </ChipLabel>
+          <ChipLabel icon="conflict" tone="bad">
+            conflict
+          </ChipLabel>
+        </Chips>
+      </CardBox>
+    </Page>
+  ),
+};
+
+export const Icon: Story = {
+  render: () => (
+    <Page>
+      <CardBox title="Icons" icon="info">
+        <Chips>
+          {ICON_NAMES.map((name) => (
+            <PillLabel key={name} icon={null}>
+              <IconGlyph name={name} size={18} />
+              {name}
+            </PillLabel>
+          ))}
+        </Chips>
+      </CardBox>
+    </Page>
+  ),
+};
+
+export const Clamp: Story = {
+  render: () => (
+    <Page>
+      <CardBox title="Long text" icon="message">
+        <ClampText>{"Example long reason that needs more than two lines. ".repeat(12)}</ClampText>
+        <ClampText>Example short reason</ClampText>
       </CardBox>
     </Page>
   ),
@@ -140,24 +217,30 @@ export const Pill: Story = {
 export const Row: Story = {
   render: () => (
     <Page>
-      <CardBox title="Rows" count={4}>
+      <CardBox title="Rows" icon="todo" count={4}>
         <RowList>
           <RowItem
+            icon="pull"
+            tone="attention"
             title="Example linked pull request"
             href="https://github.com/example-org/example-repo/pull/1"
             pill={<PillLabel tone="attention">Your review</PillLabel>}
             age="5 min ago"
             meta={[
-              <code key="repo" className="ui-mono">
-                example-repo
-              </code>,
+              <ChipLabel key="repo" icon="repo">
+                <code className="ui-mono">example-repo</code>
+              </ChipLabel>,
               "#1",
               "alpha",
-              "checks passing",
+              <ChipLabel key="checks" icon="check" tone="ok">
+                checks passing
+              </ChipLabel>,
             ]}
-            extra="Look closer: inspect example change"
+            extra={"Look closer: inspect example change. ".repeat(20)}
           />
           <RowItem
+            icon="pull"
+            tone="bad"
             title="A long example title that wraps onto a second line on a narrow screen without pushing the pill off the edge"
             pill={<PillLabel tone="bad">Merge conflict · example-agent</PillLabel>}
             age="2 h ago"
@@ -165,6 +248,8 @@ export const Row: Story = {
           />
           <RowItem title="Title only" />
           <RowItem
+            icon="fleet"
+            tone="ok"
             title="Expandable"
             pill={<PillLabel tone="ok">Working</PillLabel>}
             age="1 min ago"
@@ -187,7 +272,7 @@ export const Row: Story = {
 export const CopyText: Story = {
   render: () => (
     <Page>
-      <CardBox title="Copyable text">
+      <CardBox title="Copyable text" icon="copy">
         <CopyTextValue text="proposals/example-decision.md" />
       </CardBox>
     </Page>
@@ -197,7 +282,7 @@ export const CopyText: Story = {
 export const Disclosure: Story = {
   render: () => (
     <Page>
-      <CardBox title="Disclosures">
+      <CardBox title="Disclosures" icon="info">
         <DisclosureBox summary="Closed (12)">Folded content</DisclosureBox>
         <DisclosureBox summary="Open from the start" open>
           Visible content
@@ -213,11 +298,14 @@ export const Disclosure: Story = {
 export const EmptyState: Story = {
   render: () => (
     <Page>
-      <CardBox title="Waiting for you" count={0}>
+      <CardBox title="Waiting for you" icon="bell" count={0}>
         <Empty>Nothing waiting for you</Empty>
       </CardBox>
-      <CardBox title="Unassigned">
+      <CardBox title="Unassigned" icon="unowned">
         <Empty tick={false}>Tasks are not configured</Empty>
+        <Empty tick={false} icon="running">
+          Loading…
+        </Empty>
       </CardBox>
     </Page>
   ),
@@ -226,21 +314,21 @@ export const EmptyState: Story = {
 export const SourceError: Story = {
   render: () => (
     <Page>
-      <CardBox title="Unread source">
+      <CardBox title="Unread source" icon="sources">
         <SourceErrorBox
           source="Slime Mold"
           command="example-read --json"
           message={"example-read: exit 1\nExample source unavailable"}
         />
       </CardBox>
-      <CardBox title="Partly read source">
+      <CardBox title="Partly read source" icon="sources">
         <SourceErrorBox
           heading="Some sources could not be read"
           command="example-read --json"
           message="Example search failed"
         />
       </CardBox>
-      <CardBox title="Stale source">
+      <CardBox title="Stale source" icon="sources">
         <SourceErrorBox
           source="Callboard"
           command="example-history"
@@ -255,8 +343,8 @@ export const SourceError: Story = {
 export const Facts: Story = {
   render: () => (
     <Page>
-      <CardBox title="Facts in a subsection">
-        <Subsection title="Delivery" count={2}>
+      <CardBox title="Facts in a subsection" icon="info">
+        <Subsection title="Delivery" icon="message" count={2}>
           <FactList
             items={[
               ["Binding", "live"],
@@ -272,7 +360,7 @@ export const Facts: Story = {
 export const Meter: Story = {
   render: () => (
     <Page>
-      <CardBox title="Meters">
+      <CardBox title="Meters" icon="usage">
         <MeterBar fraction={0.45} label="Example quota used" tone="ok" />
         <MeterBar fraction={0.8} label="Example quota nearly used" tone="warn" />
         <MeterBar fraction={0.95} label="Example quota almost gone" tone="bad" />
@@ -284,10 +372,10 @@ export const Meter: Story = {
 export const Freshness: Story = {
   render: () => (
     <Page>
-      <CardBox title="Fresh">
+      <CardBox title="Fresh" icon="timer">
         <Fresh receivedAt={now - 12_000} intervalMs={30_000} now={now} />
       </CardBox>
-      <CardBox title="Late">
+      <CardBox title="Late" icon="timer">
         <Fresh receivedAt={now - 300_000} intervalMs={30_000} now={now} />
       </CardBox>
     </Page>

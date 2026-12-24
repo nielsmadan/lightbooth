@@ -1,9 +1,12 @@
 import type { ReactNode } from "react";
-import type { Tone } from "./tone";
+import { Icon, type IconName } from "./Icon";
+import type { Domain, Tone } from "./tone";
 
 interface StatProps {
   value: ReactNode;
   label: string;
+  icon?: IconName;
+  domain?: Domain;
   href?: string;
   tone?: Exclude<Tone, "neutral" | "info">;
   unknownHint?: string;
@@ -18,15 +21,20 @@ export function Unknown({ hint = "Not known" }: { hint?: string }) {
   );
 }
 
-export function Stat({ value, label, href, tone, unknownHint }: StatProps) {
+export function Stat({ value, label, icon, domain, href, tone, unknownHint }: StatProps) {
   const unknown = value === null || value === undefined;
   const content = (
     <>
+      {icon ? <Icon name={icon} size={20} /> : null}
       <span className="ui-stat-value">{unknown ? <Unknown hint={unknownHint} /> : value}</span>{" "}
       <span className="ui-stat-label">{label}</span>
     </>
   );
-  const shared = { className: "ui-stat", "data-tone": unknown ? undefined : tone };
+  const shared = {
+    className: "ui-stat",
+    "data-tone": unknown ? undefined : tone,
+    "data-domain": domain,
+  };
   return href ? (
     <a href={href} {...shared}>
       {content}

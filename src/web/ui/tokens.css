@@ -1,42 +1,64 @@
 :root {
   color-scheme: light dark;
 
-  --bg: light-dark(#f3f4f6, #0e1014);
-  --surface: light-dark(#ffffff, #161920);
-  --surface-2: light-dark(#f7f8fa, #1d212a);
-  --border: light-dark(#dde1e7, #2a2f3a);
-  --text: light-dark(#15171b, #e9ebef);
-  --text-muted: light-dark(#59616d, #98a0ae);
-  --text-faint: light-dark(#676f7b, #838b99);
-  --attention: light-dark(#855900, #f5a524);
-  --attention-bg: light-dark(#fff4e0, rgb(245 165 36 / 0.12));
-  --attention-solid: #f5a524;
+  --bg: light-dark(#e9eff2, #0a1016);
+  --surface: light-dark(#ffffff, #131c26);
+  --surface-2: light-dark(#f2f6f8, #1a2632);
+  --border: light-dark(#d0dbe2, #293846);
+  --text: light-dark(#0e1a23, #edf3f7);
+  --text-muted: light-dark(#475865, #a3b4c2);
+  --text-faint: light-dark(#566775, #8fa1b0);
+
+  --brand: light-dark(#0a6b68, #3fd8cb);
+  --link: var(--brand);
+  --bar: light-dark(#0b4a4f, #0c2c33);
+  --bar-text: #c3dfe0;
+  --bar-warn: #ffb59a;
+  --bar-active: #3fd8cb;
+  --on-bar-active: #04211f;
+
+  --attention: light-dark(#855000, #ffb020);
+  --attention-solid: #ffb020;
   --on-attention: #1c1303;
-  --link: light-dark(#1f5fd1, #7fb0ff);
-  --ok: light-dark(#0f7043, #3ccf8e);
-  --warn: light-dark(#b53a08, #fb7c4a);
-  --bad: light-dark(#b8143c, #f8708a);
+  --ok: light-dark(#0a663c, #3ddc97);
+  --warn: light-dark(#a83605, #ff8652);
+  --bad: light-dark(#b00f39, #ff7a94);
   --neutral: var(--text-muted);
-  --shadow: 0 1px 2px light-dark(rgb(0 0 0 / 0.05), transparent);
+
+  --attention-fill: light-dark(#f5a30a, #ffb020);
+  --ok-fill: light-dark(#17a868, #3ddc97);
+  --warn-fill: light-dark(#ea5a12, #ff8652);
+  --bad-fill: light-dark(#e0244f, #ff7a94);
+
+  --domain-fleet: light-dark(#0b6584, #56c8ee);
+  --domain-clock: light-dark(#1c5bbd, #72b0ff);
+  --domain-tasks: light-dark(#4348d6, #a0a8ff);
+  --domain-prs: light-dark(#7a35cc, #c49bff);
+  --domain-usage: light-dark(#9a1f9a, #f291f0);
+
+  --tint: 14%;
+  --shadow: 0 1px 3px light-dark(rgb(14 40 52 / 0.1), transparent);
 
   --font: system-ui, sans-serif;
+  --display: ui-rounded, "SF Pro Rounded", "SF Pro Display", system-ui, sans-serif;
   --mono: ui-monospace, monospace;
   --size-12: 0.75rem;
-  --size-13: 0.8125rem;
   --size-14: 0.875rem;
-  --size-16: 1rem;
-  --size-20: 1.25rem;
-  --size-32: 2rem;
+  --size-18: 1.125rem;
+  --size-24: 1.5rem;
+  --size-30: 1.875rem;
+  --size-42: 2.625rem;
 
   --space-4: 4px;
   --space-8: 8px;
   --space-12: 12px;
   --space-16: 16px;
+  --space-20: 20px;
   --space-24: 24px;
   --space-32: 32px;
 
-  --radius-card: 10px;
-  --radius-control: 6px;
+  --radius-card: 14px;
+  --radius-control: 8px;
   --radius-pill: 999px;
   --page-width: 1280px;
 }

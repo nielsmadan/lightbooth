@@ -10,6 +10,7 @@ type Story = StoryObj<typeof meta>;
 export const Populated: Story = { args: { state: "populated" } };
 export const Loading: Story = { args: { state: "loading" } };
 export const SourceError: Story = { args: { state: "error" } };
+export const TokenUsage: Story = { args: { state: "tokens" } };
 export const Paused: Story = { args: { state: "paused" } };
 export const LimitsStale: Story = { args: { state: "populated", limits: "stale" } };
 export const LimitsExpired: Story = { args: { state: "populated", limits: "expired" } };

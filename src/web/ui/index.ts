@@ -1,14 +1,17 @@
 export { AppBar, type Tab } from "./AppBar";
 export { Card, CardColumn, CardGrid, Subsection } from "./Card";
+export { Chip, ChipList } from "./Chip";
+export { Clamp } from "./Clamp";
 export { CopyText } from "./CopyText";
 export { Disclosure } from "./Disclosure";
 export { EmptyState } from "./EmptyState";
 export { Facts } from "./Facts";
 export { Freshness } from "./Freshness";
+export { ICON_NAMES, Icon, type IconName } from "./Icon";
 export { Meter } from "./Meter";
 export { PageHeader } from "./PageHeader";
 export { Pill } from "./Pill";
 export { Row, RowList } from "./Row";
 export { SourceError } from "./SourceError";
 export { Stat, StatGroup, Unknown } from "./Stat";
-export type { Tone } from "./tone";
+export type { Domain, Tone } from "./tone";
