@@ -17,3 +17,6 @@ export const SourceError: Story = { args: { state: "error" } };
 export const Partial: Story = { args: { state: "partial" } };
 export const LongContent: Story = { args: { state: "long" } };
 export const Loading: Story = { args: { state: "loading" } };
+export const SingleList: Story = { args: { state: "todo-list" } };
+export const SingleListPartial: Story = { args: { state: "todo-list-partial" } };
+export const SingleListEmpty: Story = { args: { state: "todo-list-empty" } };

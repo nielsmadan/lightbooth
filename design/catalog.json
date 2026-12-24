@@ -61,6 +61,8 @@
         "views-home--limits-no-data",
         "views-home--limits-off",
         "views-home--long-content",
+        "views-home--single-list",
+        "views-home--single-list-partial",
         "views-home--phone"
       ],
       "gaps": ["Unhealthy clock and held starts", "Failed requests to Lightbooth itself"]
@@ -78,7 +80,10 @@
         "views-todo--source-error",
         "views-todo--partial",
         "views-todo--long-content",
-        "views-todo--loading"
+        "views-todo--loading",
+        "views-todo--single-list",
+        "views-todo--single-list-partial",
+        "views-todo--single-list-empty"
       ],
       "gaps": ["Copying a proposal path", "A poll that fails after or beside a good one"]
     },

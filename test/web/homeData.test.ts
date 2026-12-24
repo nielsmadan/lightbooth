@@ -66,6 +66,7 @@ const work = (
   ok({
     generatedAt: epoch,
     staleAfterDays: 5,
+    waitingForMaintainer: null,
     sources: { tasks: { status, readAt: epoch } },
     owners: blocked.owners.map((value, index) => ({
       name: `example-${index}`,

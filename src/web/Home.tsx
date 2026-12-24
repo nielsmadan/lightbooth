@@ -14,6 +14,7 @@ import {
   type ClockSummary,
   clockSummary,
   homeSummary,
+  oldestListed,
   oldestWaiting,
   type PullCounts,
   pullCounts,
@@ -24,9 +25,18 @@ import { LimitsSummary } from "./Limits";
 import { Part } from "./Part";
 import { PhasePill } from "./pills";
 import { nowOf, useReportFreshness } from "./shell";
-import { PullItem, TaskItem, TaskSource } from "./TodoView";
+import { ListGap, listItems, PullItem, TaskItem, TaskSource } from "./TodoView";
 import { ago, unixIso } from "./time";
-import { knownText, selectTodo, type Tally, type Todo, tallyText } from "./todo";
+import {
+  knownText,
+  listTally,
+  selectList,
+  selectTodo,
+  type Tally,
+  type Todo,
+  tallyText,
+  type WaitingList,
+} from "./todo";
 import {
   Card,
   CardGrid,
@@ -110,14 +120,64 @@ function UnreadRepos({ pulls }: { pulls: PullsResponse["pulls"] }) {
   );
 }
 
-function WaitingBody({ todo }: { todo: Todo }) {
-  const { total, tasks } = todo;
+function WaitingBody({ total, held }: { total: Tally; held: number }) {
   if (total.count > 0) {
-    return tasks.onHold.length === total.count ? (
+    return held === total.count ? (
       <EmptyState tick={false}>Everything waiting for you is on hold</EmptyState>
     ) : null;
   }
   return total.complete ? <EmptyState>Nothing waiting for you</EmptyState> : null;
+}
+
+function WaitingFrame({
+  total,
+  shown,
+  held,
+  children,
+}: {
+  total: Tally;
+  shown: number;
+  held: number;
+  children: ReactNode;
+}) {
+  const footer = [
+    total.count > shown && shown > 0 ? `Oldest ${shown} of ${tallyText(total)}` : null,
+    held > 0 ? `${held} on hold` : null,
+  ].filter((text) => text !== null);
+  return (
+    <Card
+      title="Waiting for you"
+      span={7}
+      attention={total.count > 0}
+      action={{ href: "#todo", label: "Open Todo" }}
+      footer={footer.length > 0 ? footer.join(" · ") : null}
+    >
+      {children}
+    </Card>
+  );
+}
+
+function ListedCard({
+  list,
+  work,
+  localNow,
+}: {
+  list: WaitingList;
+  work: PollState<WorkResponse>;
+  localNow: number;
+}) {
+  const items = oldestListed(list);
+  const held = list.items.filter(({ onHold }) => onHold).length;
+  return (
+    <WaitingFrame total={list.total} shown={items.length} held={held}>
+      <Polled poll={work} path="/api/work" localNow={localNow}>
+        {(data) => <Notices parts={[data.work]} now={nowOf(work, localNow)} />}
+      </Polled>
+      <ListGap list={list} />
+      <WaitingBody total={list.total} held={held} />
+      {items.length > 0 ? <RowList>{listItems(items, nowOf(work, localNow))}</RowList> : null}
+    </WaitingFrame>
+  );
 }
 
 function WaitingCard({
@@ -133,20 +193,8 @@ function WaitingCard({
 }) {
   const items = oldestWaiting(todo);
   const held = todo.tasks.onHold.length;
-  const footer = [
-    todo.total.count > items.length && items.length > 0
-      ? `Oldest ${items.length} of ${tallyText(todo.total)}`
-      : null,
-    held > 0 ? `${held} on hold` : null,
-  ].filter((text) => text !== null);
   return (
-    <Card
-      title="Waiting for you"
-      span={7}
-      attention={todo.total.count > 0}
-      action={{ href: "#todo", label: "Open Todo" }}
-      footer={footer.length > 0 ? footer.join(" · ") : null}
-    >
+    <WaitingFrame total={todo.total} shown={items.length} held={held}>
       {pending(pulls) && pending(work) ? (
         <EmptyState tick={false}>Loading…</EmptyState>
       ) : (
@@ -167,7 +215,7 @@ function WaitingCard({
               </>
             )}
           </Polled>
-          <WaitingBody todo={todo} />
+          <WaitingBody total={todo.total} held={held} />
           {items.length > 0 ? (
             <RowList>
               {items.map((item, index) =>
@@ -186,7 +234,7 @@ function WaitingCard({
           ) : null}
         </>
       )}
-    </Card>
+    </WaitingFrame>
   );
 }
 
@@ -345,6 +393,8 @@ export function HomeView({
   const clock = usePoll(client.clock, HOME_MS);
   useReportFreshness(HOME_MS, pulls, work, fleet, clock);
   const todo = selectTodo(pulls.data, work.data);
+  const list = selectList(work.data);
+  const waiting = (list ?? todo).total;
   const sessions = sessionCounts(fleet.data);
   const clockState = clockSummary(clock.data);
   const pullsNow = nowOf(pulls, localNow);
@@ -361,16 +411,16 @@ export function HomeView({
               Nothing waits for you · 0 sessions working · clock healthy
             </span>
           ) : (
-            homeSummary(todo.total, sessions.working, clockState)
+            homeSummary(waiting, sessions.working, clockState)
           )
         }
         stats={
           <>
             <Stat
               href="#todo"
-              value={knownText(todo.total)}
+              value={knownText(waiting)}
               label="Waiting for you"
-              tone={todo.total.count > 0 ? "attention" : undefined}
+              tone={waiting.count > 0 ? "attention" : undefined}
             />
             <Stat
               href="#fleet"
@@ -387,7 +437,11 @@ export function HomeView({
         }
       />
       <CardGrid>
-        <WaitingCard pulls={pulls} work={work} todo={todo} localNow={localNow} />
+        {list ? (
+          <ListedCard list={list} work={work} localNow={localNow} />
+        ) : (
+          <WaitingCard pulls={pulls} work={work} todo={todo} localNow={localNow} />
+        )}
         <FleetCard
           poll={fleet}
           sessions={sessions}
@@ -402,7 +456,7 @@ export function HomeView({
         />
         <PullsCard
           poll={pulls}
-          yours={todo.pulls}
+          yours={list ? listTally(list, "pull") : todo.pulls}
           counts={counts}
           now={pullsNow}
           localNow={localNow}

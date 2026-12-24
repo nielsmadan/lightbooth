@@ -70,6 +70,82 @@ export function selectTodo(pulls: PullsResponse | null, work: WorkResponse | nul
   return { ...found, total: combine([found.pulls, found.tasks]) };
 }
 
+export type WaitingEntry = NonNullable<WorkSnapshot["waitingForMaintainer"]>["items"][number];
+export type ListedItem = { item: WaitingEntry; onHold: boolean };
+export type WaitingList = { items: ListedItem[]; problems: string[]; total: Tally };
+export type ListGroup = { title: string; items: ListedItem[]; tally: Tally };
+
+export function selectList(work: WorkResponse | null): WaitingList | null {
+  const part = work?.work;
+  if (!part?.ok) return null;
+  const { waitingForMaintainer: list, owners, unowned } = part.data;
+  if (!list) return null;
+  const tasks = [...owners.flatMap((owner) => owner.tasks), ...unowned.tasks];
+  const blocked = (key: string) => {
+    const matches = tasks.filter((task) => task.key === key);
+    return matches.length > 0 && matches.every(({ phase }) => phase === "blocked");
+  };
+  const items = list.items.map((item) => ({
+    item,
+    onHold: item.kind === "task" && blocked(item.key),
+  }));
+  return {
+    items,
+    problems: list.problems,
+    total: { count: items.length, complete: list.complete },
+  };
+}
+
+const KINDS = [
+  ["pull", "Pull requests"],
+  ["task", "Tasks"],
+  ["wait", "Waits on you"],
+] as const;
+
+export function listGroups({ items, total }: WaitingList): ListGroup[] {
+  const group = (title: string, found: ListedItem[]) => ({
+    title,
+    items: found,
+    tally: { count: found.length, complete: total.complete },
+  });
+  const known = new Set<string>(KINDS.map(([kind]) => kind));
+  const other = items.filter(({ item }) => !known.has(item.kind));
+  return [
+    ...KINDS.map(([kind, title]) =>
+      group(
+        title,
+        items.filter(({ item }) => item.kind === kind),
+      ),
+    ),
+    ...(other.length > 0 ? [group("Other", other)] : []),
+  ];
+}
+
+export const listTally = ({ items, total }: WaitingList, kind: string): Tally => ({
+  count: items.filter(({ item }) => item.kind === kind).length,
+  complete: total.complete,
+});
+
+export function listSummary({ items, total }: WaitingList): string {
+  const { count, complete } = total;
+  const missing = "Part of the list can't be read.";
+  if (count === 0) return complete ? "Nothing waits for you." : missing;
+  const held = items.filter(({ onHold }) => onHold).length;
+  return [
+    `${tallyText(total)} ${count === 1 && complete ? "thing waits" : "things wait"} for you`,
+    held > 0 ? `, ${held} on hold` : "",
+    ".",
+    complete ? "" : ` ${missing}`,
+  ].join("");
+}
+
+const PROPOSAL = /(?<![\w./-])proposals\/[\w./-]*\w/;
+
+export function proposalPath(text: string | null): string | null {
+  const found = text?.match(PROPOSAL)?.[0];
+  return found && !found.split("/").includes("..") ? found : null;
+}
+
 const amount = (count: number, singular: string, plural: string) =>
   `${count} ${count === 1 ? singular : plural}`;
 

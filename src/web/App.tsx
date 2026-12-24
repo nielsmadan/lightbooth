@@ -17,7 +17,7 @@ import {
   useReportFreshness,
 } from "./shell";
 import { TodoView } from "./TodoView";
-import { badgeText, selectTodo } from "./todo";
+import { badgeText, selectList, selectTodo } from "./todo";
 import { Usage } from "./Usage";
 import { AppBar, CardColumn, CardGrid, Freshness, type Tab } from "./ui";
 import { useTheme } from "./ui/theme";
@@ -145,7 +145,8 @@ export function AppScreen({
   const limits = usePoll(client.limits, LIMITS_MS);
   const pulls = usePoll(client.pulls, PULLS_MS);
   const work = usePoll(client.work, WORK_MS, WORK_TIMEOUT_MS);
-  const waiting = badgeText(selectTodo(pulls.data, work.data).total) ?? undefined;
+  const waiting =
+    badgeText((selectList(work.data) ?? selectTodo(pulls.data, work.data)).total) ?? undefined;
   const board = pulls.data?.pulls;
   const maintainer = board?.ok ? board.data.maintainer : null;
   const [theme, setTheme] = useTheme();

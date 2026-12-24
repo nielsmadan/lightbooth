@@ -2,14 +2,23 @@ export function serverNow(serverTime: string, receivedAt: number, localNow: numb
   return Date.parse(serverTime) + Math.max(0, localNow - receivedAt);
 }
 
-export function ago(iso: string, nowMs: number): string {
+function elapsed(iso: string, nowMs: number): string {
   const seconds = Math.max(0, Math.floor((nowMs - Date.parse(iso)) / 1000));
-  if (seconds < 60) return `${seconds}s ago`;
+  if (seconds < 60) return `${seconds}s`;
   const minutes = Math.floor(seconds / 60);
-  if (minutes < 60) return `${minutes} min ago`;
+  if (minutes < 60) return `${minutes} min`;
   const hours = Math.floor(minutes / 60);
-  if (hours < 48) return `${hours} h ago`;
-  return `${Math.floor(hours / 24)} d ago`;
+  if (hours < 48) return `${hours} h`;
+  return `${Math.floor(hours / 24)} d`;
+}
+
+export function ago(iso: string, nowMs: number): string {
+  return `${elapsed(iso, nowMs)} ago`;
+}
+
+export function waitingAge(since: string | null, nowMs: number): string | null {
+  if (since === null || Number.isNaN(Date.parse(since))) return null;
+  return `waiting ${elapsed(since, nowMs)}`;
 }
 
 export function until(iso: string, nowMs: number): string {
