@@ -41,6 +41,8 @@
       "sources": [
         "src/web/App.tsx",
         "src/web/Home.tsx",
+        "src/web/Limits.tsx",
+        "src/web/limitRows.ts",
         "src/web/homeData.ts",
         "src/web/pills.tsx",
         "src/web/sessionTitle.ts"
@@ -53,6 +55,11 @@
         "views-home--partly-read",
         "views-home--first-load",
         "views-home--usage-paused",
+        "views-home--limits-stale",
+        "views-home--limits-expired",
+        "views-home--limits-unknown",
+        "views-home--limits-no-data",
+        "views-home--limits-off",
         "views-home--long-content",
         "views-home--phone"
       ],
@@ -126,12 +133,23 @@
     },
     {
       "id": "usage",
-      "sources": ["src/web/App.tsx", "src/web/Usage.tsx"],
+      "sources": [
+        "src/web/App.tsx",
+        "src/web/Usage.tsx",
+        "src/web/Limits.tsx",
+        "src/web/limitRows.ts"
+      ],
       "stories": [
         "views-usage--populated",
         "views-usage--loading",
         "views-usage--source-error",
-        "views-usage--paused"
+        "views-usage--paused",
+        "views-usage--limits-stale",
+        "views-usage--limits-expired",
+        "views-usage--limits-unknown",
+        "views-usage--limits-no-data",
+        "views-usage--limits-source-error",
+        "views-usage--limits-off"
       ],
       "gaps": ["All quota combinations"]
     },

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import type { UsageResponse, WorkResponse } from "../shared/api";
+import type { LimitsResponse, UsageResponse, WorkResponse } from "../shared/api";
 import { type Client, createClient } from "./api";
 import { ClockView } from "./Clock";
 import { Fleet, FleetHeader, HealthCard } from "./Fleet";
@@ -19,13 +19,14 @@ import {
 import { TodoView } from "./TodoView";
 import { badgeText, selectTodo } from "./todo";
 import { Usage } from "./Usage";
-import { AppBar, CardColumn, CardGrid, Freshness, PageHeader, type Tab } from "./ui";
+import { AppBar, CardColumn, CardGrid, Freshness, type Tab } from "./ui";
 import { useTheme } from "./ui/theme";
 import { type PollState, usePoll } from "./usePoll";
 
 const FLEET_MS = 10_000;
 const RECENT_MS = 30_000;
 const USAGE_MS = 300_000;
+const LIMITS_MS = 60_000;
 const PULLS_MS = 30_000;
 const WORK_MS = 30_000;
 const WORK_TIMEOUT_MS = 45_000;
@@ -99,19 +100,26 @@ function FleetView({
   );
 }
 
-function UsageView({ usage, localNow }: { usage: PollState<UsageResponse>; localNow: number }) {
-  useReportFreshness(USAGE_MS, usage);
+function UsageView({
+  usage,
+  limits,
+  localNow,
+}: {
+  usage: PollState<UsageResponse>;
+  limits: PollState<LimitsResponse>;
+  localNow: number;
+}) {
+  const paused = usage.data?.paused === true;
+  useReportFreshness(paused ? LIMITS_MS : USAGE_MS, ...(paused ? [limits] : [usage, limits]));
   return (
     <>
-      <Banner errors={[usage]} localNow={localNow} />
-      {usage.data ? (
-        <Usage usage={usage.data} now={nowOf(usage, localNow)} />
-      ) : (
-        <>
-          <PageHeader title="Usage" summary="Tokens, cost and quotas" />
-          <Loading name="Usage readings" />
-        </>
-      )}
+      <Banner errors={[usage, limits]} localNow={localNow} />
+      <Usage
+        usage={usage.data}
+        usageNow={nowOf(usage, localNow)}
+        limits={limits.data}
+        limitsNow={nowOf(limits, localNow)}
+      />
     </>
   );
 }
@@ -134,6 +142,7 @@ export function AppScreen({
   localNow: number;
 }) {
   const usage = usePoll(client.usage, USAGE_MS);
+  const limits = usePoll(client.limits, LIMITS_MS);
   const pulls = usePoll(client.pulls, PULLS_MS);
   const work = usePoll(client.work, WORK_MS, WORK_TIMEOUT_MS);
   const waiting = badgeText(selectTodo(pulls.data, work.data).total) ?? undefined;
@@ -156,7 +165,7 @@ export function AppScreen({
         ) : view === "status" ? (
           <StatusView client={client} localNow={localNow} maintainer={maintainer} />
         ) : view === "usage" ? (
-          <UsageView usage={usage} localNow={localNow} />
+          <UsageView usage={usage} limits={limits} localNow={localNow} />
         ) : view === "prs" ? (
           <PullsView client={client} localNow={localNow} />
         ) : view === "clock" ? (
@@ -164,7 +173,14 @@ export function AppScreen({
         ) : view === "fleet" ? (
           <FleetView client={client} localNow={localNow} usage={usage} work={work} />
         ) : (
-          <HomeView client={client} localNow={localNow} pulls={pulls} work={work} usage={usage} />
+          <HomeView
+            client={client}
+            localNow={localNow}
+            pulls={pulls}
+            work={work}
+            usage={usage}
+            limits={limits}
+          />
         )}
       </main>
     </FreshnessContext>

@@ -1,12 +1,8 @@
 import { describe, expect, test } from "vitest";
 import type { UsageHome } from "../../../src/server/harness";
 import { runInvocation } from "../../../src/server/sources/common";
-import {
-  parseUsage,
-  parseWindows,
-  usageRuns,
-  windows,
-} from "../../../src/server/sources/ringleader";
+import { limits, parseLimits, parseUsage, usageRuns } from "../../../src/server/sources/ringleader";
+import { limitsDocument } from "../../limits-document";
 import { failureOf, fakeRunner, fixture, fixtureText, ok } from "../fixture";
 
 const homeDir = "/opt/example/home";
@@ -44,42 +40,61 @@ describe("parseUsage", () => {
   });
 });
 
-describe("parseWindows", () => {
-  test("a harness that is not an object is skipped with a warning, others kept", () => {
-    const parsed = parseWindows({
-      claude: null,
-      codex: {
-        weekly: {
-          used_percent: 1,
-          window_minutes: 10080,
-          resets_at: "2026-12-10T00:00:00Z",
-          plan_type: null,
-          as_of: "2026-12-10T00:00:00Z",
+describe("parseLimits", () => {
+  const [claude, codex] = limitsDocument.results;
+  if (!claude?.data || !codex) throw new Error("missing example results");
+
+  test("keeps the label and windows and drops every other account field", () => {
+    expect(parseLimits(limitsDocument)).toEqual({
+      records: [
+        {
+          label: "Claude Code",
+          provider: "claude",
+          status: "ok",
+          stale: false,
+          fetchedAt: "2026-12-10T22:25:00+00:00",
+          windows: [
+            {
+              key: "five_hour",
+              label: "5-hour",
+              usedPercent: 42.5,
+              durationMinutes: 300,
+              resetsAt: "2026-12-11T01:00:00+00:00",
+            },
+          ],
         },
-      },
+        {
+          label: "Codex",
+          provider: "codex",
+          status: "not_configured",
+          stale: false,
+          fetchedAt: null,
+          windows: [],
+        },
+      ],
+      warnings: [],
     });
-    expect(parsed.records.map((w) => w.harness)).toEqual(["codex"]);
-    expect(parsed.warnings).toEqual(["1 ringleader harnesses skipped"]);
   });
 
-  test("windows fixture yields one window per harness, skipping expired keys", () => {
-    const parsed = parseWindows(fixture("rl-windows.json"));
-    expect(parsed.records.map((w) => `${w.harness}/${w.window}`).sort()).toEqual([
-      "claude/weekly",
-      "codex/weekly",
-    ]);
-    expect(parsed.records.find((w) => w.harness === "codex")).toEqual({
-      harness: "codex",
-      window: "weekly",
-      usedPercent: 46,
-      windowMinutes: 10080,
-      resetsAt: "2026-12-12T12:30:17+00:00",
-      asOf: "2026-12-10T22:21:29.424Z",
-      planType: "pro",
+  test("a bad window or result is skipped with a warning", () => {
+    const windows = [...claude.data.windows, { key: "broken" }];
+    const parsed = parseLimits({
+      ...limitsDocument,
+      results: [{ ...claude, data: { windows } }, { provider: "droid" }],
     });
+    expect(parsed.records.map((account) => account.windows.length)).toEqual([1]);
+    expect(parsed.warnings).toEqual([
+      "1 ringleader records skipped",
+      "1 ringleader records skipped",
+    ]);
+  });
+
+  test("an unsupported version rejects", () => {
+    expect(() => parseLimits({ ...limitsDocument, version: 2 })).toThrow(
+      "unsupported ringleader version: 2",
+    );
   });
 });
-
 describe("invocations", () => {
   const homes: UsageHome[] = [
     { harness: "codex", dir: "/opt/example/codex-home" },
@@ -134,11 +149,11 @@ describe("invocations", () => {
     expect(failure.source).toBe("ringleader");
   });
 
-  test("windows runs once with the stripped environment", async () => {
-    const { runner, calls } = fakeRunner(() => ok(fixtureText("rl-windows.json")));
-    const parsed = await runInvocation(runner, ctx, windows);
+  test("limits runs once with the stripped environment", async () => {
+    const { runner, calls } = fakeRunner(() => ok(JSON.stringify(limitsDocument)));
+    const parsed = await runInvocation(runner, ctx, limits);
     expect(calls.map((c) => [c.args, c.env])).toStrictEqual([
-      [["usage", "windows", "--json"], stripped],
+      [["usage", "limits", "--json"], stripped],
     ]);
     expect(parsed.records).toHaveLength(2);
   });

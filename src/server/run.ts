@@ -20,7 +20,7 @@ export function sourceSlots(config: Config): Record<SourceName, number> {
     hooklinesinker: 2,
     // one history per clock DM
     callboard: 4,
-    // one rl usage for the default homes, one per extra home, and rl usage windows
+    // one rl usage for the default homes, one per extra home, and rl usage limits
     ringleader: config.usage.homes.length + 2,
     slimemold: 3,
   };

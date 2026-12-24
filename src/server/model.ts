@@ -9,7 +9,6 @@ import type {
   ClockTriggers,
   ClockWake,
   HealthCheck,
-  QuotaWindow,
   SessionView,
   StartCheck,
   StewardView,
@@ -21,7 +20,7 @@ import type {
 import type { BellhopAgent, BellhopSession } from "./sources/bellhop";
 import type { CallboardMessage, Conversation } from "./sources/callboard";
 import type { HlsCheck, HlsSession } from "./sources/hooklinesinker";
-import type { RlWindow, UsageRun } from "./sources/ringleader";
+import type { UsageRun } from "./sources/ringleader";
 import type {
   SmEntry,
   SmHealth,
@@ -263,12 +262,6 @@ export function joinUsage(
     perDay,
     perHarness,
   };
-}
-
-export function sortQuotas(windows: readonly RlWindow[]): QuotaWindow[] {
-  return windows.toSorted(
-    (a, b) => a.harness.localeCompare(b.harness) || a.window.localeCompare(b.window),
-  );
 }
 
 export function toClockHealth(health: SmHealth): ClockHealth {

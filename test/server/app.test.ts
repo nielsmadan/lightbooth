@@ -8,9 +8,11 @@ import type {
   ClockTraceResponse,
   ClockTriggersResponse,
   FleetResponse,
+  LimitsResponse,
   RecentResponse,
   UsageResponse,
 } from "../../src/shared/api";
+import { limitsDocument } from "../limits-document";
 import { fixtureText, ok } from "./fixture";
 
 const homeDir = "/opt/example/home";
@@ -40,7 +42,6 @@ const FIXTURES: Record<string, string> = {
   "hooklinesinker sessions --json": "hls-sessions.json",
   "hooklinesinker doctor --json": "hls-doctor.json",
   "callboard admin conversations --json": "cb-conversations.json",
-  "rl usage windows --json": "rl-windows.json",
   "slimemold health --json": "sm-health.json",
   "slimemold selfcheck --json": "sm-selfcheck.json",
   "slimemold policy start-check --json": "sm-start-check.json",
@@ -63,6 +64,7 @@ function defaultResponse(req: RunRequest): RunResult {
     return ok(fixtureText("cb-history-group.json"));
   }
   if (key.startsWith("callboard admin history")) return ok(fixtureText("cb-history-clock.json"));
+  if (key === "rl usage limits --json") return ok(JSON.stringify(limitsDocument));
   if (key.startsWith("rl usage --since")) return ok(fixtureText("rl-usage.json"));
   if (key.startsWith("slimemold trace --json -- ")) {
     return { exitCode: 2, stdout: fixtureText("sm-trace-not-found.json"), stderr: "" };
@@ -489,22 +491,18 @@ describe("/api/usage", () => {
     expect(calls).toEqual([]);
   });
 
-  test("serves totals and quotas", async () => {
+  test("serves totals", async () => {
     const { json, calls } = setup();
     const body = await json<Exclude<UsageResponse, { paused: true }>>("/api/usage");
-    if (!body.totals.ok || !body.quotas.ok) throw new Error("expected ok parts");
+    if (!body.totals.ok) throw new Error("expected ok parts");
     expect(body.totals.data).toMatchObject({ since: "2026-12-04", days: 7, homes: [] });
     expect(body.totals.data.perDay).toHaveLength(7);
-    expect(body.quotas.data.map((q) => q.harness)).toEqual(["claude", "codex"]);
-    expect(calls).toEqual([
-      "rl usage --since 2026-12-04 --by source --json",
-      "rl usage windows --json",
-    ]);
+    expect(calls).toEqual(["rl usage --since 2026-12-04 --by source --json"]);
   });
 });
 
 describe("/api/usage isolation", () => {
-  test("a failing rl usage fails totals while quotas stay ok", async () => {
+  test("a failing rl usage fails totals naming its message", async () => {
     const { json, overrides } = setup();
     overrides.set("rl usage --since", () => fail("rl: scan failed"));
     const body = await json<Exclude<UsageResponse, { paused: true }>>("/api/usage");
@@ -512,7 +510,6 @@ describe("/api/usage isolation", () => {
       ok: false,
       error: { source: "ringleader", message: "rl: scan failed" },
     });
-    expect(body.quotas.ok).toBe(true);
   });
 
   test("a failing extra home run fails totals naming its command", async () => {
@@ -530,18 +527,68 @@ describe("/api/usage isolation", () => {
         message: "rl: no such home",
       },
     });
-    expect(body.quotas.ok).toBe(true);
+  });
+});
+
+describe("/api/limits", () => {
+  const withSwitches = (usage: boolean, limits: boolean) => ({
+    ...config,
+    usage: { ...config.usage, enabled: usage },
+    limits: { enabled: limits },
+  });
+  type Served = Extract<LimitsResponse, { off?: false }>;
+
+  test("limits are off unless the config turns them on", () => {
+    expect(config.limits.enabled).toBe(false);
   });
 
-  test("a failing rl usage windows fails quotas while totals stay ok", async () => {
-    const { json, overrides } = setup();
-    overrides.set("rl usage windows", () => fail("rl: windows unavailable"));
-    const body = await json<Exclude<UsageResponse, { paused: true }>>("/api/usage");
-    expect(body.quotas).toMatchObject({
-      ok: false,
-      error: { source: "ringleader", message: "rl: windows unavailable" },
+  test("with limits on and usage paused only rl usage limits runs", async () => {
+    const { json, calls } = setup(withSwitches(false, true));
+    const body = await json<Served>("/api/limits");
+    expect(await json<UsageResponse>("/api/usage")).toMatchObject({ paused: true });
+    expect(body.limits).toMatchObject({
+      ok: true,
+      data: [
+        { label: "Claude Code", windows: [{ label: "5-hour", usedPercent: 42.5 }] },
+        { label: "Codex", windows: [] },
+      ],
     });
-    expect(body.totals.ok).toBe(true);
+    expect(calls).toEqual(["rl usage limits --json"]);
+  });
+
+  test("with usage on and limits off only the token totals run", async () => {
+    const { json, calls } = setup(withSwitches(true, false));
+    expect(await json<LimitsResponse>("/api/limits")).toEqual({
+      serverTime: new Date(START).toISOString(),
+      off: true,
+    });
+    await json("/api/usage");
+    expect(calls).toEqual(["rl usage --since 2026-12-04 --by source --json"]);
+  });
+
+  test("account ids and diagnostics stay on the server", async () => {
+    const { get } = setup(withSwitches(false, true));
+    const text = await (await get("/api/limits")).text();
+    expect(text).toContain("Codex");
+    expect(text).not.toContain("example-codex");
+    expect(text).not.toContain("opt_in_required");
+  });
+
+  test("a top-level diagnostic is a source error naming its code", async () => {
+    const { json, overrides } = setup(withSwitches(false, true));
+    const diagnostic = { code: "list_unreadable", message: "/opt/example/private", retry_at: null };
+    overrides.set("rl usage limits", () =>
+      ok(JSON.stringify({ ...limitsDocument, diagnostic, results: [] })),
+    );
+    const body = await json<Served>("/api/limits");
+    expect(body.limits).toMatchObject({
+      ok: false,
+      error: {
+        source: "ringleader",
+        command: "rl usage limits --json",
+        message: "ringleader could not read the accounts (list_unreadable)",
+      },
+    });
   });
 });
 

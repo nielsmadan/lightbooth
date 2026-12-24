@@ -4,6 +4,7 @@ import type {
   ClockTraceResponse,
   ClockTriggersResponse,
   FleetResponse,
+  LimitsResponse,
   PullsResponse,
   RecentResponse,
   UsageResponse,
@@ -17,10 +18,10 @@ import {
   clockWakesPart,
   groupPart,
   healthPart,
+  limitsPart,
   logPart,
   otherSessionsPart,
   pausePart,
-  quotasPart,
   selfCheckPart,
   stewardsPart,
   totalsPart,
@@ -72,12 +73,18 @@ export async function usageResponse(
   now: () => number,
 ): Promise<UsageResponse> {
   if (!enabled) return { serverTime: iso(now()), paused: true };
-  const [usage, windows] = await Promise.all([feeds.usage(), feeds.windows()]);
-  return {
-    serverTime: iso(now()),
-    totals: totalsPart(usage),
-    quotas: quotasPart(windows),
-  };
+  const usage = await feeds.usage();
+  return { serverTime: iso(now()), totals: totalsPart(usage) };
+}
+
+export async function limitsResponse(
+  feeds: Feeds,
+  enabled: boolean,
+  now: () => number,
+): Promise<LimitsResponse> {
+  if (!enabled) return { serverTime: iso(now()), off: true };
+  const limits = await feeds.limits();
+  return { serverTime: iso(now()), limits: limitsPart(limits) };
 }
 
 export async function clockResponse(feeds: Feeds, now: () => number): Promise<ClockResponse> {

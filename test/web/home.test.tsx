@@ -54,7 +54,7 @@ describe("Home cards", () => {
     ["Fleet", "Open Fleet", "#fleet"],
     ["Clock", "Open Clock", "#clock"],
     ["Pull requests", "Open PRs", "#prs"],
-    ["Usage", "Open Usage", "#usage"],
+    ["Subscriptions", "Open Usage", "#usage"],
   ])("%s links to its tab", async (name, label, href) => {
     await show("populated");
     expect(card(name).getByRole("link", { name: label }).getAttribute("href")).toBe(href);
@@ -85,16 +85,23 @@ describe("Home cards", () => {
     ).toBe("ui-invisible");
   });
 
-  test("shows paused usage", async () => {
+  test("puts the token total under the subscriptions when token usage is on", async () => {
+    await show("populated");
+    expect(card("Subscriptions").getByText("12K tokens in 7 days")).toBeTruthy();
+  });
+
+  test("keeps the subscriptions card while token usage is paused", async () => {
     await show("paused");
-    expect(card("Usage").getByText("Paused")).toBeTruthy();
+    expect(card("Subscriptions").getByText("Claude Code · Weekly")).toBeTruthy();
+    expect(card("Subscriptions").queryByText(/tokens in/)).toBeNull();
   });
 
   test("names the failing source in each card and shows unknown numbers as a dash", async () => {
     await show("error");
-    for (const name of ["Waiting for you", "Fleet", "Clock", "Pull requests", "Usage"]) {
+    for (const name of ["Waiting for you", "Fleet", "Clock", "Pull requests"]) {
       expect(card(name).getAllByText("Slime Mold data unavailable").length).toBeGreaterThan(0);
     }
+    expect(card("Subscriptions").getByText("Ringleader data unavailable")).toBeTruthy();
     expect(["Waiting for you", "Blocked tasks", "Open PRs"].map((label) => value(label))).toEqual([
       "—",
       "—",
@@ -189,9 +196,10 @@ test("Home polls fleet and clock every 30 s and shares the other polls", async (
     const pulls = vi.fn(client.pulls);
     const work = vi.fn(client.work);
     const usage = vi.fn(client.usage);
+    const limits = vi.fn(client.limits);
     render(
       <AppScreen
-        client={{ ...client, fleet, clock, pulls, work, usage }}
+        client={{ ...client, fleet, clock, pulls, work, usage, limits }}
         view="home"
         localNow={0}
       />,
@@ -199,9 +207,8 @@ test("Home polls fleet and clock every 30 s and shares the other polls", async (
     await act(async () => {
       await vi.advanceTimersByTimeAsync(60_000);
     });
-    expect([fleet, clock, pulls, work, usage].map((poll) => poll.mock.calls.length)).toEqual([
-      3, 3, 3, 3, 1,
-    ]);
+    const polls = [fleet, clock, pulls, work, usage, limits];
+    expect(polls.map((poll) => poll.mock.calls.length)).toEqual([3, 3, 3, 3, 1, 2]);
   } finally {
     vi.useRealTimers();
   }

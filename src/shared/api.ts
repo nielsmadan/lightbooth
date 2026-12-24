@@ -18,8 +18,6 @@ export type Phase = "idle" | "working" | "permission" | "compacting" | "unknown"
 
 export type BindingState = "starting" | "live" | "failed";
 
-export type QuotaWindowName = "5h" | "weekly";
-
 export interface ErrorBody {
   error: string;
 }
@@ -142,24 +140,34 @@ export interface UsageTotals {
   perHarness: UsageByHarness[];
 }
 
-export interface QuotaWindow {
-  harness: Open<Harness>;
-  window: Open<QuotaWindowName>;
-  usedPercent: number;
-  windowMinutes: number;
-  resetsAt: string;
-  asOf: string;
-  planType: string | null;
-}
-
 export type UsageResponse =
   | { serverTime: string; paused: true }
   | {
       serverTime: string;
       paused?: false;
       totals: Sourced<UsageTotals>;
-      quotas: Sourced<QuotaWindow[]>;
     };
+
+export interface LimitWindow {
+  key: string;
+  label: string;
+  usedPercent: number | null;
+  durationMinutes: number | null;
+  resetsAt: string | null;
+}
+
+export interface AccountLimits {
+  label: string;
+  provider: string;
+  status: string;
+  stale: boolean;
+  fetchedAt: string | null;
+  windows: LimitWindow[];
+}
+
+export type LimitsResponse =
+  | { serverTime: string; off: true }
+  | { serverTime: string; off?: false; limits: Sourced<AccountLimits[]> };
 
 export type StartDecision = "allowed" | "paused" | "unavailable";
 

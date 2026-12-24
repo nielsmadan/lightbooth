@@ -30,6 +30,7 @@ describe("parseConfig", () => {
       allowedHosts: ["*.ts.net"],
       recent: { group: "crew", clockHandle: null },
       usage: { enabled: true, days: 7, homes: [] },
+      limits: { enabled: false },
       commands: {
         bellhop: "bellhop",
         hooklinesinker: "hooklinesinker",
@@ -62,6 +63,9 @@ clock_handle = "example-clock"
 [usage]
 days = 30
 
+[limits]
+enabled = true
+
 [[usage.homes]]
 harness = "pi"
 dir = "~/example/pi/agent"
@@ -84,6 +88,7 @@ ringleader = "/opt/example/bin/rl"
         days: 30,
         homes: [{ harness: "pi", dir: "/opt/example/home/example/pi/agent" }],
       },
+      limits: { enabled: true },
       commands: {
         bellhop: "/opt/example/home/example/bin/bellhop",
         hooklinesinker: "hooklinesinker",
@@ -129,6 +134,7 @@ ringleader = "/opt/example/bin/rl"
       port: 7480,
       recent: { group: "crew", clockHandle: null },
       usage: { enabled: true, days: 7, homes: [] },
+      limits: { enabled: false },
       commands: {
         bellhop: "bellhop",
         hooklinesinker: "hooklinesinker",
@@ -142,7 +148,15 @@ ringleader = "/opt/example/bin/rl"
   test("local mode accepts and drops allowed_logins and allowed_hosts", () => {
     const config = parseConfig(`auth = "local"\nallowed_hosts = ["*.ts.net"]\n${minimal}`, homeDir);
     expect(config).toMatchObject({ auth: "local", recent: { group: "crew" } });
-    expect(Object.keys(config)).toEqual(["auth", "bind", "port", "recent", "usage", "commands"]);
+    expect(Object.keys(config)).toEqual([
+      "auth",
+      "bind",
+      "port",
+      "recent",
+      "usage",
+      "limits",
+      "commands",
+    ]);
   });
 
   test("local mode keeps the loopback-only bind check", () => {

@@ -50,7 +50,7 @@ function feeds(overrides: Partial<Feeds>): Feeds & { retained: string[][] } {
       },
     },
     usage: unused("usage"),
-    windows: unused("windows"),
+    limits: unused("limits"),
     clockHealth: unused("clockHealth"),
     clockSelfCheck: unused("clockSelfCheck"),
     startCheck: unused("startCheck"),
