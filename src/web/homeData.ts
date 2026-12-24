@@ -10,7 +10,15 @@ import type {
 } from "../shared/api";
 import { forYou, hasUnreadRepos, isActive, pullRows, type Row } from "./pullRows";
 import { isUntitled, sessionTitle } from "./sessionTitle";
-import { isUnknown, type Tally, type Todo, type TodoTask, tallyText } from "./todo";
+import {
+  isUnknown,
+  type ListedItem,
+  type Tally,
+  type Todo,
+  type TodoTask,
+  tallyText,
+  type WaitingList,
+} from "./todo";
 
 const DAY_MS = 86_400_000;
 const UNKNOWN: Tally = { count: 0, complete: false };
@@ -157,6 +165,9 @@ export function oldestWaiting({ pulls, tasks }: Todo, limit = 5): WaitingItem[] 
     .toSorted((a, b) => (a.at ?? Number.MAX_VALUE) - (b.at ?? Number.MAX_VALUE))
     .slice(0, limit);
 }
+
+export const oldestListed = ({ items }: WaitingList, limit = 5): ListedItem[] =>
+  items.filter(({ onHold }) => !onHold).slice(0, limit);
 
 function waitingText(todo: Tally): string {
   if (isUnknown(todo)) return "can't tell what waits for you";

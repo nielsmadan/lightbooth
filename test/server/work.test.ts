@@ -108,3 +108,55 @@ test("keeps a task link and reads a missing one as null", () => {
   const parsed = parseWork({ ...doc, unowned: { ...doc.unowned, tasks: [linked, task] } });
   expect(parsed.unowned.tasks.map(({ link }) => link)).toEqual(["https://example.com/item", null]);
 });
+
+const waitingItem = {
+  kind: "task",
+  key: "P-12",
+  title: "Document retries",
+  url: null,
+  owner: "lead-a",
+  since: "2026-01-01T12:00:00Z",
+  reason: "waits for you",
+};
+const waiting = (items: unknown[], rest: object = {}) => ({
+  ...input(),
+  waiting_for_maintainer: { complete: true, problems: [], items, ...rest },
+});
+
+test("reads the waiting list as absent from an older Slime Mold", () => {
+  expect(parseWork(input()).waitingForMaintainer).toBeNull();
+});
+
+test("keeps the order, unknown kinds and missing values of the waiting list", () => {
+  const bare = { kind: "example-kind", key: "P-13", title: "New kind", extra: true };
+  const parsed = parseWork(waiting([waitingItem, bare], { problems: null, extra: true }));
+  expect(parsed.waitingForMaintainer).toEqual({
+    complete: true,
+    problems: [],
+    items: [
+      waitingItem,
+      {
+        kind: "example-kind",
+        key: "P-13",
+        title: "New kind",
+        url: null,
+        owner: null,
+        since: null,
+        reason: null,
+      },
+    ],
+  });
+  expect(parsed.warnings).toEqual([]);
+});
+
+test("skips a malformed waiting item with a warning and marks the list incomplete", () => {
+  const parsed = parseWork(waiting([{ kind: "task" }, waitingItem]));
+  expect(parsed.waitingForMaintainer).toMatchObject({ complete: false, items: [waitingItem] });
+  expect(parsed.warnings).toEqual(["waiting_for_maintainer: 1 slimemold records skipped"]);
+});
+
+test("reads a malformed waiting list as absent with a warning", () => {
+  const parsed = parseWork({ ...input(), waiting_for_maintainer: { items: "none" } });
+  expect(parsed.waitingForMaintainer).toBeNull();
+  expect(parsed.warnings).toEqual(["waiting_for_maintainer unreadable"]);
+});

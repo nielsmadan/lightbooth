@@ -19,6 +19,8 @@ export const LimitsUnknown: Story = { args: { state: "todo", limits: "unknown" }
 export const LimitsNoData: Story = { args: { state: "todo", limits: "no-data" } };
 export const LimitsOff: Story = { args: { state: "todo", limits: "off" } };
 export const LongContent: Story = { args: { state: "long" } };
+export const SingleList: Story = { args: { state: "todo-list" } };
+export const SingleListPartial: Story = { args: { state: "todo-list-partial" } };
 export const Phone: Story = {
   args: { state: "todo" },
   parameters: {

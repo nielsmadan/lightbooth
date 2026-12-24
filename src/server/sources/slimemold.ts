@@ -495,6 +495,40 @@ const workOwner = z.object({
   pulls: z.array(z.unknown()),
   workers: z.array(z.unknown()),
 });
+const waitingItem = z.object({
+  kind: z.string(),
+  key: z.string(),
+  title: z.string(),
+  url: optionalString,
+  owner: optionalString,
+  since: optionalString,
+  reason: optionalString,
+});
+const waitingEnvelope = z.object({
+  complete: z.boolean(),
+  problems: orNull(z.array(z.string())),
+  items: z.array(z.unknown()),
+});
+export type SmWaitingItem = z.output<typeof waitingItem>;
+export interface SmWaiting {
+  complete: boolean;
+  problems: string[];
+  items: SmWaitingItem[];
+}
+function parseWaiting(value: unknown): { waiting: SmWaiting | null; warnings: string[] } {
+  if (value === undefined) return { waiting: null, warnings: [] };
+  const env = waitingEnvelope.safeParse(value);
+  if (!env.success) return { waiting: null, warnings: ["waiting_for_maintainer unreadable"] };
+  const items = parseRecords("slimemold", waitingItem, env.data.items);
+  return {
+    waiting: {
+      complete: env.data.complete && items.records.length === env.data.items.length,
+      problems: env.data.problems ?? [],
+      items: items.records,
+    },
+    warnings: items.warnings.map((warning) => `waiting_for_maintainer: ${warning}`),
+  };
+}
 const workEnvelope = z.object({
   generated_at: z.number(),
   stale_after_days: optionalNumber,
@@ -505,6 +539,7 @@ const workEnvelope = z.object({
   ),
   owners: z.array(z.unknown()),
   unowned: z.object({ count: optionalNumber, counts: workCounts, tasks: z.array(z.unknown()) }),
+  waiting_for_maintainer: z.unknown().optional(),
 });
 export function parseWork(json: unknown) {
   const env = document(workEnvelope, json);
@@ -522,12 +557,15 @@ export function parseWork(json: unknown) {
     workers: records(workWorker, owner.workers),
   }));
   const unowned = { ...env.unowned, tasks: records(workTask, env.unowned.tasks) };
+  const waiting = parseWaiting(env.waiting_for_maintainer);
+  warnings.push(...waiting.warnings);
   return {
     generatedAt: env.generated_at,
     staleAfterDays: env.stale_after_days,
     sources: env.sources,
     owners: parsedOwners,
     unowned,
+    waitingForMaintainer: waiting.waiting,
     warnings,
   };
 }

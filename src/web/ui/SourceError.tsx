@@ -1,23 +1,23 @@
 import { Disclosure } from "./Disclosure";
 
-interface SourceErrorProps {
-  source: string;
+type SourceErrorProps = {
   command?: string;
   message: string;
   since?: string;
-}
+} & ({ source: string; heading?: never } | { heading: string; source?: never });
 
-export function SourceError({ source, command, message, since }: SourceErrorProps) {
+export function SourceError({ source, heading, command, message, since }: SourceErrorProps) {
+  const title =
+    heading ?? (since ? `${source} data stale since ${since}` : `${source} data unavailable`);
+  const warning = Boolean(since || heading);
   return (
     <div
       className="ui-source-error"
-      data-tone={since ? "warn" : "bad"}
-      role={since ? undefined : "alert"}
+      data-tone={warning ? "warn" : "bad"}
+      role={warning ? undefined : "alert"}
     >
       <div className="ui-source-error-line">
-        <strong>
-          {since ? `${source} data stale since ${since}` : `${source} data unavailable`}
-        </strong>
+        <strong>{title}</strong>
         {command ? <code className="ui-mono">{command}</code> : null}
       </div>
       <Disclosure summary="Error details">

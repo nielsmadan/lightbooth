@@ -42,7 +42,10 @@ type State =
   | "todo-empty"
   | "todo-pulls"
   | "todo-tasks"
-  | "todo-unread";
+  | "todo-unread"
+  | "todo-list"
+  | "todo-list-partial"
+  | "todo-list-empty";
 
 const session = {
   id: "example-session",
@@ -228,6 +231,64 @@ function todoSnapshots(state: State, { pulls, work }: Snapshots): Snapshots {
       },
     },
   };
+}
+
+function waitingList(state: State): NonNullable<WorkSnapshot["waitingForMaintainer"]> {
+  const partial = state === "todo-list-partial";
+  const item = (
+    kind: string,
+    key: string,
+    title: string,
+    seconds: number | null,
+    rest: { url?: string; owner?: string; reason?: string } = {},
+  ) => ({
+    kind,
+    key,
+    title,
+    url: null,
+    owner: null,
+    reason: null,
+    since: seconds === null ? null : new Date((epoch - seconds) * 1000).toISOString(),
+    ...rest,
+  });
+  const repo = "example-owner/example-repo";
+  const pull = (number: number, title: string, seconds: number) =>
+    item("pull", `${repo}#${number}`, title, seconds, {
+      url: `https://github.com/${repo}/pull/${number}`,
+      reason: "Review requested",
+    });
+  const items = [
+    item("wait", "EX-52", "Example task blocked on an answer", 12 * 86400, {
+      owner: "alpha",
+      reason: "Example wait: maintainer to answer proposals/example-answer.md",
+    }),
+    item("task", "EX-18", "Example task on hold", 9 * 86400, {
+      owner: "alpha",
+      reason: "Example answer: wait for now, look again later",
+    }),
+    pull(7, "Example pull request from another author", 5 * 86400),
+    item("task", "EX-31", "Example decision with a proposal", 3 * 86400, {
+      url: "proposals/example-decision.md",
+      owner: "alpha",
+      reason: "Example question: choose option one or option two",
+    }),
+    pull(1, "Example pull request 1", 86400),
+    item("task", "EX-40", "Example task with a web link", 5400, {
+      url: "https://example.com/item",
+    }),
+    ...(partial ? [item("example-kind", "EX-90", "Example item of a new kind", 900)] : []),
+    item("task", "EX-41", "Example task with an unknown age", null),
+  ];
+  return {
+    complete: !partial,
+    problems: partial ? ["Example search failed: review requests"] : [],
+    items: state === "todo-list-empty" ? [] : items,
+  };
+}
+
+function listSnapshots(state: State, snapshots: Snapshots): Snapshots {
+  const { pulls, work } = todoSnapshots("todo", snapshots);
+  return { pulls, work: { ...work, waitingForMaintainer: waitingList(state) } };
 }
 
 export type LimitsState =
@@ -531,6 +592,7 @@ export function fixtureClient(
     stale: false,
   };
   const work: WorkSnapshot = {
+    waitingForMaintainer: null,
     generatedAt: epoch,
     staleAfterDays: 5,
     sources: {
@@ -681,7 +743,12 @@ export function fixtureClient(
       session: { state: "not running", since: null, title: null },
     });
   }
-  const shown = state.startsWith("todo") ? todoSnapshots(state, { pulls, work }) : { pulls, work };
+  const snapshots = { pulls, work };
+  const shown = state.startsWith("todo-list")
+    ? listSnapshots(state, snapshots)
+    : state.startsWith("todo")
+      ? todoSnapshots(state, snapshots)
+      : snapshots;
   const result = <T>(value: T): Promise<T> =>
     state === "loading" ? new Promise(() => {}) : Promise.resolve(value);
   return {

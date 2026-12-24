@@ -233,6 +233,13 @@ export const SourceError: Story = {
           message={"example-read: exit 1\nExample source unavailable"}
         />
       </CardBox>
+      <CardBox title="Partly read source">
+        <SourceErrorBox
+          heading="Some sources could not be read"
+          command="example-read --json"
+          message="Example search failed"
+        />
+      </CardBox>
       <CardBox title="Stale source">
         <SourceErrorBox
           source="Callboard"
