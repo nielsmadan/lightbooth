@@ -4,7 +4,7 @@ A read-only web view of a Slime Mold fleet: is it alive and well, what happened 
 
 ## Scope and goal
 
-Lightbooth opens on **Home**, one page with what waits for you and whether the fleet is healthy; each card links to the view behind it. The Fleet view shows a fleet of agents (the scheduler, or clock, is the callboard handle that wakes its agents): each **agent**'s binding and session, grouped as on the Status view, **other live sessions** on the machine, **health** checks, the last **clock wake** per steward and the latest **messages** in one callboard group chat. **Usage** shows token and cost totals for the last few days, plus rate-limit windows. The [Clock](#clock-view) view shows Slime Mold's own clock, and [PRs](#prs-view) shows fleet pull requests. It is served on a tailnet behind `tailscale serve`, or in [local mode](#local-mode) only to the machine itself. It only reads: it sends no messages, approves nothing and starts nothing.
+Lightbooth opens on **Home**, one page with what waits for you and whether the fleet is healthy; each card links to the view behind it. The Fleet view shows a fleet of agents (the scheduler, or clock, is the callboard handle that wakes its agents): each **agent**'s binding and session, grouped as on the Status view, **other live sessions** on the machine, **health** checks, the last **clock wake** per steward and the latest **messages** in one callboard group chat. **Usage** shows how much of each subscription allowance is used and when it resets (when `[limits]` is on; Home shows it too), and token and cost totals for the last few days. The [Clock](#clock-view) view shows Slime Mold's own clock, and [PRs](#prs-view) shows fleet pull requests. It is served on a tailnet behind `tailscale serve`, or in [local mode](#local-mode) only to the machine itself. It only reads: it sends no messages, approves nothing and starts nothing.
 
 All data comes from the `--json` output of the fleet's own CLIs: bellhop, hooklinesinker, callboard, ringleader and Slime Mold (`slimemold`). Lightbooth never opens their SQLite files or private state.
 
@@ -25,7 +25,7 @@ All data comes from the `--json` output of the fleet's own CLIs: bellhop, hookli
   - bellhop with `agents --json` and `sessions --json`. Note that bellhop does its own housekeeping on these calls; see [Side effects of reading](#side-effects-of-reading).
   - hooklinesinker with `sessions --json` and `doctor --json` (protocol 1).
   - callboard 0.3.0 or newer, for `admin conversations --json` and `admin history --json`.
-  - ringleader (`rl`) with `usage --json` and `usage windows --json`.
+  - ringleader (`rl`) with `usage --json` and `usage limits --json`.
   - Slime Mold 0.2.0 or newer, for `health`, `selfcheck`, `policy start-check`, `status`, `log` and `trace` with `--json`.
 - Tailscale on the machine, to serve the port to your tailnet (not needed in [local mode](#local-mode)).
 
@@ -61,6 +61,9 @@ clock_handle = "example-clock"
 [usage]
 days = 7
 
+[limits]
+enabled = true
+
 [commands]
 bellhop = "bellhop"
 ```
@@ -74,9 +77,10 @@ bellhop = "bellhop"
 | `allowed_hosts`         | Host header patterns accepted besides loopback. `*.` matches any subdomain. Default `["*.ts.net"]`. Ignored in local mode.                                                                         |
 | `[recent] group`        | Required. Name of the callboard group chat shown in Fleet.                                                                                                                                         |
 | `[recent] clock_handle` | Optional. The scheduler's callboard handle; its latest wake-up per steward is listed. Omit to hide wake-ups (`/api/recent` then sends `clockWakes: null`).                                         |
-| `[usage] enabled`       | Set to `false` to pause usage reads and show a paused state. Default `true`.                                                                                                                       |
+| `[usage] enabled`       | Set to `false` to pause token usage reads and show a paused state. Default `true`.                                                                                                                 |
 | `[usage] days`          | Days of usage to total, 1 to 90. Default 7.                                                                                                                                                        |
 | `[[usage.homes]]`       | Extra harness homes to count, each with `harness` (`claude`, `codex` or `pi`) and `dir`.                                                                                                           |
+| `[limits] enabled`      | Set to `true` to show each subscription's used share, reset time and reading time, from `rl usage limits` (offline). Independent of `[usage]`. Default `false`.                                    |
 | `[commands]`            | Paths of `bellhop`, `hooklinesinker`, `callboard`, `ringleader` (default `rl`) and `slimemold`. A bare name is looked up on `PATH`; anything with a `/` is used as is. A leading `~/` is expanded. |
 
 ### Harness homes

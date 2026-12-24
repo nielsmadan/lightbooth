@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import type {
   ClockResponse,
   FleetResponse,
+  LimitsResponse,
   PullsResponse,
   Sourced,
   UsageResponse,
@@ -12,7 +13,6 @@ import {
   blockedTasks,
   type ClockSummary,
   clockSummary,
-  fullestQuota,
   homeSummary,
   oldestWaiting,
   type PullCounts,
@@ -20,11 +20,12 @@ import {
   type SessionCounts,
   sessionCounts,
 } from "./homeData";
+import { LimitsSummary } from "./Limits";
 import { Part } from "./Part";
 import { PhasePill } from "./pills";
 import { nowOf, useReportFreshness } from "./shell";
 import { PullItem, TaskItem, TaskSource } from "./TodoView";
-import { ago, unixIso, until } from "./time";
+import { ago, unixIso } from "./time";
 import { knownText, selectTodo, type Tally, type Todo, tallyText } from "./todo";
 import {
   Card,
@@ -317,35 +318,12 @@ function PullsCard({
   );
 }
 
-function UsageBody({ usage, now }: { usage: UsageResponse; now: number }) {
-  if (usage.paused) {
-    return (
-      <RowList>
-        <Row title="Usage tracking" pill={<Pill>Paused</Pill>} />
-      </RowList>
-    );
-  }
-  const { totals, quotas } = usage;
-  const quota = quotas.ok ? fullestQuota(quotas.data) : null;
-  return (
-    <>
-      <Notices parts={[totals, quotas]} now={now} />
-      <StatGroup>
-        <Stat
-          value={totals.ok ? compact.format(totals.data.tokens) : null}
-          label={totals.ok ? `Tokens in ${totals.data.days} days` : "Tokens"}
-        />
-        <Stat
-          value={quota ? `${Math.round(quota.usedPercent)}%` : null}
-          label={
-            quota
-              ? `${quota.harness} ${quota.window} quota, resets ${until(quota.resetsAt, now)}`
-              : "Fullest quota"
-          }
-        />
-      </StatGroup>
-    </>
-  );
+function tokenFooter(usage: UsageResponse | null): string | null {
+  if (usage === null || usage.paused) return null;
+  const { totals } = usage;
+  if (!totals.ok) return "Token totals unavailable";
+  const text = `${compact.format(totals.data.tokens)} tokens in ${totals.data.days} days`;
+  return totals.stale || totals.warnings.length > 0 ? `${text} · may be out of date` : text;
 }
 
 export function HomeView({
@@ -354,12 +332,14 @@ export function HomeView({
   pulls,
   work,
   usage,
+  limits,
 }: {
   client: Client;
   localNow: number;
   pulls: PollState<PullsResponse>;
   work: PollState<WorkResponse>;
   usage: PollState<UsageResponse>;
+  limits: PollState<LimitsResponse>;
 }) {
   const fleet = usePoll(client.fleet, HOME_MS);
   const clock = usePoll(client.clock, HOME_MS);
@@ -427,9 +407,14 @@ export function HomeView({
           now={pullsNow}
           localNow={localNow}
         />
-        <Card title="Usage" span={4} action={{ href: "#usage", label: "Open Usage" }}>
-          <Polled poll={usage} path="/api/usage" localNow={localNow}>
-            {(data) => <UsageBody usage={data} now={nowOf(usage, localNow)} />}
+        <Card
+          title="Subscriptions"
+          span={4}
+          action={{ href: "#usage", label: "Open Usage" }}
+          footer={tokenFooter(usage.data)}
+        >
+          <Polled poll={limits} path="/api/limits" localNow={localNow}>
+            {(data) => <LimitsSummary limits={data} now={nowOf(limits, localNow)} />}
           </Polled>
         </Card>
       </CardGrid>

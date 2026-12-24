@@ -1,4 +1,5 @@
 import type {
+  AccountLimits,
   ChatMessage,
   ClockHealth,
   ClockLogPage,
@@ -8,7 +9,6 @@ import type {
   ClockWake,
   GroupView,
   HealthCheck,
-  QuotaWindow,
   SessionView,
   Sourced,
   StartCheck,
@@ -22,7 +22,6 @@ import {
   joinOtherSessions,
   joinStewards,
   sortHealth,
-  sortQuotas,
   sortWakes,
   toChatMessages,
   toClockHealth,
@@ -38,7 +37,6 @@ import type { BellhopAgent, BellhopSession } from "./sources/bellhop";
 import type { Conversation, History } from "./sources/callboard";
 import type { Parsed } from "./sources/common";
 import type { HlsCheck, HlsSession } from "./sources/hooklinesinker";
-import type { RlWindow } from "./sources/ringleader";
 import type {
   SmHealth,
   SmLogPage,
@@ -159,9 +157,10 @@ export function totalsPart(usage: Fetched<UsageFeed>): Sourced<UsageTotals> {
   return sourced({ required: { usage }, optional: {} }, (required) => required.usage.value.data);
 }
 
-export function quotasPart(windows: Fetched<Parsed<RlWindow>>): Sourced<QuotaWindow[]> {
-  return sourced({ required: { windows }, optional: {} }, (required) =>
-    sortQuotas(required.windows.value.records),
+export function limitsPart(limits: Fetched<Parsed<AccountLimits>>): Sourced<AccountLimits[]> {
+  return sourced(
+    { required: { limits }, optional: {} },
+    (required) => required.limits.value.records,
   );
 }
 

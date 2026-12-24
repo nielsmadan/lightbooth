@@ -5,6 +5,7 @@ import type {
   ClockTriggersResponse,
   ErrorBody,
   FleetResponse,
+  LimitsResponse,
   PullsResponse,
   RecentResponse,
   UsageResponse,
@@ -27,6 +28,7 @@ export interface Client {
   fleet(signal: AbortSignal): Promise<FleetResponse>;
   recent(signal: AbortSignal): Promise<RecentResponse>;
   usage(signal: AbortSignal): Promise<UsageResponse>;
+  limits(signal: AbortSignal): Promise<LimitsResponse>;
   clock(signal: AbortSignal): Promise<ClockResponse>;
   clockLog(before: string, signal: AbortSignal): Promise<ClockLogResponse>;
   clockTriggers(signal: AbortSignal): Promise<ClockTriggersResponse>;
@@ -64,6 +66,7 @@ export function createClient(
     fleet: (signal) => get("/api/fleet", signal),
     recent: (signal) => get("/api/recent", signal),
     usage: (signal) => get("/api/usage", signal),
+    limits: (signal) => get("/api/limits", signal),
     clock: (signal) => get("/api/clock", signal),
     clockLog: (before, signal) => get(`/api/clock/log?${new URLSearchParams({ before })}`, signal),
     clockTriggers: (signal) => get("/api/clock/triggers", signal),

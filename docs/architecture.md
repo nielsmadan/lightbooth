@@ -25,7 +25,7 @@ Data comes only from the `--json` output of the fleet's CLIs. Lightbooth never o
 | `callboard admin conversations --json`                         | group lookup, member list, DM list for wake-ups                                  |
 | `callboard admin history ID --limit 30 --json --messages-only` | group messages; newest clock message in a DM                                     |
 | `rl usage --since DAY --by source --json`                      | token and cost totals, per day and per harness                                   |
-| `rl usage windows --json`                                      | rate-limit windows per harness                                                   |
+| `rl usage limits --json`                                       | subscription allowances per account, from saved reports (offline)                |
 | `slimemold work --json`                                        | open work, source status and owner summaries                                     |
 | `slimemold pulls --json`                                       | pull request snapshot and repository read status                                 |
 | `slimemold health --json`                                      | clock jobs: health, last run and success, errors, missed and unobserved slots    |
@@ -39,7 +39,7 @@ An envelope is refused as a source error unless its `schema_version` (bellhop, c
 
 Each adapter in `src/server/sources/` describes each of its commands once, as an invocation (source, args, environment, accepted exit codes, parser); the command shown in errors and logs is derived from those args. Adapters return their own record types, shaped like the CLI output with keys in camelCase, and `src/server/model.ts` maps them to the response types.
 
-In this document and the code, a **source** is one of the five fleet CLIs, and a **harness** is `claude`, `codex` or `pi` (the agent a session runs in, the token counts of `rl usage` and the quota windows alike).
+In this document and the code, a **source** is one of the five fleet CLIs, and a **harness** is `claude`, `codex` or `pi` (the agent a session runs in and the token counts of `rl usage` alike).
 
 A failed command's message is the JSON error's `error.message` if stdout parses as an error payload, otherwise the last non-empty stderr line cut to 200 characters. A slimemold error document (`status: "error"`, exit 2) fails the command with the message `<code>: <message>`, and its `error.code` is kept as `code` in the part's `SourceError`, so the UI can recognise `invalid_cursor`. The server user's home directory is replaced by `~`, and environment values are never included. A missing executable reports `command not found: <cmd>; set [commands] in the config or PATH in the LaunchAgent`.
 
@@ -79,7 +79,7 @@ Each response part is a `Sourced<T>`: either `ok: true` with `data`, `fetchedAt`
 | `/api/recent`                  | `group`         | callboard conversations, history of the group                    | none                             |
 | `/api/recent`                  | `clockWakes`    | conversations and bellhop agents (`null` without `clock_handle`) | history of each DM               |
 | `/api/usage`                   | `totals`        | `rl usage` for the default homes and every extra home            | none                             |
-| `/api/usage`                   | `quotas`        | `rl usage windows`                                               | none                             |
+| `/api/limits`                  | `limits`        | `rl usage limits`                                                | none                             |
 | `/api/work`                    | `work`          | `slimemold work`                                                 | none                             |
 | `/api/pulls`                   | `pulls`         | `slimemold pulls`                                                | none                             |
 | `/api/clock`                   | `health`        | `slimemold health`                                               | none                             |
@@ -101,7 +101,7 @@ A required source failing with no earlier good value makes the part `ok: false`.
 
 Every response that is not a 2xx is JSON `{ "error": string }` (`ErrorBody` in `src/shared/api.ts`): the 403s of the auth checks, 400 for a bad `before` cursor, 404 for an unknown `/api` path or trace id, a missing static file or an unrouted method, and 500 for an unexpected error, which is also logged as one `request failed` line.
 
-Closed vocabularies are string-literal unions in `src/shared/api.ts`. A value that lightbooth derives itself, such as `SourceError.source`, is a strict union. A value passed through from a CLI (harness, session phase, binding state, quota window) is `Open<Known>`: the known literals plus any other string, so a new upstream value does not break a client, and the UI shows an unknown value as plain text with neutral styling.
+Closed vocabularies are string-literal unions in `src/shared/api.ts`. A value that lightbooth derives itself, such as `SourceError.source`, is a strict union. A value passed through from a CLI (harness, session phase, binding state) is `Open<Known>`: the known literals plus any other string, so a new upstream value does not break a client, and the UI shows an unknown value as plain text with neutral styling.
 
 Join rules, in `src/server/model.ts` (which histories to read is decided in `parts.ts`):
 
@@ -113,17 +113,19 @@ Join rules, in `src/server/model.ts` (which histories to read is decided in `par
 - **Group** is the callboard group named by `[recent] group`; an unarchived one wins if several share the name. If it has no messages the view is empty without a history call.
 - **Clock wakes**: for every two-member DM between `clock_handle` and a known steward, if the last message was sent by the clock handle it is the wake-up (from the conversation's `last` preview); otherwise the history is read and the newest clock message is used. Wakes are sorted newest first.
 - **Usage totals** add the per-day tokens, tokens, cost and per-harness rows of all runs. Days with no data show as zero. `costPartial` is set when any run or row says so, or when some rows are priced and others are not. `homes` lists the extra homes counted besides the defaults, each as `{ harness, dir }` with the home directory shown as `~`.
+- **Subscription limits** are passed through per account: `account.label`, `provider`, `status`, `stale`, `fetched_at` and the windows. Account ids and result diagnostics are not sent to the browser. A top-level `diagnostic` makes the part an error naming only its code. The browser decides what is expired (`resets_at` in the past), sorts Home's rows and colours by used share (`src/web/limitRows.ts`).
 
 ## Caching and failure isolation
 
-When `[usage] enabled` is false, `/api/usage` reports a paused state without running usage commands. Data is fetched lazily: a route runs a CLI only when a request needs it and its cache is expired. The UI polls at 10 s (fleet, 30 s from Home), 30 s (recent and the clock routes) and 5 minutes (usage), and pauses while the tab is hidden, so an unwatched server runs no commands. The Fleet view polls `/api/fleet` and `/api/recent`, and the Clock view (`#clock`) polls `/api/clock`, `/api/clock/triggers` and an open trace while shown. `/api/usage` continues polling across views, so tab changes do not restart its interval; its panel appears on Usage (`#usage`). Older log pages and traces are only fetched on demand.
+When `[usage] enabled` is false, `/api/usage` reports a paused state without running usage commands; when `[limits] enabled` is false (the default), `/api/limits` answers `{ off: true }` without running `rl usage limits`. The two switches are independent. Data is fetched lazily: a route runs a CLI only when a request needs it and its cache is expired. The UI polls at 10 s (fleet, 30 s from Home), 30 s (recent and the clock routes), 60 s (limits) and 5 minutes (usage), and pauses while the tab is hidden, so an unwatched server runs no commands. The Fleet view polls `/api/fleet` and `/api/recent`, and the Clock view (`#clock`) polls `/api/clock`, `/api/clock/triggers` and an open trace while shown. `/api/usage` and `/api/limits` continue polling across views, so tab changes do not restart their intervals; their panels appear on Usage (`#usage`) and Home. Older log pages and traces are only fetched on demand.
 
 | Cache                                                | TTL                                                                 |
 | ---------------------------------------------------- | ------------------------------------------------------------------- |
 | bellhop agents and sessions, hls sessions and doctor | 15 s                                                                |
 | callboard conversations                              | 25 s                                                                |
 | callboard history                                    | 5 minutes, but a new `last.seq` in the conversation forces a reload |
-| `rl usage` and `rl usage windows`                    | 270 s                                                               |
+| `rl usage`                                           | 270 s                                                               |
+| `rl usage limits`                                    | 60 s                                                                |
 | `slimemold policy start-check`                       | 15 s                                                                |
 | `slimemold status` and the first log page            | 30 s                                                                |
 | `slimemold health`                                   | 60 s                                                                |
@@ -151,7 +153,7 @@ Every CLI runs through a runner from `src/server/run.ts`, one pool per source:
 - `spawn` with an argument array and no shell; stdin is ignored.
 - Each child is its own process group, and a timeout (15 s per command) or output overflow kills the whole group with `SIGKILL`, so a CLI's own children cannot linger.
 - Output is capped at 16 MiB per stream; exceeding it fails the command.
-- Each source has its own number of slots (`sourceSlots` in `run.ts`): 2 for bellhop and hooklinesinker, 3 for slimemold, 4 for callboard because `/api/recent` reads one history per clock DM, and for ringleader one per `rl` command of a `/api/usage` request (the default run, one per `[[usage.homes]]` entry and `rl usage windows`). Further requests for a source queue. The 15 s timeout (35 s for `slimemold work`) counts from when a command is requested, so time spent queued counts against it.
+- Each source has its own number of slots (`sourceSlots` in `run.ts`): 2 for bellhop and hooklinesinker, 3 for slimemold, 4 for callboard because `/api/recent` reads one history per clock DM, and for ringleader one per `rl` command of the usage routes (the default run, one per `[[usage.homes]]` entry and `rl usage limits`). Further requests for a source queue. The 15 s timeout (35 s for `slimemold work`) counts from when a command is requested, so time spent queued counts against it.
 - On `SIGTERM` or `SIGINT` every pool's live groups are killed, queued requests are refused, and the server closes, with a 5 s deadline. A group is killed even when its first process has already exited, so a grandchild that still holds the output pipes does not survive.
 
 ## Auth model
@@ -180,7 +182,7 @@ Local mode trusts every process on the machine and anyone who can open an SSH tu
 
 ## Why the UI talks only to `/api`
 
-The page is served by the same server and calls `/api/fleet`, `/api/recent`, `/api/usage` and the `/api/clock` routes with relative URLs. Same origin means the identity header from Serve arrives on API calls too and no CORS is needed. The API client takes a base URL (default: the same origin) so a bundled UI remains possible later.
+The page is served by the same server and calls `/api/fleet`, `/api/recent`, `/api/usage`, `/api/limits` and the `/api/clock` routes with relative URLs. Same origin means the identity header from Serve arrives on API calls too and no CORS is needed. The API client takes a base URL (default: the same origin) so a bundled UI remains possible later.
 
 ## Electron
 
@@ -200,7 +202,7 @@ The `/api/clock` routes read Slime Mold's own control-plane commands. The health
 
 `health --json` can carry an optional `leftover_sessions` inventory, which Lightbooth shows in its own card and never mixes into job health. Only an `ok` inventory with no issues, no findings and none skipped as malformed reads as "No leftovers observed". A `partial`, `unavailable` or unknown status, any issue code (unknown codes are shown with underscores as spaces) or a skipped finding shows as a coverage gap, and a partial inventory still lists its verified findings. Findings are deduplicated by `id`, keeping the first. An older Slime Mold that omits the object shows "Not reported", and a malformed object shows as a gap with a warning while the jobs still render.
 
-The Home view (`#home`) is the default: an empty or unknown hash opens it, and the Fleet view is at `#fleet`. It summarises the other views from their own endpoints. It polls `/api/fleet` and `/api/clock` every 30 seconds while it is open, and uses the shell's polls of `/api/pulls`, `/api/work` and `/api/usage`. The selection and counting is in `src/web/homeData.ts`; what waits for the maintainer comes from `selectTodo`, so Home and the Todo badge show the same number. Every count follows the same rule: a partly read source gives a lower bound ("3+"), and the card names what was not read. The session counts cover the configured agents and all other live sessions; an agent without a live binding is "not running".
+The Home view (`#home`) is the default: an empty or unknown hash opens it, and the Fleet view is at `#fleet`. It summarises the other views from their own endpoints. It polls `/api/fleet` and `/api/clock` every 30 seconds while it is open, and uses the shell's polls of `/api/pulls`, `/api/work`, `/api/usage` and `/api/limits`. The selection and counting is in `src/web/homeData.ts`; what waits for the maintainer comes from `selectTodo`, so Home and the Todo badge show the same number. Every count follows the same rule: a partly read source gives a lower bound ("3+"), and the card names what was not read. The session counts cover the configured agents and all other live sessions; an agent without a live binding is "not running".
 
 The PRs view (`#prs`) polls `/api/pulls` every 30 seconds. The feed caches for 30 seconds; closed and merged entries are filtered to the last 14 days using server time. Incomplete repositories retain their last good entries and are marked unread with their read age.
 

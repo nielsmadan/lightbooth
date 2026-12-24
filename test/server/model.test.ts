@@ -7,7 +7,6 @@ import {
   joinStewards,
   joinUsage,
   sortHealth,
-  sortQuotas,
   sortWakes,
   toChatMessages,
   wakeFromHistory,
@@ -23,7 +22,7 @@ import {
   parseHistory,
 } from "../../src/server/sources/callboard";
 import { parseHlsDoctor, parseHlsSessions } from "../../src/server/sources/hooklinesinker";
-import { parseUsage, parseWindows } from "../../src/server/sources/ringleader";
+import { parseUsage } from "../../src/server/sources/ringleader";
 import { fixture } from "./fixture";
 
 const agents = parseBellhopAgents(fixture("bellhop-agents.json")).records;
@@ -385,31 +384,6 @@ describe("usage", () => {
     const options = { now, days: 7 };
     expect(joinUsage([run([priced, unpriced])], options).costPartial).toBe(true);
     expect(joinUsage([run([priced])], options).costPartial).toBe(false);
-  });
-});
-
-describe("quotas", () => {
-  const windows = parseWindows(fixture("rl-windows.json")).records;
-
-  test("sort by harness then window", () => {
-    const extra = { ...windows[0], harness: "codex", window: "daily" } as (typeof windows)[number];
-    expect(sortQuotas([...windows, extra]).map((w) => `${w.harness}/${w.window}`)).toEqual([
-      "claude/weekly",
-      "codex/daily",
-      "codex/weekly",
-    ]);
-  });
-
-  test("a window carries its harness and limits", () => {
-    expect(sortQuotas(windows).find((w) => w.harness === "codex")).toEqual({
-      harness: "codex",
-      window: "weekly",
-      usedPercent: 46,
-      windowMinutes: 10080,
-      resetsAt: "2026-12-12T12:30:17+00:00",
-      asOf: "2026-12-10T22:21:29.424Z",
-      planType: "pro",
-    });
   });
 });
 

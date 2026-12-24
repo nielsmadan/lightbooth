@@ -13,7 +13,6 @@ import type {
 import {
   blockedTasks,
   clockSummary,
-  fullestQuota,
   homeSummary,
   oldestWaiting,
   pullCounts,
@@ -339,20 +338,6 @@ describe("oldestWaiting", () => {
     const items = oldestWaiting(todo(pulls(list), work({ owners: [], unowned: 0 })));
     expect(items.map(({ at }) => at)).toEqual([6, 5, 4, 3, 2].map((i) => epoch - i));
   });
-});
-
-test("fullestQuota picks the most used window", () => {
-  const quota = (window: string, usedPercent: number) => ({
-    harness: "codex",
-    window,
-    usedPercent,
-    windowMinutes: 300,
-    resetsAt: time,
-    asOf: time,
-    planType: null,
-  });
-  expect(fullestQuota([quota("5h", 10), quota("weekly", 60)])?.window).toBe("weekly");
-  expect(fullestQuota([])).toBeNull();
 });
 
 describe("homeSummary", () => {

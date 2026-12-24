@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { HARNESSES } from "../../shared/api";
+import { type AccountLimits, HARNESSES } from "../../shared/api";
 import { HARNESS_HOMES, type UsageHome } from "../harness";
 import { camelKeys, orNull } from "../schema";
 import { type Invocation, type Parsed, parseEnvelope, parseRecords } from "./common";
@@ -36,23 +36,38 @@ const usageTotals = camelKeys(
   }),
 );
 
-const windowSchema = camelKeys(
+const limitsEnvelope = z.object({
+  version: z.literal(1),
+  kind: z.literal("usage_limits"),
+  diagnostic: z.object({ code: z.string() }).nullable(),
+  results: z.array(z.unknown()),
+});
+
+const timestamp = z.string().refine((value) => !Number.isNaN(Date.parse(value)));
+
+const limitResult = camelKeys(
   z.object({
-    harness: z.string(),
-    window: z.string(),
-    used_percent: z.number(),
-    window_minutes: z.number(),
-    resets_at: z.string(),
-    plan_type: z.string().nullable(),
-    as_of: z.string(),
+    account: z.object({ label: z.string() }),
+    provider: z.string(),
+    status: z.string(),
+    stale: z.boolean(),
+    fetched_at: timestamp.nullable(),
+    data: z.object({ windows: z.array(z.unknown()) }).nullable(),
   }),
 );
 
-const windowsEnvelope = z.record(z.string(), z.unknown());
+const limitWindow = camelKeys(
+  z.object({
+    key: z.string(),
+    label: z.string(),
+    used_percent: z.number().nullable(),
+    duration_minutes: z.number().nullable(),
+    resets_at: timestamp.nullable(),
+  }),
+);
 
 export type UsageRow = z.output<typeof rowSchema>;
 export type UsageRun = z.output<typeof usageTotals> & { rows: UsageRow[] };
-export type RlWindow = z.output<typeof windowSchema>;
 
 export interface UsageRunResult {
   home: UsageHome | null;
@@ -67,29 +82,23 @@ export function parseUsage(json: unknown): { usage: UsageRun; warnings: string[]
   return { usage: { ...totals, rows: rows.records }, warnings: rows.warnings };
 }
 
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-export function parseWindows(json: unknown): Parsed<RlWindow> {
-  const env = parseEnvelope("ringleader", windowsEnvelope, json, null);
-  const harnesses = Object.entries(env).filter(([harness]) => !harness.endsWith("_expired"));
-  const valid = harnesses.flatMap(([harness, windows]) =>
-    isPlainObject(windows) ? [[harness, windows] as const] : [],
-  );
-  const entries = valid.flatMap(([harness, windows]) =>
-    Object.entries(windows).map(([window, value]) =>
-      isPlainObject(value) ? { ...value, harness, window } : { harness, window },
-    ),
-  );
-  const parsed = parseRecords("ringleader", windowSchema, entries);
-  const skipped = harnesses.length - valid.length;
-  return skipped > 0
-    ? {
-        records: parsed.records,
-        warnings: [`${skipped} ringleader harnesses skipped`, ...parsed.warnings],
-      }
-    : parsed;
+export function parseLimits(json: unknown): Parsed<AccountLimits> {
+  const env = parseEnvelope("ringleader", limitsEnvelope, json, "version");
+  if (env.diagnostic !== null) {
+    throw new Error(`ringleader could not read the accounts (${env.diagnostic.code})`);
+  }
+  const results = parseRecords("ringleader", limitResult, env.results);
+  const accounts = results.records.map(({ account, data, ...result }) => {
+    const windows = parseRecords("ringleader", limitWindow, data?.windows ?? []);
+    return {
+      record: { ...result, label: account.label, windows: windows.records },
+      warnings: windows.warnings,
+    };
+  });
+  return {
+    records: accounts.map(({ record }) => record),
+    warnings: [...results.warnings, ...accounts.flatMap(({ warnings }) => warnings)],
+  };
 }
 
 function usageEnv(home: UsageHome | null): Record<string, string | undefined> {
@@ -114,9 +123,9 @@ export function usageRuns(
   return [null, ...homes].map((home) => usage(since, home));
 }
 
-export const windows: Invocation<Parsed<RlWindow>> = {
+export const limits: Invocation<Parsed<AccountLimits>> = {
   source: "ringleader",
-  args: ["usage", "windows", "--json"],
+  args: ["usage", "limits", "--json"],
   env: usageEnv(null),
-  parse: parseWindows,
+  parse: parseLimits,
 };

@@ -1,7 +1,12 @@
 // @vitest-environment jsdom
 import { act, cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import type { FleetResponse, RecentResponse, UsageResponse } from "../../src/shared/api";
+import type {
+  FleetResponse,
+  LimitsResponse,
+  RecentResponse,
+  UsageResponse,
+} from "../../src/shared/api";
 import { App } from "../../src/web/App";
 
 beforeEach(() => {
@@ -62,11 +67,14 @@ const usage: UsageResponse = {
     perDay: [],
     perHarness: [],
   }),
-  quotas: ok([]),
 };
 
+const limits: LimitsResponse = { serverTime: "2026-01-01T12:00:00Z", limits: ok([]) };
+
 function stubFetch(handler: (url: string) => Response | Promise<Response>) {
-  vi.stubGlobal("fetch", (url: string) => Promise.resolve(handler(url)));
+  vi.stubGlobal("fetch", (url: string) =>
+    Promise.resolve(url.endsWith("/api/limits") ? json(limits) : handler(url)),
+  );
 }
 
 const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200 });
@@ -96,7 +104,7 @@ describe("Usage view", () => {
       window.location.hash = "#usage";
       window.dispatchEvent(new HashChangeEvent("hashchange"));
     });
-    expect(await screen.findByText("No quota windows.")).toBeTruthy();
+    expect(await screen.findByText("No subscription accounts.")).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Usage", level: 1 })).toBeTruthy();
     expect(link.getAttribute("aria-current")).toBe("page");
     expect(screen.queryByRole("region", { name: "Agents" })).toBeNull();
@@ -106,7 +114,7 @@ describe("Usage view", () => {
     window.history.replaceState(null, "", "/#usage");
     stubFetch(() => json({ serverTime: "2026-01-01T12:00:00Z", paused: true }));
     render(<App />);
-    expect(await screen.findByText("Usage is paused")).toBeTruthy();
+    expect(await screen.findByText("Token usage is paused")).toBeTruthy();
     expect(screen.queryByRole("alert")).toBeNull();
   });
 

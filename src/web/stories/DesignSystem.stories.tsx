@@ -266,7 +266,7 @@ export const Meter: Story = {
   render: () => (
     <Page>
       <CardBox title="Meters">
-        <MeterBar fraction={0.45} label="Example quota used" />
+        <MeterBar fraction={0.45} label="Example quota used" tone="ok" />
         <MeterBar fraction={0.8} label="Example quota nearly used" tone="warn" />
         <MeterBar fraction={0.95} label="Example quota almost gone" tone="bad" />
       </CardBox>

@@ -3,6 +3,7 @@ import type {
   ClockResponse,
   ClockTriggersResponse,
   FleetResponse,
+  LimitsResponse,
   Pull,
   PullsResponse,
   RecentResponse,
@@ -229,7 +230,60 @@ function todoSnapshots(state: State, { pulls, work }: Snapshots): Snapshots {
   };
 }
 
-export function fixtureClient(state: State): Client {
+export type LimitsState =
+  "ok" | "stale" | "expired" | "unknown" | "no-data" | "source-error" | "off";
+
+const limitsFor = (state: LimitsState): LimitsResponse => {
+  if (state === "off") return { serverTime: time, off: true };
+  if (state === "source-error") {
+    const unreadable = {
+      source: "ringleader" as const,
+      command: "example-read",
+      message: "Example source unavailable",
+    };
+    return { serverTime: time, limits: { ...failed, error: unreadable } };
+  }
+  const window = (key: string, label: string, usedPercent: number | null, hours: number) => ({
+    key,
+    label,
+    usedPercent: state === "unknown" ? null : usedPercent,
+    durationMinutes: null,
+    resetsAt: new Date(
+      Date.parse(time) + (state === "expired" ? -1 : 1) * hours * 3600000,
+    ).toISOString(),
+  });
+  const account = (label: string, provider: string, windows: ReturnType<typeof window>[]) => ({
+    label,
+    provider,
+    status: windows.length > 0 ? "ok" : "not_configured",
+    stale: state === "stale" && windows.length > 0,
+    fetchedAt: windows.length > 0 ? new Date(Date.parse(time) - 300000).toISOString() : null,
+    windows,
+  });
+  return {
+    serverTime: time,
+    limits: ok([
+      account(
+        "Claude Code",
+        "claude",
+        state === "no-data"
+          ? []
+          : [window("five_hour", "5-hour", 42, 3), window("seven_day", "Weekly", 93, 80)],
+      ),
+      account(
+        "Antigravity",
+        "antigravity",
+        state === "no-data" ? [] : [window("gemini-weekly", "Gemini weekly", 78, 50)],
+      ),
+      account("Codex", "codex", []),
+    ]),
+  };
+};
+
+export function fixtureClient(
+  state: State,
+  limits: LimitsState = state === "error" ? "source-error" : "ok",
+): Client {
   const empty = state === "empty";
   const fleet: FleetResponse = {
     serverTime: time,
@@ -336,21 +390,6 @@ export function fixtureClient(state: State): Client {
               ? []
               : [{ harness: "codex", tokens: 12000, cost: 1.25, costPartial: false }],
           }),
-    quotas: ok(
-      empty
-        ? []
-        : [
-            {
-              harness: "codex",
-              window: "5h",
-              usedPercent: 45,
-              windowMinutes: 300,
-              resetsAt: "2026-01-01T13:00:00Z",
-              asOf: time,
-              planType: "example",
-            },
-          ],
-    ),
   };
   const clock: ClockResponse = {
     serverTime: time,
@@ -650,6 +689,7 @@ export function fixtureClient(state: State): Client {
     fleet: () => result(fleet),
     recent: () => result(recent),
     usage: () => result(state === "paused" ? { serverTime: time, paused: true as const } : usage),
+    limits: () => result(limitsFor(limits)),
     clock: () => result(clock),
     clockTriggers: () => result(triggers),
     pulls: () => result(shown.pulls),

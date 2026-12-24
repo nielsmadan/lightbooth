@@ -242,7 +242,6 @@ const defaultRoute =
           perDay: [],
           perHarness: [],
         }),
-        quotas: ok([]),
       };
     return new Response(JSON.stringify({ error: "not found" }), { status: 404 });
   };
@@ -287,6 +286,7 @@ describe("Clock view navigation", () => {
     expect(calls.toSorted()).toEqual([
       "/api/clock",
       "/api/clock/triggers",
+      "/api/limits",
       "/api/pulls",
       "/api/usage",
       "/api/work",

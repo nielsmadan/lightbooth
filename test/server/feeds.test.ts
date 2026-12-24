@@ -31,7 +31,6 @@ const FIXTURES: Record<string, string> = {
   "doctor --json": "hls-doctor.json",
   "admin conversations --json": "cb-conversations.json",
   "admin history": "cb-history-group.json",
-  "usage windows --json": "rl-windows.json",
   "usage --since": "rl-usage.json",
 };
 
@@ -114,7 +113,7 @@ describe("createFeeds", () => {
       feeds.conversations(),
       feeds.history.get("example-id-0009", 1),
       feeds.usage(),
-      feeds.windows(),
+      feeds.limits(),
       feeds.clockHealth(),
       feeds.clockSelfCheck(),
       feeds.startCheck(),

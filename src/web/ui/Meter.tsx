@@ -3,7 +3,7 @@ import type { Tone } from "./tone";
 interface MeterProps {
   fraction: number;
   label: string;
-  tone?: Extract<Tone, "warn" | "bad">;
+  tone?: Extract<Tone, "ok" | "warn" | "bad">;
 }
 
 export function Meter({ fraction, label, tone }: MeterProps) {

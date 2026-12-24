@@ -43,6 +43,10 @@ function configSchema(homeDir: string) {
       })
       .strict()
       .prefault({}),
+    limits: z
+      .object({ enabled: z.boolean().default(false) })
+      .strict()
+      .prefault({}),
     commands: z
       .object({
         bellhop: path.default("bellhop"),

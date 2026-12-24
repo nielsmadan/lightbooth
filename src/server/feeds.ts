@@ -1,4 +1,4 @@
-import type { SourceName, UsageTotals } from "../shared/api";
+import type { AccountLimits, SourceName, UsageTotals } from "../shared/api";
 import { type CacheResult, recencySet, refreshingCache, versionedCache } from "./cache";
 import type { Config } from "./config";
 import { SourceFailure } from "./errors";
@@ -23,6 +23,7 @@ import { usageSince } from "./usage-window";
 const FLEET_TTL_MS = 15_000;
 const RECENT_TTL_MS = 25_000;
 const USAGE_TTL_MS = 270_000;
+const LIMITS_TTL_MS = 60_000;
 const HISTORY_TTL_MS = 300_000;
 const START_CHECK_TTL_MS = 15_000;
 const CLOCK_TTL_MS = 30_000;
@@ -55,7 +56,7 @@ export interface Feeds {
   conversations: Get<Parsed<callboard.Conversation>>;
   history: HistoryFeed;
   usage: Get<UsageFeed>;
-  windows: Get<Parsed<ringleader.RlWindow>>;
+  limits: Get<Parsed<AccountLimits>>;
   pulls: Get<slimemold.SmPulls>;
   work: Get<slimemold.SmWork>;
   clockHealth: Get<slimemold.SmHealth>;
@@ -224,7 +225,7 @@ export function createFeeds(config: Config, deps: FeedDeps): Feeds {
       retain: histories.retain,
     },
     usage: cached(() => feedOf(ringleader.usage(since(now()), null)), USAGE_TTL_MS, loadUsage),
-    windows: cachedRun(ringleader.windows, USAGE_TTL_MS),
+    limits: cachedRun(ringleader.limits, LIMITS_TTL_MS),
     pulls: cachedRun(slimemold.pulls, CLOCK_TTL_MS),
     work: cachedRun(slimemold.work, CLOCK_TTL_MS),
     clockHealth: cachedRun(slimemold.health, CLOCK_HEALTH_TTL_MS),

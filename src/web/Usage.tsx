@@ -1,6 +1,6 @@
-import type { QuotaWindow, UsageResponse, UsageTotals } from "../shared/api";
+import type { LimitsResponse, UsageResponse, UsageTotals } from "../shared/api";
+import { Limits } from "./Limits";
 import { Part } from "./Part";
-import { clockTime, until } from "./time";
 import {
   Card,
   CardColumn,
@@ -52,76 +52,65 @@ function PerHarness({ harnesses }: { harnesses: UsageTotals["perHarness"] }) {
   );
 }
 
-const quotaTone = (percent: number) => (percent >= 90 ? "bad" : percent >= 75 ? "warn" : undefined);
-
-function Quotas({ quotas, now }: { quotas: QuotaWindow[]; now: number }) {
-  if (quotas.length === 0) return <EmptyState tick={false}>No quota windows.</EmptyState>;
-  return (
-    <RowList>
-      {quotas.map((q) => (
-        <Row
-          key={`${q.harness}/${q.window}`}
-          title={`${q.harness} ${q.window}`}
-          pill={<Pill tone={quotaTone(q.usedPercent)}>{Math.round(q.usedPercent)}%</Pill>}
-          age={<span title={clockTime(q.resetsAt)}>resets {until(q.resetsAt, now)}</span>}
-          extra={
-            <Meter
-              fraction={q.usedPercent / 100}
-              label={`${q.harness} ${q.window} used`}
-              tone={quotaTone(q.usedPercent)}
-            />
-          }
-        />
-      ))}
-    </RowList>
-  );
+interface UsageProps {
+  usage: UsageResponse | null;
+  usageNow: number;
+  limits: LimitsResponse | null;
+  limitsNow: number;
 }
 
-export function Usage({ usage, now }: { usage: UsageResponse; now: number }) {
-  if (usage.paused) {
-    return (
-      <>
-        <PageHeader title="Usage" summary="Tokens, cost and quotas" />
-        <Card title="Usage readings">
-          <EmptyState tick={false}>Usage is paused</EmptyState>
-        </Card>
-      </>
-    );
-  }
-  const totals = usage.totals.ok ? usage.totals.data : null;
+const loading = <EmptyState tick={false}>Loading...</EmptyState>;
+
+export function Usage({ usage, usageNow, limits, limitsNow }: UsageProps) {
+  const read = usage?.paused ? null : usage;
+  const totals = read?.totals.ok ? read.totals.data : null;
+  const summary = totals
+    ? `Since ${totals.since.slice(0, 10)}`
+    : read
+      ? "Totals unavailable"
+      : "Subscription limits, tokens and cost";
+  const limitsCard = (
+    <Card title="Subscription limits">
+      {limits ? <Limits limits={limits} now={limitsNow} /> : loading}
+    </Card>
+  );
   return (
     <>
       <PageHeader
         title="Usage"
-        summary={totals ? `Since ${totals.since.slice(0, 10)}` : "Totals unavailable"}
+        summary={summary}
         stats={
-          <>
-            <Stat value={totals && number.format(totals.tokens)} label="Tokens" />
-            <Stat
-              value={totals && cost(totals.cost, totals.costPartial)}
-              label={totals?.costPartial ? "Cost (partial)" : "Cost"}
-            />
-          </>
+          usage?.paused ? undefined : (
+            <>
+              <Stat value={totals && number.format(totals.tokens)} label="Tokens" />
+              <Stat
+                value={totals && cost(totals.cost, totals.costPartial)}
+                label={totals?.costPartial ? "Cost (partial)" : "Cost"}
+              />
+            </>
+          )
         }
       />
       <CardGrid>
-        <CardColumn span={5}>
-          <Card title="Quotas">
-            <Part part={usage.quotas} now={now}>
-              {(quotas) => <Quotas quotas={quotas} now={now} />}
-            </Part>
-          </Card>
+        <CardColumn span={7}>
+          {limitsCard}
           {totals ? (
             <Card title="Per harness">
               <PerHarness harnesses={totals.perHarness} />
             </Card>
           ) : null}
         </CardColumn>
-        <Card title="Tokens per day" span={7}>
-          <Part part={usage.totals} now={now}>
-            {(data) => <PerDay days={data.perDay} />}
-          </Part>
-        </Card>
+        {read ? (
+          <Card title="Tokens per day" span={5}>
+            <Part part={read.totals} now={usageNow}>
+              {(data) => <PerDay days={data.perDay} />}
+            </Part>
+          </Card>
+        ) : (
+          <Card title="Token usage" span={5}>
+            {usage ? <EmptyState tick={false}>Token usage is paused</EmptyState> : loading}
+          </Card>
+        )}
       </CardGrid>
     </>
   );

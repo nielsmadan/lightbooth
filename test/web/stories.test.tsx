@@ -71,7 +71,13 @@ describe("usage stories", () => {
     [UsageStories.Populated, "12,000"],
     [UsageStories.Loading, "Loading..."],
     [UsageStories.SourceError, "Example source unavailable"],
-    [UsageStories.Paused, "Usage is paused"],
+    [UsageStories.Paused, "Token usage is paused"],
+    [UsageStories.LimitsStale, "Stale"],
+    [UsageStories.LimitsExpired, /expired, reset at/],
+    [UsageStories.LimitsUnknown, "Used share not known"],
+    [UsageStories.LimitsNoData, "No data: Claude Code, Antigravity, Codex"],
+    [UsageStories.LimitsSourceError, "Ringleader data unavailable"],
+    [UsageStories.LimitsOff, "Limits are off"],
   ] as const)("renders %s", async (story, expected) => {
     render(<Screen {...UsageStories.default.args} {...story.args} />);
     expect((await screen.findAllByText(expected, { exact: false })).length).toBeGreaterThan(0);

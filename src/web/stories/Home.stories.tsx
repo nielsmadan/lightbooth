@@ -13,6 +13,11 @@ export const SourcesFailing: Story = { args: { state: "error" } };
 export const PartlyRead: Story = { args: { state: "partial" } };
 export const FirstLoad: Story = { args: { state: "loading" } };
 export const UsagePaused: Story = { args: { state: "paused" } };
+export const LimitsStale: Story = { args: { state: "todo", limits: "stale" } };
+export const LimitsExpired: Story = { args: { state: "todo", limits: "expired" } };
+export const LimitsUnknown: Story = { args: { state: "todo", limits: "unknown" } };
+export const LimitsNoData: Story = { args: { state: "todo", limits: "no-data" } };
+export const LimitsOff: Story = { args: { state: "todo", limits: "off" } };
 export const LongContent: Story = { args: { state: "long" } };
 export const Phone: Story = {
   args: { state: "todo" },

@@ -5,10 +5,8 @@ import type {
   ChatMessage,
   FleetResponse,
   HealthCheck,
-  QuotaWindow,
   RecentResponse,
   SessionView,
-  Sourced,
   SourceError,
   StewardView,
   UsageResponse,
@@ -423,15 +421,6 @@ describe("recent section", () => {
 });
 
 describe("usage section", () => {
-  const quota: QuotaWindow = {
-    harness: "harness-a",
-    window: "5h",
-    usedPercent: 42,
-    windowMinutes: 300,
-    resetsAt: "2026-01-01T14:00:00Z",
-    asOf: "2026-01-01T11:59:00Z",
-    planType: null,
-  };
   const totals = {
     since: "2025-12-30T00:00:00Z",
     days: 3,
@@ -449,11 +438,13 @@ describe("usage section", () => {
   const usage: UsageResponse = {
     serverTime: "2026-01-01T12:00:00Z",
     totals: ok(totals),
-    quotas: ok([quota]),
   };
+  const view = (shown: UsageResponse) => (
+    <Usage usage={shown} usageNow={NOW} limits={null} limitsNow={NOW} />
+  );
 
-  test("renders per-day rows in order, the partial marker and a quota percentage", () => {
-    render(<Usage usage={usage} now={NOW} />);
+  test("renders per-day rows in order and the partial marker", () => {
+    render(view(usage));
     const days = within(screen.getByRole("region", { name: "Tokens per day" }));
     expect(days.getAllByRole("listitem").map((li) => li.textContent)).toEqual([
       "2025-12-301,000",
@@ -461,33 +452,18 @@ describe("usage section", () => {
       "2026-01-013,000",
     ]);
     expect(screen.getByText("Cost (partial)").previousElementSibling?.textContent).toBe("$1.50+");
-    expect(screen.getByText("42%")).toBeTruthy();
-    expect(screen.getByText("resets in 2 h")).toBeTruthy();
   });
 
   test("shows an unknown cost as unknown", () => {
-    render(<Usage usage={{ ...usage, totals: ok({ ...totals, cost: null }) }} now={NOW} />);
+    render(view({ ...usage, totals: ok({ ...totals, cost: null }) }));
     expect(screen.getByText("Cost (partial)").previousElementSibling?.textContent).toBe(
       "—Not known",
     );
   });
 
-  test("renders a quota error while still showing the totals", () => {
-    const part: Sourced<QuotaWindow[]> = failed({
-      source: "ringleader",
-      command: "rl quota",
-      message: "boom",
-    });
-    render(<Usage usage={{ ...usage, quotas: part }} now={NOW} />);
-    const alert = screen.getByRole("alert");
-    expect(within(alert).getByText("rl quota")).toBeTruthy();
-    expect(within(alert).getByText("boom")).toBeTruthy();
-    expect(screen.getByText("6,000")).toBeTruthy();
-  });
-
   test("renders a stale note over the last totals", () => {
     const stale = { source: "ringleader" as const, command: "rl usage", message: "timed out" };
-    render(<Usage usage={{ ...usage, totals: staleOk(totals, stale) }} now={NOW} />);
+    render(view({ ...usage, totals: staleOk(totals, stale) }));
     expect(screen.getByText(/stale since 1 min ago/)).toBeTruthy();
     expect(screen.getByText("rl usage")).toBeTruthy();
     expect(screen.getByText("6,000")).toBeTruthy();

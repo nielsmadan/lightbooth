@@ -4,7 +4,6 @@ import type {
   Open,
   Phase,
   PullsResponse,
-  QuotaWindow,
   SessionView,
   StewardView,
   WorkResponse,
@@ -158,9 +157,6 @@ export function oldestWaiting({ pulls, tasks }: Todo, limit = 5): WaitingItem[] 
     .toSorted((a, b) => (a.at ?? Number.MAX_VALUE) - (b.at ?? Number.MAX_VALUE))
     .slice(0, limit);
 }
-
-export const fullestQuota = (quotas: readonly QuotaWindow[]): QuotaWindow | null =>
-  quotas.toSorted((a, b) => b.usedPercent - a.usedPercent)[0] ?? null;
 
 function waitingText(todo: Tally): string {
   if (isUnknown(todo)) return "can't tell what waits for you";
