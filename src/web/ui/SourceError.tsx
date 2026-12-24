@@ -1,4 +1,5 @@
 import { Disclosure } from "./Disclosure";
+import { Icon } from "./Icon";
 
 type SourceErrorProps = {
   command?: string;
@@ -17,6 +18,7 @@ export function SourceError({ source, heading, command, message, since }: Source
       role={warning ? undefined : "alert"}
     >
       <div className="ui-source-error-line">
+        <Icon name={warning ? "alert" : "fail"} size={18} />
         <strong>{title}</strong>
         {command ? <code className="ui-mono">{command}</code> : null}
       </div>

@@ -7,7 +7,11 @@ const login = process.env.LIGHTBOOTH_DEV_LOGIN;
 export default defineConfig({
   root: "src/web",
   plugins: [react()],
-  build: { outDir: "../../lib/web", emptyOutDir: true },
+  build: {
+    outDir: "../../lib/web",
+    emptyOutDir: true,
+    rolldownOptions: { output: { comments: { legal: true } } },
+  },
   server: {
     proxy: {
       "/api/": {

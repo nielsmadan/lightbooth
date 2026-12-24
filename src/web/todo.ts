@@ -99,7 +99,7 @@ export function selectList(work: WorkResponse | null): WaitingList | null {
 const KINDS = [
   ["pull", "Pull requests"],
   ["task", "Tasks"],
-  ["wait", "Waits on you"],
+  ["wait", "Blocked on you"],
 ] as const;
 
 export function listGroups({ items, total }: WaitingList): ListGroup[] {

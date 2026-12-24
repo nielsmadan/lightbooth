@@ -6,12 +6,24 @@ import type {
   StewardView,
   WorkResponse,
 } from "../shared/api";
+import { CheckList } from "./CheckList";
 import { groupByOwnerGroup } from "./groups";
 import { Part } from "./Part";
-import { PassPill, PhasePill, plural } from "./pills";
+import { PassPill, PhasePill, passRail, phaseRail, plural, type RailTone } from "./pills";
 import { isUntitled, sessionTitle } from "./sessionTitle";
 import { ago, clockTime } from "./time";
-import { Card, CardColumn, EmptyState, Facts, PageHeader, Pill, Row, RowList, Stat } from "./ui";
+import {
+  Card,
+  CardColumn,
+  Chip,
+  EmptyState,
+  Facts,
+  PageHeader,
+  Pill,
+  Row,
+  RowList,
+  Stat,
+} from "./ui";
 
 const partCount = <T,>(part: Sourced<T[]>, test: (item: T) => boolean = () => true) =>
   part.ok ? part.data.filter(test).length : null;
@@ -24,9 +36,12 @@ const phaseCount = (fleet: FleetResponse, phase: string) => {
 
 export function FleetHeader({ fleet }: { fleet: FleetResponse | null }) {
   const failing = fleet && partCount(fleet.health, (check) => !check.ok);
+  const working = fleet && phaseCount(fleet, "working");
   return (
     <PageHeader
       title="Fleet"
+      icon="fleet"
+      domain="fleet"
       summary={
         fleet ? (
           `${plural(partCount(fleet.stewards), "agent")} and ${plural(
@@ -39,9 +54,14 @@ export function FleetHeader({ fleet }: { fleet: FleetResponse | null }) {
       }
       stats={
         <>
-          <Stat value={fleet && phaseCount(fleet, "working")} label="Working" />
-          <Stat value={fleet && phaseCount(fleet, "idle")} label="Idle" />
-          <Stat value={failing} label="Failing checks" tone={failing ? "bad" : undefined} />
+          <Stat icon="play" value={working} label="Working" tone={working ? "ok" : undefined} />
+          <Stat icon="moon" value={fleet && phaseCount(fleet, "idle")} label="Idle" />
+          <Stat
+            icon="health"
+            value={failing}
+            label="Failing checks"
+            tone={failing === null ? undefined : failing > 0 ? "bad" : "ok"}
+          />
         </>
       }
     />
@@ -55,21 +75,33 @@ const absentWord = (bindingState: StewardView["bindingState"]) =>
       ? "Starting"
       : "Session not found";
 
-function StewardPills({ steward }: { steward: StewardView }) {
-  const { session, bindingState, detail, reachable } = steward;
+const startFailed = ({ bindingState, detail }: StewardView) =>
   // bellhop also marks the binding of an ended session as failed
-  const startFailed = bindingState === "failed" && detail?.startsWith("start failed") === true;
+  bindingState === "failed" && detail?.startsWith("start failed") === true;
+
+const stewardRail = (steward: StewardView): RailTone | undefined => {
+  const { session, bindingState, reachable } = steward;
+  const broken =
+    reachable === false || startFailed(steward) || (session && bindingState === "failed");
+  return broken ? "bad" : phaseRail(session?.phase);
+};
+
+function StewardPills({ steward }: { steward: StewardView }) {
+  const { session, bindingState, reachable } = steward;
+  const failedStart = startFailed(steward);
   return (
     <>
       {reachable === false ? <Pill tone="bad">Unreachable</Pill> : null}
-      {startFailed ? <Pill tone="bad">Start failed</Pill> : null}
-      {session && bindingState === "failed" && !startFailed ? (
+      {failedStart ? <Pill tone="bad">Start failed</Pill> : null}
+      {session && bindingState === "failed" && !failedStart ? (
         <Pill tone="bad">Binding failed</Pill>
       ) : null}
       {session ? (
         <PhasePill phase={session.phase} />
-      ) : startFailed ? null : (
-        <Pill tone="neutral">{absentWord(bindingState)}</Pill>
+      ) : failedStart ? null : (
+        <Pill icon={bindingState === "starting" ? "running" : "pause"}>
+          {absentWord(bindingState)}
+        </Pill>
       )}
     </>
   );
@@ -80,11 +112,15 @@ export function StewardRow({ steward, now }: { steward: StewardView; now: number
   const queued = steward.pending ? ` (${steward.pending} queued)` : "";
   return (
     <Row
+      icon="fleet"
+      tone={stewardRail(steward)}
       title={steward.name}
       pill={<StewardPills steward={steward} />}
       age={session ? ago(session.observedAt, now) : null}
       meta={[
-        steward.harness ?? "no harness",
+        <Chip key="harness" icon="session">
+          {steward.harness ?? "no harness"}
+        </Chip>,
         session ? (session.model ?? "model —") : null,
         session ? plural(session.turns, "turn") : null,
         session ? plural(session.subagents, "subagent") : null,
@@ -114,12 +150,14 @@ function SessionRow({ session, now }: { session: SessionView; now: number }) {
   const place = [session.repo, session.branch].filter(Boolean).join(" / ");
   const code = (text: string | null) =>
     text ? (
-      <code key="place" className="ui-mono">
-        {text}
-      </code>
+      <Chip key="place" icon="branch">
+        <code className="ui-mono">{text}</code>
+      </Chip>
     ) : null;
   return (
     <Row
+      icon="session"
+      tone={phaseRail(session.phase)}
       title={sessionTitle(session)}
       pill={<PhasePill phase={session.phase} />}
       age={ago(session.observedAt, now)}
@@ -139,16 +177,18 @@ function SessionRow({ session, now }: { session: SessionView; now: number }) {
 function Health({ checks }: { checks: HealthCheck[] }) {
   if (checks.length === 0) return <EmptyState tick={false}>No health checks.</EmptyState>;
   return (
-    <RowList>
-      {checks.map((check) => (
+    <CheckList items={checks} passes={({ ok }) => ok} word="passing">
+      {(check) => (
         <Row
           key={check.name}
+          icon="health"
+          tone={passRail(check.ok)}
           title={check.name}
           pill={<PassPill ok={check.ok} words={["Passing", "Failing"]} />}
-          meta={[check.detail]}
+          extra={check.detail}
         />
-      ))}
-    </RowList>
+      )}
+    </CheckList>
   );
 }
 
@@ -180,7 +220,7 @@ function Agents({
       : [];
   if (!stewards.ok || groups.length === 0) {
     return (
-      <Card title="Agents" count={partCount(stewards)}>
+      <Card title="Agents" icon="fleet" domain="fleet" count={partCount(stewards)}>
         <Part part={stewards} now={now}>
           {rows}
         </Part>
@@ -188,7 +228,13 @@ function Agents({
     );
   }
   return groups.map((group, index) => (
-    <Card key={group.name} title={group.label} count={group.items.length}>
+    <Card
+      key={group.name}
+      title={group.label}
+      icon="users"
+      domain="fleet"
+      count={group.items.length}
+    >
       {index === 0 ? (
         <Part part={{ ...stewards, data: group.items }} now={now}>
           {rows}
@@ -212,7 +258,12 @@ export function Fleet({
   return (
     <CardColumn span={7}>
       <Agents stewards={fleet.stewards} work={work} now={now} />
-      <Card title="Other live sessions" count={partCount(fleet.otherSessions)}>
+      <Card
+        title="Other live sessions"
+        icon="session"
+        domain="fleet"
+        count={partCount(fleet.otherSessions)}
+      >
         <Part part={fleet.otherSessions} now={now}>
           {(sessions) =>
             sessions.length === 0 ? (
@@ -233,7 +284,7 @@ export function Fleet({
 
 export function HealthCard({ health, now }: { health: FleetResponse["health"]; now: number }) {
   return (
-    <Card title="Health">
+    <Card title="Health" icon="health" domain="fleet">
       <Part part={health} now={now}>
         {(checks) => <Health checks={checks} />}
       </Part>

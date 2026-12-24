@@ -1,9 +1,11 @@
 import { type ReactNode, type RefObject, useEffect, useRef } from "react";
+import { Icon, type IconName } from "./Icon";
 import { nextTheme, type Theme } from "./theme";
 
 export interface Tab {
   id: string;
   label: string;
+  icon?: IconName;
   count?: number | string | null;
 }
 
@@ -41,9 +43,22 @@ function TabLink({ tab, current, counts }: { tab: Tab; current: boolean; counts:
       href={`#${tab.id}`}
       aria-current={current ? "page" : undefined}
     >
+      {tab.icon ? <Icon name={tab.icon} size={16} /> : null}
       {tab.label}
       <TabCount count={tab.count} />
     </a>
+  );
+}
+
+const THEME_ICONS = { system: "system", light: "sun", dark: "moon" } as const;
+
+function BrandMark() {
+  return (
+    <svg className="ui-brand-mark" width={28} height={28} viewBox="0 0 28 28" aria-hidden="true">
+      <rect width="28" height="28" rx="8" fill="currentColor" />
+      <circle cx="14" cy="8" r="3" className="ui-brand-lamp" />
+      <path d="M11.8 12.5h4.4L21 22H7z" className="ui-brand-beam" />
+    </svg>
   );
 }
 
@@ -88,7 +103,10 @@ export function AppBar({ tabs, current, freshness, theme, onTheme }: AppBarProps
   return (
     <header className="ui-appbar">
       <div className="ui-appbar-inner">
-        <span className="ui-brand">Lightbooth</span>
+        <span className="ui-brand">
+          <BrandMark />
+          <span className="ui-brand-name">Lightbooth</span>
+        </span>
         <nav ref={nav} className="ui-tabs" aria-label="Views">
           {tabs.map((tab) => (
             <TabLink key={tab.id} tab={tab} current={tab.id === current} counts={counts} />
@@ -103,7 +121,7 @@ export function AppBar({ tabs, current, freshness, theme, onTheme }: AppBarProps
             title={label}
             onClick={() => onTheme(next)}
           >
-            <span className="ui-theme-mark" data-theme-choice={theme} />
+            <Icon name={THEME_ICONS[theme]} size={16} />
           </button>
         </div>
       </div>

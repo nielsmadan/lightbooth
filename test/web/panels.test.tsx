@@ -203,18 +203,26 @@ describe("fleet section", () => {
     expect(screen.getByText("No other live sessions.")).toBeTruthy();
   });
 
-  test("lists health checks in server order with failing ones marked", () => {
+  test("lists failing health checks in server order and folds the passing ones", () => {
     const checks: HealthCheck[] = [
       { name: "hooklinesinker", ok: false, detail: "socket missing" },
       { name: "bellhop", ok: true, detail: "" },
       { name: "callboard", ok: false, detail: "" },
+      { name: "ringleader", ok: true, detail: "ready" },
     ];
     render(<HealthCard health={ok(checks)} now={NOW} />);
-    expect(rowsIn("Health").map(({ title, pills, meta }) => [title, ...pills, ...meta])).toEqual([
-      ["hooklinesinker", "Failing", "socket missing"],
-      ["bellhop", "Passing"],
+    expect(rowsIn("Health").map(({ title, pills }) => [title, ...pills])).toEqual([
+      ["hooklinesinker", "Failing"],
       ["callboard", "Failing"],
+      ["bellhop", "Passing"],
+      ["ringleader", "Passing"],
     ]);
+    const folded = screen.getByText("2 passing").closest("details");
+    expect(folded?.open).toBe(false);
+    expect(
+      [...(folded?.querySelectorAll(".ui-row-title") ?? [])].map((t) => t.textContent),
+    ).toEqual(["bellhop", "ringleader"]);
+    expect(screen.getByText("socket missing").closest("details")).toBeNull();
   });
 
   test("lists other live sessions with their harness, title, phase and place", () => {
@@ -421,6 +429,20 @@ describe("recent section", () => {
 });
 
 describe("usage section", () => {
+  test("leads with the fullest current limit, also while token usage is paused", async () => {
+    const limits = await fixtureClient("paused").limits(new AbortController().signal);
+    render(
+      <Usage
+        usage={{ serverTime: "2026-01-01T12:00:00Z", paused: true }}
+        usageNow={NOW}
+        limits={limits}
+        limitsNow={NOW}
+      />,
+    );
+    const label = screen.getByText("Claude Code · Weekly used");
+    expect(label.previousElementSibling?.textContent).toBe("93%");
+  });
+
   const totals = {
     since: "2025-12-30T00:00:00Z",
     days: 3,
@@ -452,6 +474,32 @@ describe("usage section", () => {
       "2026-01-013,000",
     ]);
     expect(screen.getByText("Cost (partial)").previousElementSibling?.textContent).toBe("$1.50+");
+  });
+
+  test("shortens large amounts and keeps the full token count within reach", () => {
+    const large = {
+      ...totals,
+      tokens: 32_377_823_359,
+      cost: 16_606.61,
+      perHarness: [
+        { harness: "claude", tokens: 24_283_367_519, cost: 12_406.4, costPartial: false },
+        { harness: "codex", tokens: 8_094_455_840, cost: 4200.21, costPartial: true },
+        { harness: "pi", tokens: 1000, cost: 0, costPartial: false },
+      ],
+    };
+    render(view({ ...usage, totals: ok(large) }));
+    const tokens = screen.getByTitle("32,377,823,359");
+    expect(within(tokens).getByText("32.4B")).toBeTruthy();
+    expect(within(tokens).getByText("32,377,823,359").className).toBe("ui-hidden");
+    expect(screen.getByText("Cost (partial)").previousElementSibling?.textContent).toBe(
+      "$16,606.61+",
+    );
+    const harnesses = within(screen.getByRole("region", { name: "Per harness" }));
+    expect(harnesses.getByText("75% of all tokens")).toBeTruthy();
+    expect(harnesses.getByText("<1% of all tokens")).toBeTruthy();
+    expect(harnesses.getByText("Partial cost").title).toBe(
+      "Some of this usage has no known price, so the real cost may be higher.",
+    );
   });
 
   test("shows an unknown cost as unknown", () => {

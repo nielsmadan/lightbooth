@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useState } from "react";
 import { describeError } from "./api";
 import { ago, serverNow } from "./time";
-import { Card, EmptyState } from "./ui";
+import { Card, type Domain, EmptyState, type IconName } from "./ui";
 import type { PollState } from "./usePoll";
 
 const TICK_MS = 5000;
@@ -62,10 +62,12 @@ export function Banner({ errors, localNow }: { errors: PollState<unknown>[]; loc
   );
 }
 
-export function Loading({ name }: { name: string }) {
+export function Loading({ name, icon, domain }: { name: string; icon: IconName; domain?: Domain }) {
   return (
-    <Card title={name}>
-      <EmptyState tick={false}>Loading...</EmptyState>
+    <Card title={name} icon={icon} domain={domain}>
+      <EmptyState tick={false} icon="running">
+        Loading...
+      </EmptyState>
     </Card>
   );
 }

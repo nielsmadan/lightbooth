@@ -1,5 +1,6 @@
 import type { PullsResponse, WorkResponse } from "../shared/api";
 import { Part } from "./Part";
+import { checksChip } from "./Pulls";
 import { type Row as PullEntry, reviewText, safePullUrl } from "./pullRows";
 import { Banner, nowOf, useReportFreshness } from "./shell";
 import { unixAgo, waitingAge } from "./time";
@@ -25,8 +26,11 @@ import {
 import {
   Card,
   CardGrid,
+  Chip,
   CopyText,
+  type Domain,
   EmptyState,
+  type IconName,
   PageHeader,
   Pill,
   Row,
@@ -39,25 +43,37 @@ import type { PollState } from "./usePoll";
 const POLL_MS = 30_000;
 
 function Pending({ failed }: { failed: boolean }) {
-  return <EmptyState tick={false}>{failed ? "Could not be loaded" : "Loading…"}</EmptyState>;
+  return (
+    <EmptyState tick={false} icon={failed ? "alert" : "running"}>
+      {failed ? "Could not be loaded" : "Loading…"}
+    </EmptyState>
+  );
 }
 
 export function PullItem({ row: { pull, displayRepo }, now }: { row: PullEntry; now: number }) {
   return (
     <Row
+      icon={pull.state === "draft" ? "draft" : "pull"}
+      tone="attention"
       title={pull.title}
       href={safePullUrl(pull)}
       linkLabel={`${pull.title} · ${displayRepo} #${pull.number}`}
-      pill={<Pill tone="attention">{pullWord(pull)}</Pill>}
+      pill={
+        <Pill tone="attention" icon={pull.waitingFor.kind === "merge" ? "merge" : "review"}>
+          {pullWord(pull)}
+        </Pill>
+      }
       age={`updated ${unixAgo(pull.updatedAt, now)}`}
       meta={[
-        <code key="repo" className="ui-mono">
-          {displayRepo}
-        </code>,
+        <Chip key="repo" icon="repo">
+          <code className="ui-mono">{displayRepo}</code>
+        </Chip>,
         `#${pull.number}`,
-        pull.agent ?? "no owner",
+        <Chip key="owner" icon="user">
+          {pull.agent ?? "no owner"}
+        </Chip>,
         pull.state === "draft" ? "draft" : null,
-        pull.checks === "none" ? null : `checks ${pull.checks}`,
+        pull.checks === "none" ? null : checksChip(pull.checks),
       ]}
       extra={
         pull.answers.maintainer === true && pull.maintainerText
@@ -88,17 +104,29 @@ export function TaskItem({ item: { task, owner }, now }: { item: TodoTask; now: 
   const link = taskLink(task.link);
   return (
     <Row
+      icon="task"
+      tone={task.phase === "blocked" ? undefined : "attention"}
       title={
         <>
           <code className="ui-mono">{task.key}</code> · {task.title}
-          {link?.kind === "web" ? <span aria-hidden="true"> ↗</span> : null}
         </>
       }
       href={link?.kind === "web" ? link.value : undefined}
-      pill={<Pill tone={task.phase === "blocked" ? "neutral" : "attention"}>{taskWord(task)}</Pill>}
+      pill={
+        <Pill
+          tone={task.phase === "blocked" ? "neutral" : "attention"}
+          icon={
+            task.phase === "blocked" ? "pause" : task.phase === "in_progress" ? "play" : "inbox"
+          }
+        >
+          {taskWord(task)}
+        </Pill>
+      }
       age={`updated ${unixAgo(task.updatedAt, now)}`}
       meta={[
-        owner ?? "unassigned",
+        <Chip key="owner" icon={owner === null ? "unowned" : "user"}>
+          {owner ?? "unassigned"}
+        </Chip>,
         link?.kind === "path" ? <CopyText key={link.value} text={link.value} /> : null,
         link?.kind === "text" ? link.value : null,
       ]}
@@ -107,24 +135,27 @@ export function TaskItem({ item: { task, owner }, now }: { item: TodoTask; now: 
   );
 }
 
-function ListItem({ item, now }: { item: WaitingEntry; now: number }) {
+const KIND_ICONS: Partial<Record<string, IconName>> = { pull: "pull", task: "task", wait: "wait" };
+
+function ListItem({ item, onHold, now }: { item: WaitingEntry; onHold: boolean; now: number }) {
   const link = taskLink(item.url);
   const path = link?.kind === "path" ? link.value : proposalPath(item.reason);
   return (
     <Row
-      title={
-        <>
-          {item.title}
-          {link?.kind === "web" ? <span aria-hidden="true"> ↗</span> : null}
-        </>
-      }
+      icon={KIND_ICONS[item.kind] ?? "unknown"}
+      tone={onHold ? undefined : "attention"}
+      title={item.title}
       href={link?.kind === "web" ? link.value : undefined}
       age={waitingAge(item.since, now)}
       meta={[
         <code key="key" className="ui-mono">
           {item.key}
         </code>,
-        item.owner,
+        item.owner ? (
+          <Chip key="owner" icon="user">
+            {item.owner}
+          </Chip>
+        ) : null,
         link?.kind === "text" ? link.value : null,
         path ? <CopyText key={path} text={path} /> : null,
       ]}
@@ -134,9 +165,9 @@ function ListItem({ item, now }: { item: WaitingEntry; now: number }) {
 }
 
 export const listItems = (items: ListedItem[], now: number) =>
-  items.map(({ item }, index) => (
+  items.map(({ item, onHold }, index) => (
     // biome-ignore lint/suspicious/noArrayIndexKey: a repeated key must not drop a row
-    <ListItem key={index} item={item} now={now} />
+    <ListItem key={index} item={item} onHold={onHold} now={now} />
   ));
 
 export function ListGap({ list }: { list: WaitingList }) {
@@ -174,6 +205,7 @@ function GroupList({
         {listItems(open, now)}
         {held.length > 0 ? (
           <Row
+            icon="pause"
             title={`On hold (${held.length})`}
             details={<RowList>{listItems(held, now)}</RowList>}
           />
@@ -212,6 +244,7 @@ function TaskList({ tasks, now }: { tasks: TodoTasks; now: number }) {
         {taskItems(tasks.open, now)}
         {tasks.onHold.length > 0 ? (
           <Row
+            icon="pause"
             title={`On hold (${tasks.onHold.length})`}
             details={<RowList>{taskItems(tasks.onHold, now)}</RowList>}
           />
@@ -226,11 +259,18 @@ function WaitingStat({ total, unknownHint }: { total: Tally; unknownHint: string
     <Stat
       value={knownText(total)}
       label="Waiting for you"
+      icon="bell"
       tone={total.count > 0 ? "attention" : undefined}
       unknownHint={unknownHint}
     />
   );
 }
+
+const GROUP_LOOKS: Partial<Record<string, readonly [IconName, Domain]>> = {
+  "Pull requests": ["pull", "prs"],
+  Tasks: ["task", "tasks"],
+  "Blocked on you": ["wait", "clock"],
+};
 
 function ListView({
   list,
@@ -243,14 +283,30 @@ function ListView({
 }) {
   useReportFreshness(POLL_MS, work);
   const part = work.data?.work;
+  const groups = listGroups(list);
   const now = nowOf(work, localNow);
   return (
     <>
       <Banner errors={[work]} localNow={localNow} />
       <PageHeader
         title="Todo"
+        icon="todo"
+        domain="tasks"
         summary={listSummary(list)}
-        stats={<WaitingStat total={list.total} unknownHint="Sources unreadable" />}
+        stats={
+          <>
+            <WaitingStat total={list.total} unknownHint="Sources unreadable" />
+            {groups.map(({ title, tally }) => (
+              <Stat
+                key={title}
+                icon={GROUP_LOOKS[title]?.[0] ?? "unknown"}
+                domain={GROUP_LOOKS[title]?.[1]}
+                value={knownText(tally)}
+                label={title}
+              />
+            ))}
+          </>
+        }
       />
       {part?.ok && (part.stale || part.warnings.length > 0) ? (
         <Part part={part} now={now}>
@@ -259,8 +315,14 @@ function ListView({
       ) : null}
       <ListGap list={list} />
       <CardGrid>
-        {listGroups(list).map((group) => (
-          <Card key={group.title} title={group.title} count={knownText(group.tally)}>
+        {groups.map((group) => (
+          <Card
+            key={group.title}
+            title={group.title}
+            icon={GROUP_LOOKS[group.title]?.[0] ?? "unknown"}
+            domain={GROUP_LOOKS[group.title]?.[1] ?? "tasks"}
+            count={knownText(group.tally)}
+          >
             <GroupList items={group.items} complete={group.tally.complete} now={now} />
           </Card>
         ))}
@@ -294,17 +356,27 @@ function SplitView({ pulls, work, localNow }: TodoProps) {
       <Banner errors={[pulls, work]} localNow={localNow} />
       <PageHeader
         title="Todo"
+        icon="todo"
+        domain="tasks"
         summary={todoSummary(todo, loading)}
         stats={
-          <WaitingStat
-            total={todo.total}
-            unknownHint={loading ? "Still loading" : "Sources unreadable"}
-          />
+          <>
+            <WaitingStat
+              total={todo.total}
+              unknownHint={loading ? "Still loading" : "Sources unreadable"}
+            />
+            <Stat icon="pull" domain="prs" value={knownText(todo.pulls)} label="Pull requests" />
+            {todo.tasks.status === "unconfigured" ? null : (
+              <Stat icon="task" value={knownText(todo.tasks)} label="Decisions and tasks" />
+            )}
+          </>
         }
       />
       <CardGrid>
         <Card
           title="Pull requests for you"
+          icon="pull"
+          domain="prs"
           count={knownText(todo.pulls)}
           action={{ href: "#prs", label: "Open PRs" }}
         >
@@ -318,6 +390,8 @@ function SplitView({ pulls, work, localNow }: TodoProps) {
         </Card>
         <Card
           title="Decisions and tasks for you"
+          icon="task"
+          domain="tasks"
           count={todo.tasks.status === "unconfigured" ? undefined : knownText(todo.tasks)}
           action={{ href: "#status", label: "Open Status" }}
           footer={count > listed ? `Showing ${listed} of ${count}` : undefined}
