@@ -7,6 +7,7 @@ const meta = { title: "Views/Status", component: Screen, args: { view: "status" 
 export default meta;
 type Story = StoryObj<typeof meta>;
 export const Populated: Story = { args: { state: "populated" } };
+export const NamedGroups: Story = { args: { state: "roster" } };
 export const EmptyOwner: Story = { args: { state: "empty" } };
 export const Loading: Story = { args: { state: "loading" } };
 export const CommandUnavailable: Story = { args: { state: "error" } };

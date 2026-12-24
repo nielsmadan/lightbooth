@@ -302,7 +302,7 @@ describe("Clock view navigation", () => {
       window.location.hash = "#fleet";
       window.dispatchEvent(new HashChangeEvent("hashchange"));
     });
-    expect(await screen.findByRole("region", { name: "Stewards" })).toBeTruthy();
+    expect(await screen.findByRole("region", { name: "Agents" })).toBeTruthy();
     expect(screen.getByRole("link", { name: "Fleet" }).getAttribute("aria-current")).toBe("page");
   });
 

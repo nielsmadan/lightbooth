@@ -169,3 +169,12 @@ test("a source read at an unknown time says so", async () => {
   render(<Status work={work} now={Date.parse(response.serverTime)} />);
   expect(region("Sources").getByText("read —")).toBeTruthy();
 });
+
+test("heads each named group with its own name and shows no age for a session not running", async () => {
+  const response = await fixtureClient("roster").work(new AbortController().signal);
+  if (!response.work.ok) throw new Error("missing fixture");
+  render(<Status work={response.work.data} now={Date.parse(response.serverTime)} />);
+  expect(cardNames()).toEqual(["Stewards", "Leads", "Monitors", "Other", "Unassigned", "Sources"]);
+  const row = region("Monitors").getByRole("listitem");
+  expect(row.querySelector(".ui-row-side")?.textContent).toBe("Not running");
+});

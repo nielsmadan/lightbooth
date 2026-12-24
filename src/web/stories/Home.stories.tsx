@@ -7,6 +7,7 @@ const meta = { title: "Views/Home", component: Screen, args: { view: "home" } } 
 export default meta;
 type Story = StoryObj<typeof meta>;
 export const Populated: Story = { args: { state: "todo" } };
+export const UntitledSession: Story = { args: { state: "roster" } };
 export const AllClear: Story = { args: { state: "todo-empty" } };
 export const SourcesFailing: Story = { args: { state: "error" } };
 export const PartlyRead: Story = { args: { state: "partial" } };

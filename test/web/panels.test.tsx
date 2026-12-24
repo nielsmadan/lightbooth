@@ -15,6 +15,7 @@ import type {
 } from "../../src/shared/api";
 import { Fleet, FleetHeader, HealthCard, StewardRow } from "../../src/web/Fleet";
 import { Recent } from "../../src/web/Recent";
+import { fixtureClient } from "../../src/web/stories/fixtures";
 import { clockTime } from "../../src/web/time";
 import { Usage } from "../../src/web/Usage";
 
@@ -120,14 +121,20 @@ describe("steward row", () => {
     ]);
   });
 
-  test("renders a steward without a session as unbound", () => {
-    show({ session: null, sessionId: null });
-    expect(screen.getByText("Unbound")).toBeTruthy();
+  test.each<[string, Partial<StewardView>, string[]]>([
+    ["no binding", { bindingState: null, sessionId: null }, ["Not running"]],
+    ["an ended session", { bindingState: "failed", detail: "process exited" }, ["Not running"]],
+    ["a failed start", { bindingState: "failed", detail: "start failed: boom" }, ["Start failed"]],
+    ["a start under way", { bindingState: "starting" }, ["Starting"]],
+    ["a live binding", { bindingState: "live" }, ["Session not found"]],
+  ])("labels %s without a session", (_, fields, pills) => {
+    show({ session: null, ...fields });
+    expect(rowParts(screen.getByRole("listitem")).pills).toEqual(pills);
   });
 
-  test("renders a bound steward whose session is missing as session not found", () => {
-    show({ session: null });
-    expect(screen.getByText("Session not found")).toBeTruthy();
+  test("flags a failed binding whose session is still listed", () => {
+    show({ bindingState: "failed", detail: "thread no longer listed" });
+    expect(rowParts(screen.getByRole("listitem")).pills).toEqual(["Binding failed", "Working"]);
   });
 
   test("renders delivery as reachable with the queued count", () => {
@@ -143,11 +150,6 @@ describe("steward row", () => {
   test("keeps the queued count when reachability is not reported", () => {
     show({ reachable: null, pending: 3 });
     expect(fact("Delivery")).toBe("— (3 queued)");
-  });
-
-  test("flags a failed binding without expanding the row", () => {
-    show({ session: null, sessionId: null, bindingState: "failed" });
-    expect(rowParts(screen.getByRole("listitem")).pills).toEqual(["Binding failed", "Unbound"]);
   });
 
   test("flags an unreachable steward without expanding it", () => {
@@ -170,7 +172,7 @@ describe("fleet header", () => {
       />,
     );
     expect([stat("Working"), stat("Idle"), stat("Failing checks")]).toEqual(["2", "0", "1"]);
-    expect(screen.getByText("1 steward and 1 other live session")).toBeTruthy();
+    expect(screen.getByText("1 agent and 1 other live session")).toBeTruthy();
   });
 
   test("shows counts of an unread source as unknown", () => {
@@ -241,12 +243,54 @@ describe("fleet section", () => {
         meta: ["codex", "repo-a / main", `started ${clockTime("2026-01-01T10:00:00Z")}`],
       },
       {
-        title: "Untitled session",
+        title: "pi session",
         pills: ["Waiting"],
         age: "3 min ago",
-        meta: ["pi", "b", "started —"],
+        meta: ["b"],
       },
     ]);
+  });
+
+  test("names an untitled session by harness, repository and start", () => {
+    const untitled = {
+      ...session,
+      title: null,
+      harness: "codex",
+      repo: "repo-a",
+      branch: null,
+      startedAt: "2026-01-01T10:00:00Z",
+    };
+    render(<Fleet fleet={fleetWith({ otherSessions: ok([untitled]) })} now={NOW} />);
+    expect(rowsIn("Other live sessions").map(({ title, meta }) => [title, meta])).toEqual([
+      [`codex · repo-a · started ${clockTime("2026-01-01T10:00:00Z")}`, []],
+    ]);
+  });
+
+  test("groups agents by the group of their owner", async () => {
+    const response = await fixtureClient("roster").work(new AbortController().signal);
+    const stewards = ["example-extra", "example-monitor", "example-lead-a", "alpha"].map(
+      (name) => ({ ...steward, name }),
+    );
+    render(<Fleet fleet={fleetWith({ stewards: ok(stewards) })} work={response} now={NOW} />);
+    expect(
+      screen
+        .getAllByRole("region")
+        .map((region) => [
+          region.querySelector("h2 > span")?.textContent,
+          [...region.querySelectorAll(".ui-row-title")].map((title) => title.textContent),
+        ]),
+    ).toEqual([
+      ["Stewards", ["alpha"]],
+      ["Leads", ["example-lead-a"]],
+      ["Monitors", ["example-monitor"]],
+      ["Other", ["example-extra"]],
+      ["Other live sessions", []],
+    ]);
+  });
+
+  test("lists all agents in one card while work is unavailable", () => {
+    render(<Fleet fleet={fleetWith({ stewards: ok([steward]) })} work={null} now={NOW} />);
+    expect(rowsIn("Agents").map(({ title }) => title)).toEqual(["alpha"]);
   });
 
   test("says when there are no other live sessions", () => {
@@ -299,6 +343,21 @@ describe("recent section", () => {
       ["sender-2", "1 h ago", "second"],
       ["sender-3", "1 h ago", "third"],
     ]);
+  });
+
+  test("shows escaped newlines in a message as line breaks", () => {
+    const wake = {
+      steward: "alpha",
+      messageId: "w9",
+      at: "2026-01-01T13:00:00Z",
+      body: "first\\nsecond\\r\\n<b>third</b>",
+    };
+    const { container } = render(
+      <Recent recent={{ ...recent, clockWakes: ok([wake]) }} now={NOW} />,
+    );
+    expect(
+      [...container.querySelectorAll(".ui-message")].map((message) => message.textContent),
+    ).toContain("first\nsecond\n<b>third</b>");
   });
 
   test("groups wakes per steward", () => {

@@ -10,6 +10,7 @@ import type {
   WorkResponse,
 } from "../shared/api";
 import { forYou, hasUnreadRepos, isActive, pullRows, type Row } from "./pullRows";
+import { isUntitled, sessionTitle } from "./sessionTitle";
 import { isUnknown, type Tally, type Todo, type TodoTask, tallyText } from "./todo";
 
 const DAY_MS = 86_400_000;
@@ -55,6 +56,7 @@ type SessionState = "working" | "idle" | "notRunning" | "other";
 
 export interface RecentSession {
   name: string;
+  meta: (string | null)[];
   session: SessionView;
 }
 
@@ -87,8 +89,14 @@ export function sessionCounts(fleet: FleetResponse | null): SessionCounts {
     complete,
   });
   const named: RecentSession[] = [
-    ...stewards.flatMap(({ name, session }) => (session ? [{ name, session }] : [])),
-    ...others.map((session) => ({ name: session.title ?? "Untitled session", session })),
+    ...stewards.flatMap(({ name, session }) =>
+      session ? [{ name, meta: [session.harness, session.repo], session }] : [],
+    ),
+    ...others.map((session) => ({
+      name: sessionTitle(session),
+      meta: isUntitled(session) ? [] : [session.harness, session.repo],
+      session,
+    })),
   ];
   return {
     total: { count: states.length, complete },

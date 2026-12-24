@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import type { UsageResponse } from "../shared/api";
+import type { UsageResponse, WorkResponse } from "../shared/api";
 import { type Client, createClient } from "./api";
 import { ClockView } from "./Clock";
 import { Fleet, FleetHeader, HealthCard } from "./Fleet";
@@ -62,10 +62,12 @@ function FleetView({
   client,
   localNow,
   usage,
+  work,
 }: {
   client: Client;
   localNow: number;
   usage: PollState<UsageResponse>;
+  work: PollState<WorkResponse>;
 }) {
   const fleet = usePoll(client.fleet, FLEET_MS);
   const recent = usePoll(client.recent, RECENT_MS);
@@ -76,10 +78,10 @@ function FleetView({
       <FleetHeader fleet={fleet.data} />
       <CardGrid>
         {fleet.data ? (
-          <Fleet fleet={fleet.data} now={nowOf(fleet, localNow)} />
+          <Fleet fleet={fleet.data} work={work.data} now={nowOf(fleet, localNow)} />
         ) : (
           <CardColumn span={7}>
-            <Loading name="Stewards" />
+            <Loading name="Agents" />
           </CardColumn>
         )}
         <CardColumn span={5}>
@@ -160,7 +162,7 @@ export function AppScreen({
         ) : view === "clock" ? (
           <ClockView client={client} localNow={localNow} />
         ) : view === "fleet" ? (
-          <FleetView client={client} localNow={localNow} usage={usage} />
+          <FleetView client={client} localNow={localNow} usage={usage} work={work} />
         ) : (
           <HomeView client={client} localNow={localNow} pulls={pulls} work={work} usage={usage} />
         )}
