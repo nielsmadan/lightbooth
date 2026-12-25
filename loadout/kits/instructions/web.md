@@ -1,8 +1,8 @@
 ## Web project tooling
 
 Use `kits = ["web"]` in `loadout/config.toml` to select web instructions,
-permissions, and project-scoped skills; `react-web` adds the shared React guidance and
-`/review-react` on top. Use the globally installed `agent-browser`
+permissions, and project-scoped skills; for a React app add `react-base`
+(`["web", "react-base"]`) for the shared React guidance and `/review-react`. Use the globally installed `agent-browser`
 CLI to drive Chrome/Chromium via CDP and verify UI work end-to-end.
 
 ### Browser testing (`agent-browser`)

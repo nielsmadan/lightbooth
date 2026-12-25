@@ -1,9 +1,12 @@
 harnesses = ["claude", "codex", "pi"]
 instructions = ["main"]
-kits = ["react-web", "typescript"]
-
-[kit.react-web]
-vendored = "sha256:ad08e726b201d1a7efec1a79dc926208f99f5f7b08b09b956cbe21481d084d62"
+kits = ["web", "react-base", "typescript"]
 
 [kit.typescript]
 vendored = "sha256:a8cafcfbe9b775439ff181440e2d958cf973040da30919a6e7d01159af9baa72"
+
+[kit.web]
+vendored = "sha256:aaa283cd016c15d545dd809e95bc65575fb47add622456158da96a6af91619b3"
+
+[kit.react-base]
+vendored = "sha256:670e79d1beb1b0f7f1cb54724662f72172841f5f286cb0ae2a24f2e20399e822"

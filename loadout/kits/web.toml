@@ -1,0 +1,3 @@
+instructions = ["web"]
+permissions = ["web"]
+skills = ["design-review", "design-workbench", "frontend-design", "modern-web-guidance", "optimize-seo", "theme-factory"]

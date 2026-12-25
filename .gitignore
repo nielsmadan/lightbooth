@@ -22,3 +22,7 @@ lib/
 /.claude/skills/optimize-seo/
 /.agents/skills/theme-factory/
 /.claude/skills/theme-factory/
+/.agents/skills/design-review/
+/.claude/skills/design-review/
+/.agents/skills/design-workbench/
+/.claude/skills/design-workbench/

@@ -1,7 +1,8 @@
 ## React project conventions
 
-The `react-native` and `react-web` kits select this shared React guidance and the
-`review-react` and `review-typescript` skills; `react-base` selects them alone.
+The `react-base` kit selects this shared React guidance and the `review-react` and
+`review-typescript` skills. Pair it with a platform kit: `["mobile", "react-base",
+"react-native"]` for React Native, `["web", "react-base"]` for a React web app.
 
 For static analysis and tests use the project's own scripts directly (`yarn type-check`,
 `yarn lint`, `yarn test`, or the npm/pnpm/bun equivalents the lockfile implies); for library
