@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { WaitingActionName, WaitingAnswer, WorkResponse } from "../shared/api";
 import { ApiError, describeError, type WaitingClient } from "./api";
 import { nowOf } from "./shell";
-import { dayTime } from "./time";
+import { fullTime, futureText, instantMs } from "./time";
 import { selectList, type WaitingEntry, type WaitingList } from "./todo";
 import type { Poll } from "./usePoll";
 
@@ -11,7 +11,7 @@ export const ANSWER_SHOWN_MS = 1200;
 
 export type ActionState =
   | { kind: "busy"; text: string }
-  | { kind: "done"; text: string }
+  | { kind: "done"; text: string; title?: string }
   | { kind: "problem"; text: string; detail: string | null };
 
 type Entry = { action: WaitingActionName; state: ActionState; held: boolean };
@@ -60,8 +60,16 @@ export function answerState(
   now: number,
 ): ActionState {
   switch (answer.status) {
-    case "snoozed":
-      return { kind: "done", text: `Snoozed until ${dayTime(answer.until, now)}` };
+    case "snoozed": {
+      const until = instantMs(answer.until);
+      return until === null
+        ? { kind: "done", text: "Snoozed, back at an unknown time" }
+        : {
+            kind: "done",
+            text: `Snoozed, back ${futureText(until, now)}`,
+            title: fullTime(until),
+          };
+    }
     case "unsnoozed":
     case "not-snoozed":
       return { kind: "done", text: "Back on the list" };

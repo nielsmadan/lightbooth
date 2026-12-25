@@ -9,7 +9,7 @@ import type {
   WorkResponse,
 } from "../shared/api";
 import { forYou, hasUnreadRepos, isActive, pullRows, type Row } from "./pullRows";
-import { isUntitled, sessionTitle } from "./sessionTitle";
+import { isUntitled, sessionTitle, untitledStart } from "./sessionTitle";
 import {
   isUnknown,
   type ListedItem,
@@ -63,6 +63,7 @@ type SessionState = "working" | "idle" | "notRunning" | "other";
 
 export interface RecentSession {
   name: string;
+  untitledStart: string | null;
   meta: (string | null)[];
   session: SessionView;
 }
@@ -97,10 +98,13 @@ export function sessionCounts(fleet: FleetResponse | null): SessionCounts {
   });
   const named: RecentSession[] = [
     ...stewards.flatMap(({ name, session }) =>
-      session ? [{ name, meta: [session.harness, session.repo], session }] : [],
+      session
+        ? [{ name, untitledStart: null, meta: [session.harness, session.repo], session }]
+        : [],
     ),
     ...others.map((session) => ({
       name: sessionTitle(session),
+      untitledStart: untitledStart(session),
       meta: isUntitled(session) ? [] : [session.harness, session.repo],
       session,
     })),

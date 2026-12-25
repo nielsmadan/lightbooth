@@ -12,7 +12,7 @@ import {
   safePullUrl,
 } from "./pullRows";
 import { Banner, Loading, nowOf, useReportFreshness } from "./shell";
-import { ago, unixIso } from "./time";
+import { unixMs } from "./time";
 import { knownText, tallyText } from "./todo";
 import {
   Card,
@@ -29,9 +29,11 @@ import {
   Stat,
 } from "./ui";
 import { usePoll } from "./usePoll";
+import { When } from "./When";
 
-const age = (at: number | null, now: number) =>
-  at === null || !Number.isFinite(at) || Math.abs(at) > 8640000000000 ? "—" : ago(unixIso(at), now);
+const age = (at: number | null, now: number, before?: string) => (
+  <When before={before} at={unixMs(at)} now={now} />
+);
 const ranks = ["conflict", "checks", "reviewer", "author", "merge", "nobody", "nothing"];
 
 const personText = (who: string | null, maintainer: string | null, missing: string) =>
@@ -147,7 +149,7 @@ export function PullRow({
       href={safePullUrl(pull)}
       linkLabel={`${pull.title} · ${displayRepo} #${pull.number}`}
       pill={closed ? null : <WaitingPill pull={pull} maintainer={maintainer} />}
-      age={`${verb} ${age(at, now)}`}
+      age={age(at, now, `${verb} `)}
       meta={[
         <Chip key="repo" icon="repo">
           <code className="ui-mono">{displayRepo}</code>
@@ -307,7 +309,10 @@ function Pulls({
               unread ? (
                 <span className="ui-warn-text">{`Repositories (${snapshot.repos.length}) · incomplete`}</span>
               ) : (
-                `Repositories (${snapshot.repos.length})${oldest === null ? "" : ` · oldest read ${age(oldest, now)}`}`
+                <>
+                  {`Repositories (${snapshot.repos.length})`}
+                  {oldest === null ? null : age(oldest, now, " · oldest read ")}
+                </>
               )
             }
           >

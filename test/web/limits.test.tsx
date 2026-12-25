@@ -48,7 +48,7 @@ describe("window rows", () => {
     show(account());
     expect(row().getByText("40%").dataset.tone).toBe("ok");
     expect(row().getByRole("meter").getAttribute("aria-valuenow")).toBe("40");
-    expect(row().getByText("resets in 3 h")).toBeTruthy();
+    expect(row().getByText(/^resets in 3 h · \S/)).toBeTruthy();
     expect(row().getByText("read 5 min ago")).toBeTruthy();
   });
 
@@ -67,7 +67,7 @@ describe("window rows", () => {
 
   test("do not show the figure of an expired window", () => {
     show(account({ windows: [window({ resetsAt: "2026-01-01T11:00:00Z" })] }));
-    expect(row().getByText(/^expired, reset at /)).toBeTruthy();
+    expect(row().getByText("expired, reset 1 h ago")).toBeTruthy();
     expect(row().queryByText("40%")).toBeNull();
     expect(row().queryByRole("meter")).toBeNull();
   });

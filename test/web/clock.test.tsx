@@ -15,7 +15,6 @@ import { App, viewOf } from "../../src/web/App";
 import type { Client } from "../../src/web/api";
 import { ClockView } from "../../src/web/Clock";
 import { fixtureClient } from "../../src/web/stories/fixtures";
-import { clockTime, unixIso } from "../../src/web/time";
 
 const SERVER_TIME = "2026-01-01T12:00:00Z";
 const T = Date.parse(SERVER_TIME) / 1000;
@@ -541,13 +540,13 @@ describe("Agents and triggers", () => {
       {
         title: "clock → alpha",
         pills: [],
-        age: clockTime(unixIso(T - 100)),
+        age: "1 min ago",
         meta: ["idle", "1 action"],
       },
       {
         title: "clock → alpha",
         pills: [],
-        age: clockTime(unixIso(T - 300)),
+        age: "5 min ago",
         meta: ["schedule", "2 actions"],
       },
     ]);
@@ -648,13 +647,13 @@ describe("Runs and pause holds", () => {
         title: "Unknown job",
         pills: ["OK"],
         age: "4.2 s",
-        meta: ["started —", `finished ${clockTime(unixIso(T - 60))}`, "exit 0"],
+        meta: ["started —", `finished 1 min ago`, "exit 0"],
       },
       {
         title: "tick",
         pills: [],
         age: "—",
-        meta: [`started ${clockTime(unixIso(T - 120))}`, "no finish observed", "exit —"],
+        meta: [`started 2 min ago`, "no finish observed", "exit —"],
       },
     ]);
   });
@@ -667,7 +666,7 @@ describe("Runs and pause holds", () => {
       {
         title: "nudge",
         pills: [],
-        age: clockTime(unixIso(T - 180)),
+        age: "3 min ago",
         meta: ["unavailable", "policy store locked"],
       },
     ]);
@@ -684,17 +683,13 @@ describe("Runs and pause holds", () => {
         title: "tick",
         pills: [],
         age: "—",
-        meta: [`started ${clockTime(unixIso(T - 120))}`, "no finish observed", "exit —"],
+        meta: [`started 2 min ago`, "no finish observed", "exit —"],
       },
       {
         title: "nudge",
         pills: ["OK"],
         age: "4.2 s",
-        meta: [
-          `started ${clockTime(unixIso(T - 600))}`,
-          `finished ${clockTime(unixIso(T - 60))}`,
-          "exit 0",
-        ],
+        meta: [`started 10 min ago`, `finished 1 min ago`, "exit 0"],
       },
     ]);
   });

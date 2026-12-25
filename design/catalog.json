@@ -21,7 +21,9 @@
         "src/web/ui/SourceError.tsx",
         "src/web/ui/Freshness.tsx",
         "src/web/ui/Facts.tsx",
-        "src/web/ui/Meter.tsx"
+        "src/web/ui/Meter.tsx",
+        "src/web/When.tsx",
+        "src/web/time.ts"
       ],
       "stories": [
         "design-system--app-bar",
@@ -52,7 +54,8 @@
         "src/web/limitRows.ts",
         "src/web/homeData.ts",
         "src/web/pills.tsx",
-        "src/web/sessionTitle.ts"
+        "src/web/sessionTitle.ts",
+        "src/web/SessionName.tsx"
       ],
       "stories": [
         "views-home--populated",
@@ -116,6 +119,7 @@
         "src/web/pills.tsx",
         "src/web/groups.ts",
         "src/web/sessionTitle.ts",
+        "src/web/SessionName.tsx",
         "src/web/MessageText.tsx"
       ],
       "stories": [

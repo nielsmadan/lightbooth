@@ -73,7 +73,7 @@ describe("usage stories", () => {
     [UsageStories.SourceError, "Example source unavailable"],
     [UsageStories.Paused, "Token usage is paused"],
     [UsageStories.LimitsStale, "Stale"],
-    [UsageStories.LimitsExpired, /expired, reset at/],
+    [UsageStories.LimitsExpired, /expired, reset 3 h ago/],
     [UsageStories.LimitsUnknown, "Used share not known"],
     [UsageStories.LimitsNoData, "No data: Claude Code, Antigravity, Codex"],
     [UsageStories.LimitsSourceError, "Ringleader data unavailable"],

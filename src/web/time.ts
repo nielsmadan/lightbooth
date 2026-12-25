@@ -2,8 +2,28 @@ export function serverNow(serverTime: string, receivedAt: number, localNow: numb
   return Date.parse(serverTime) + Math.max(0, localNow - receivedAt);
 }
 
-function elapsed(iso: string, nowMs: number): string {
-  const seconds = Math.max(0, Math.floor((nowMs - Date.parse(iso)) / 1000));
+const MINUTE_MS = 60_000;
+const DAY_MS = 86_400_000;
+const WEEK_MS = 7 * DAY_MS;
+const WEEKDAY_CLEAR_MS = 6 * DAY_MS;
+
+// An ISO string or milliseconds since the epoch.
+export type Instant = string | number;
+
+export type TimeFormat = (ms: number, now: number, locale?: string, timeZone?: string) => string;
+
+export function instantMs(at: Instant | null): number | null {
+  if (at === null) return null;
+  const ms = new Date(at).getTime();
+  return Number.isNaN(ms) ? null : ms;
+}
+
+export const unixMs = (seconds: number | null): number | null =>
+  seconds === null ? null : seconds * 1000;
+
+function elapsed(ms: number, now: number): string {
+  // Clocks differ slightly, so a past event may carry a stamp just ahead of now.
+  const seconds = Math.max(0, Math.floor((now - ms) / 1000));
   if (seconds < 60) return `${seconds}s`;
   const minutes = Math.floor(seconds / 60);
   if (minutes < 60) return `${minutes} min`;
@@ -12,19 +32,43 @@ function elapsed(iso: string, nowMs: number): string {
   return `${Math.floor(hours / 24)} d`;
 }
 
-export function ago(iso: string, nowMs: number): string {
-  return `${elapsed(iso, nowMs)} ago`;
-}
+const localDate = (ms: number, locale?: string, timeZone?: string) =>
+  new Date(ms).toLocaleString(locale, { timeZone, month: "short", day: "numeric" });
 
-export function waitingAge(since: string | null, nowMs: number): string | null {
-  if (since === null || Number.isNaN(Date.parse(since))) return null;
-  return `waiting ${elapsed(since, nowMs)}`;
-}
+const localDateTime = (ms: number, locale?: string, timeZone?: string) =>
+  new Date(ms).toLocaleString(locale, {
+    timeZone,
+    month: "short",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
 
-export function until(iso: string, nowMs: number): string {
-  const remaining = Date.parse(iso) - nowMs;
-  if (remaining <= 0) return "now";
-  const minutes = Math.round(remaining / 60000);
+const localTime = (ms: number, weekday: boolean, locale?: string, timeZone?: string) =>
+  new Date(ms).toLocaleString(locale, {
+    timeZone,
+    weekday: weekday ? "short" : undefined,
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+
+export const pastText: TimeFormat = (ms, now, locale, timeZone) =>
+  now - ms > WEEK_MS ? localDate(ms, locale, timeZone) : `${elapsed(ms, now)} ago`;
+
+export const waitingText: TimeFormat = (ms, now, locale, timeZone) =>
+  now - ms > WEEK_MS
+    ? `waiting since ${localDate(ms, locale, timeZone)}`
+    : `waiting ${elapsed(ms, now)}`;
+
+export const logText: TimeFormat = (ms, now, locale, timeZone) => {
+  const age = now - ms;
+  if (age <= DAY_MS) return pastText(ms, now, locale, timeZone);
+  const absolute = localDateTime(ms, locale, timeZone);
+  return age > WEEK_MS ? absolute : `${elapsed(ms, now)} ago · ${absolute}`;
+};
+
+function remaining(ms: number): string {
+  const minutes = Math.round(ms / MINUTE_MS);
   if (minutes < 1) return "in <1 min";
   if (minutes < 60) return `in ${minutes} min`;
   const hours = Math.floor(minutes / 60);
@@ -32,39 +76,28 @@ export function until(iso: string, nowMs: number): string {
   return `in ${Math.floor(hours / 24)} d`;
 }
 
-export function clockTime(iso: string, locale?: string, timeZone?: string): string {
-  return new Date(iso).toLocaleString(locale, {
+export const futureText: TimeFormat = (ms, now, locale, timeZone) => {
+  if (ms <= now) return pastText(ms, now, locale, timeZone);
+  const today = localDate(ms, locale, timeZone) === localDate(now, locale, timeZone);
+  const absolute =
+    ms - now > WEEKDAY_CLEAR_MS
+      ? localDateTime(ms, locale, timeZone)
+      : localTime(ms, !today, locale, timeZone);
+  return `${remaining(ms - now)} · ${absolute}`;
+};
+
+export const fullTime = (ms: number, locale?: string, timeZone?: string): string =>
+  new Date(ms).toLocaleString(locale, {
     timeZone,
+    weekday: "short",
+    year: "numeric",
     month: "short",
     day: "numeric",
     hour: "2-digit",
     minute: "2-digit",
+    second: "2-digit",
+    timeZoneName: "short",
   });
-}
-
-const WEEKDAY_CLEAR_MS = 6 * 86_400_000;
-
-export function dayTime(iso: string, nowMs: number, locale?: string, timeZone?: string): string {
-  const at = Date.parse(iso);
-  if (Number.isNaN(at)) return "an unknown time";
-  if (at - nowMs > WEEKDAY_CLEAR_MS) return clockTime(iso, locale, timeZone);
-  return new Date(at).toLocaleString(locale, {
-    timeZone,
-    weekday: "short",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-}
-
-export function unixIso(seconds: number): string {
-  return new Date(seconds * 1000).toISOString();
-}
-
-export function unixAgo(at: number | null, nowMs: number): string {
-  return at === null || !Number.isFinite(at) || Math.abs(at) > 8640000000000
-    ? "at an unknown time"
-    : ago(unixIso(at), nowMs);
-}
 
 export function duration(ms: number): string {
   if (ms < 1000) return `${Math.max(0, Math.round(ms))} ms`;

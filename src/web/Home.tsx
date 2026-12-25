@@ -25,9 +25,10 @@ import {
 import { LimitsSummary } from "./Limits";
 import { Part } from "./Part";
 import { PhasePill, passRail, phaseRail } from "./pills";
+import { SessionName } from "./SessionName";
 import { nowOf, useReportFreshness } from "./shell";
 import { ListGap, listItems, PullItem, TaskItem, TaskSource } from "./TodoView";
-import { ago, unixIso } from "./time";
+import { unixMs } from "./time";
 import {
   knownText,
   listTally,
@@ -53,12 +54,14 @@ import {
   Unknown,
 } from "./ui";
 import { type PollState, usePoll } from "./usePoll";
+import { When } from "./When";
 import type { WaitingControls } from "./waitingControls";
 
 const HOME_MS = 30_000;
 
-const age = (seconds: number | null, now: number): ReactNode =>
-  seconds === null ? <Unknown hint="Time not known" /> : ago(unixIso(seconds), now);
+const age = (seconds: number | null, now: number) => (
+  <When at={unixMs(seconds)} now={now} unknown={<Unknown hint="Time not known" />} />
+);
 const pending = ({ data, error }: PollState<unknown>) => data === null && error === null;
 const needsNotice = (part: Sourced<unknown>) =>
   !part.ok || part.stale !== null || part.warnings.length > 0;
@@ -88,9 +91,7 @@ function Polled<T>({
           source="Lightbooth"
           command={path}
           message={describeError(error)}
-          since={
-            receivedAt === null ? undefined : ago(new Date(receivedAt).toISOString(), localNow)
-          }
+          since={receivedAt === null ? undefined : { at: receivedAt, now: localNow }}
         />
       ) : null}
       {data === null ? null : children(data)}
@@ -290,14 +291,14 @@ function FleetCard({
             </StatGroup>
             {sessions.recent.length > 0 ? (
               <RowList>
-                {sessions.recent.map(({ name, meta, session }) => (
+                {sessions.recent.map(({ name, untitledStart, meta, session }) => (
                   <Row
                     key={session.id}
                     icon="session"
                     tone={phaseRail(session.phase)}
-                    title={name}
+                    title={<SessionName name={name} startedAt={untitledStart} now={now} />}
                     pill={<PhasePill phase={session.phase} />}
-                    age={ago(session.observedAt, now)}
+                    age={<When at={session.observedAt} now={now} />}
                     meta={meta}
                   />
                 ))}
@@ -395,7 +396,6 @@ function PullsCard({
       title="Pull requests"
       icon="pull"
       domain="prs"
-      span={7}
       action={{ href: "#prs", label: "Open PRs" }}
     >
       <Polled poll={poll} path="/api/pulls" localNow={localNow}>
@@ -535,14 +535,14 @@ export function HomeView({
               {(data) => <LimitsSummary limits={data} now={nowOf(limits, localNow)} />}
             </Polled>
           </Card>
+          <PullsCard
+            poll={pulls}
+            yours={list ? listTally(list, "pull") : todo.pulls}
+            counts={counts}
+            now={pullsNow}
+            localNow={localNow}
+          />
         </CardColumn>
-        <PullsCard
-          poll={pulls}
-          yours={list ? listTally(list, "pull") : todo.pulls}
-          counts={counts}
-          now={pullsNow}
-          localNow={localNow}
-        />
         <ClockCard
           poll={clock}
           clock={clockState}

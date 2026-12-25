@@ -213,3 +213,23 @@ test("Home polls fleet and clock every 30 s and shares the other polls", async (
     vi.useRealTimers();
   }
 });
+
+test.each(["todo-list", "todo-empty"] as const)(
+  "with %s every card keeps its column",
+  async (state) => {
+    render(<AppScreen client={fixtureClient(state)} view="home" localNow={0} />);
+    await screen.findByText("Claude Code · Weekly");
+    await screen.findByText("Last tick");
+    const titles = (cards: Iterable<Element>) =>
+      [...cards].map((card) => card.querySelector("h2 > span")?.textContent);
+    expect(titles(document.querySelectorAll(".ui-grid > .ui-card"))).toEqual([
+      "Waiting for you",
+      "Clock",
+    ]);
+    expect(titles(document.querySelectorAll(".ui-column > .ui-card"))).toEqual([
+      "Fleet",
+      "Subscriptions",
+      "Pull requests",
+    ]);
+  },
+);

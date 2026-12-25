@@ -1,4 +1,4 @@
-import { ago } from "../time";
+import { When } from "../When";
 
 interface FreshnessProps {
   receivedAt: number | null;
@@ -11,7 +11,7 @@ export function Freshness({ receivedAt, intervalMs, now }: FreshnessProps) {
   const late = now - receivedAt > 2 * intervalMs;
   return (
     <span className="ui-freshness" data-tone={late ? "warn" : undefined}>
-      updated {ago(new Date(receivedAt).toISOString(), now)}
+      <When before="updated " at={receivedAt} now={now} />
     </span>
   );
 }

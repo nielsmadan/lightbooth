@@ -1,7 +1,6 @@
 import type { ReactNode } from "react";
 import type { Sourced, SourceName } from "../shared/api";
 import { plural } from "./pills";
-import { ago } from "./time";
 import { Disclosure, SourceError } from "./ui";
 
 const SOURCE_LABELS: Record<SourceName, string> = {
@@ -49,7 +48,7 @@ export function Part<T>({ part, now, children }: PartProps<T>) {
               source={SOURCE_LABELS[part.stale.source]}
               command={part.stale.command}
               message={part.stale.message}
-              since={ago(part.fetchedAt, now)}
+              since={{ at: part.fetchedAt, now }}
             />
           ) : null}
           {children(part.data)}

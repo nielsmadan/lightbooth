@@ -1,9 +1,10 @@
+import type { ReactNode } from "react";
 import type { PullsResponse, WaitingActionName, WorkResponse } from "../shared/api";
 import { Part } from "./Part";
 import { checksChip } from "./Pulls";
 import { type Row as PullEntry, reviewText, safePullUrl } from "./pullRows";
 import { Banner, nowOf, useReportFreshness } from "./shell";
-import { dayTime, unixAgo, waitingAge } from "./time";
+import { futureText, instantMs, unixMs, waitingText } from "./time";
 import {
   knownText,
   type ListedItem,
@@ -43,9 +44,14 @@ import {
 } from "./ui";
 import type { PollState } from "./usePoll";
 import { ActionProblem, WaitingAction } from "./WaitingAction";
+import { When } from "./When";
 import type { WaitingControls } from "./waitingControls";
 
 const POLL_MS = 30_000;
+
+const updated = (seconds: number | null, now: number) => (
+  <When before="updated " at={unixMs(seconds)} now={now} unknown="at an unknown time" />
+);
 
 function Pending({ failed }: { failed: boolean }) {
   return (
@@ -68,7 +74,7 @@ export function PullItem({ row: { pull, displayRepo }, now }: { row: PullEntry; 
           {pullWord(pull)}
         </Pill>
       }
-      age={`updated ${unixAgo(pull.updatedAt, now)}`}
+      age={updated(pull.updatedAt, now)}
       meta={[
         <Chip key="repo" icon="repo">
           <code className="ui-mono">{displayRepo}</code>
@@ -127,7 +133,7 @@ export function TaskItem({ item: { task, owner }, now }: { item: TodoTask; now: 
           {taskWord(task)}
         </Pill>
       }
-      age={`updated ${unixAgo(task.updatedAt, now)}`}
+      age={updated(task.updatedAt, now)}
       meta={[
         <Chip key="owner" icon={owner === null ? "unowned" : "user"}>
           {owner ?? "unassigned"}
@@ -151,7 +157,7 @@ function ListItem({
 }: {
   item: WaitingEntry;
   quiet: boolean;
-  age: string | null;
+  age: ReactNode;
   action: WaitingActionName;
   controls: WaitingControls | null;
 }) {
@@ -209,7 +215,11 @@ export function listItems(items: ListedItem[], now: number, controls: WaitingCon
       key={keys[index]}
       item={item}
       quiet={onHold}
-      age={waitingAge(item.since, now)}
+      age={
+        instantMs(item.since) === null ? null : (
+          <When at={item.since} now={now} format={waitingText} />
+        )
+      }
       action="snooze"
       controls={controls}
     />
@@ -236,7 +246,15 @@ export function SnoozedCard({
               key={keys[index]}
               item={item}
               quiet
-              age={`back at ${dayTime(item.until, now)}`}
+              age={
+                <When
+                  before="back "
+                  at={item.until}
+                  now={now}
+                  format={futureText}
+                  unknown="at an unknown time"
+                />
+              }
               action="unsnooze"
               controls={controls}
             />

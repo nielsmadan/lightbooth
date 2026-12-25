@@ -1,20 +1,15 @@
 import type { AccountLimits, LimitsResponse } from "../shared/api";
 import { type LimitRow, usedTone, windowState, worstFirst } from "./limitRows";
 import { Part } from "./Part";
-import { ago, clockTime, until } from "./time";
+import { futureText } from "./time";
 import { EmptyState, Meter, Pill, Row, RowList, Subsection, Unknown } from "./ui";
+import { When } from "./When";
 
 function WindowRow({ title, row, now }: { title: string; row: LimitRow; now: number }) {
   const { account, window } = row;
   const { usedPercent, resetsAt } = window;
   const state = windowState(window, now);
   const percent = state === "current" && usedPercent !== null ? Math.round(usedPercent) : null;
-  const reset =
-    resetsAt === null
-      ? ["reset time —"]
-      : state === "expired"
-        ? [`expired, reset at ${clockTime(resetsAt)}`]
-        : [`resets ${until(resetsAt, now)}`, clockTime(resetsAt)];
   return (
     <Row
       icon="usage"
@@ -36,8 +31,18 @@ function WindowRow({ title, row, now }: { title: string; row: LimitRow; now: num
         </>
       }
       meta={[
-        ...reset,
-        account.fetchedAt === null ? "reading time —" : `read ${ago(account.fetchedAt, now)}`,
+        resetsAt === null ? (
+          "reset time —"
+        ) : state === "expired" ? (
+          <When key="reset" before="expired, reset " at={resetsAt} now={now} />
+        ) : (
+          <When key="reset" before="resets " at={resetsAt} now={now} format={futureText} />
+        ),
+        account.fetchedAt === null ? (
+          "reading time —"
+        ) : (
+          <When key="read" before="read " at={account.fetchedAt} now={now} />
+        ),
       ]}
       extra={
         percent === null ? null : (

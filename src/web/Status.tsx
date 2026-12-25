@@ -4,7 +4,7 @@ import { Part } from "./Part";
 import { PullRow } from "./Pulls";
 import { PhasePill, phaseRail, plural, sentence } from "./pills";
 import { Banner, Loading, nowOf, useReportFreshness } from "./shell";
-import { ago, unixIso } from "./time";
+import { unixMs } from "./time";
 import {
   knownText,
   selectList,
@@ -31,9 +31,11 @@ import {
   type Tone,
 } from "./ui";
 import type { PollState } from "./usePoll";
+import { When } from "./When";
 
-const age = (at: number | null, now: number) =>
-  at === null || !Number.isFinite(at) || Math.abs(at) > 8640000000000 ? "—" : ago(unixIso(at), now);
+const age = (at: number | null, now: number, before?: string) => (
+  <When before={before} at={unixMs(at)} now={now} />
+);
 type Owner = WorkSnapshot["owners"][number];
 type Task = Owner["tasks"][number];
 type CountKey = "inProgress" | "blocked";
@@ -157,7 +159,7 @@ function TaskRow({
           </Pill>
         )
       }
-      age={`updated ${age(task.updatedAt, now)}`}
+      age={age(task.updatedAt, now, "updated ")}
       meta={[
         <code key="key" className="ui-mono">
           {task.key}
@@ -445,7 +447,7 @@ function Sources({ sources, now }: { sources: WorkSnapshot["sources"]; now: numb
             age={
               source.readAt === null && source.status !== "ok"
                 ? null
-                : `read ${age(source.readAt, now)}`
+                : age(source.readAt, now, "read ")
             }
           />
         );
