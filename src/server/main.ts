@@ -4,6 +4,7 @@ import { serve } from "@hono/node-server";
 import { getConnInfo } from "@hono/node-server/conninfo";
 import { createApp } from "./app";
 import type { Config } from "./config";
+import { newPageToken } from "./controls";
 import { createSourceRunners, sourceSlots } from "./run";
 import {
   authModeLine,
@@ -60,6 +61,8 @@ function serveApp(config: Config, homeDir: string): void {
     peerAddress: (c) => getConnInfo(c).remote.address,
     now: Date.now,
     webRoot: webRootOf(import.meta.url),
+    pageToken: newPageToken(),
+    timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
     log,
     homeDir,
   });

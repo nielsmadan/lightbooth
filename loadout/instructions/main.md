@@ -1,6 +1,6 @@
 # Lightbooth
 
-Read-only web view of a Slime Mold fleet: a Hono server on Node 24 that reads the fleet CLIs'
+Web view of a Slime Mold fleet: a Hono server on Node 24 that reads the fleet CLIs'
 `--json` output, and a React page served by the same process. Users and configuration: `README.md`.
 
 ## Commands
@@ -18,8 +18,8 @@ Read-only web view of a Slime Mold fleet: a Hono server on Node 24 that reads th
 
 ## Layout
 
-- `src/server/`: config, CLI runner (`run.ts`), caches, per-CLI parsers in `sources/`, joins in `model.ts`, routes in `app.ts`.
-- `src/web/`: the React UI. `src/shared/api.ts` holds the response types both sides check against.
+- `src/server/`: config, CLI runner (`run.ts`), caches, per-CLI parsers in `sources/`, joins in `model.ts`, read routes in `app.ts`, the two write routes and their request checks in `controls.ts`.
+- `src/web/`: the React UI. `src/shared/api.ts` holds the response types both sides check against and the names of the page token.
 - `test/server/`, `test/web/`: Vitest suites. `test/fixtures/`: scrubbed real CLI output; `hand-*` files are written by hand.
 - `scripts/`: `build.mjs` (esbuild + Vite + pack), `check-dist.sh`, `scrub-fixture.mjs`, and the curtains policy `release.json`.
 - `bin/lightbooth`: POSIX launcher shipped in the tarball. `deploy/`: LaunchAgent example.
@@ -28,7 +28,7 @@ Read-only web view of a Slime Mold fleet: a Hono server on Node 24 that reads th
 ## Gotchas
 
 - The repository is public. Fixtures, docs and examples use only the placeholder names (`alpha`, `example-*`, `you@example.com`, `crew`, ...). Capture new fixtures outside the repo and pass them through `scripts/scrub-fixture.mjs`; `test/fixtures.guard.test.ts` fails on any other string.
-- Lightbooth runs only the read commands listed in `docs/architecture.md`. Never add one that sends, launches, binds or changes fleet state, and update that table when a command changes.
+- Lightbooth may put an item off or show it again, and nothing else. It never approves, merges, starts, ends or sends anything. Its only write commands are the two in `docs/architecture.md`; never add another without the maintainer's decision, and update that table when a command changes.
 - Every source is optional for the parts that do not require it: a failing CLI must only turn its own parts into errors. Keep new sources inside the shared runner and cache.
 - `scripts/check-dist.sh` treats the working directory as the project root, so the release job can run the workflow checkout's recipe against the tagged `release-source` tree.
 - Dependencies are pinned to exact versions.

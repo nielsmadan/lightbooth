@@ -8,6 +8,9 @@ export const SOURCES = [
 
 export type SourceName = (typeof SOURCES)[number];
 
+export const PAGE_TOKEN_META = "lightbooth-page-token";
+export const PAGE_TOKEN_HEADER = "x-lightbooth-token";
+
 export const HARNESSES = ["claude", "codex", "pi"] as const;
 
 export type Harness = (typeof HARNESSES)[number];
@@ -368,3 +371,9 @@ export interface WorkResponse {
   serverTime: string;
   work: Sourced<WorkSnapshot>;
 }
+
+export type WaitingActionName = "snooze" | "unsnooze";
+export type WaitingAnswer =
+  | { status: "snoozed"; until: string }
+  | { status: "unsnoozed" | "not-snoozed" }
+  | { status: "refused"; reason: string };

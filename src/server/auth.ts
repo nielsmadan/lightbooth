@@ -42,7 +42,7 @@ export function loopbackPeer(address: string | undefined): boolean {
   return lower === "::1" || (isIPv4(ipv4) && ipv4.startsWith("127."));
 }
 
-const hostOf = (c: Context): string => c.req.header("host") ?? new URL(c.req.url).host;
+export const hostOf = (c: Context): string => c.req.header("host") ?? new URL(c.req.url).host;
 
 function refusal(c: Context, access: Access, peerAddress: PeerAddress): string | null {
   if (access.auth === "local") {

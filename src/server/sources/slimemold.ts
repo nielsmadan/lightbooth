@@ -1,9 +1,11 @@
 import { z } from "zod";
+import type { WaitingAnswer } from "../../shared/api";
 import { camelKeys, orNull } from "../schema";
 import { cliWarnings, type Invocation, parseEnvelope, parseRecords } from "./common";
 
 const STATUS_LIMIT = 50;
 const LOG_LIMIT = 200;
+const WORK_TIMEOUT_MS = 35_000;
 const MAX_CURSOR = 9223372036854775807n;
 const CURSOR = /^event:([1-9][0-9]{0,18})$/;
 
@@ -504,29 +506,48 @@ const waitingItem = z.object({
   since: optionalString,
   reason: optionalString,
 });
+const snoozedItem = waitingItem.extend({ until: z.string() });
 const waitingEnvelope = z.object({
   complete: z.boolean(),
   problems: orNull(z.array(z.string())),
   items: z.array(z.unknown()),
+  snoozed: z.unknown().optional(),
 });
 export type SmWaitingItem = z.output<typeof waitingItem>;
+export type SmSnoozedItem = z.output<typeof snoozedItem>;
 export interface SmWaiting {
   complete: boolean;
   problems: string[];
   items: SmWaitingItem[];
+  snoozed: SmSnoozedItem[] | null;
+}
+function parseSnoozed(value: unknown): {
+  records: SmSnoozedItem[] | null;
+  warnings: string[];
+} {
+  const field = "waiting_for_maintainer.snoozed";
+  if (value === undefined || value === null) return { records: null, warnings: [] };
+  if (!Array.isArray(value)) return { records: null, warnings: [`${field} unreadable`] };
+  const { records, warnings } = parseRecords("slimemold", snoozedItem, value);
+  return { records, warnings: warnings.map((warning) => `${field}: ${warning}`) };
 }
 function parseWaiting(value: unknown): { waiting: SmWaiting | null; warnings: string[] } {
   if (value === undefined) return { waiting: null, warnings: [] };
   const env = waitingEnvelope.safeParse(value);
   if (!env.success) return { waiting: null, warnings: ["waiting_for_maintainer unreadable"] };
   const items = parseRecords("slimemold", waitingItem, env.data.items);
+  const snoozed = parseSnoozed(env.data.snoozed);
   return {
     waiting: {
-      complete: env.data.complete && items.records.length === env.data.items.length,
+      complete: env.data.complete && items.warnings.length === 0 && snoozed.warnings.length === 0,
       problems: env.data.problems ?? [],
       items: items.records,
+      snoozed: snoozed.records,
     },
-    warnings: items.warnings.map((warning) => `waiting_for_maintainer: ${warning}`),
+    warnings: [
+      ...items.warnings.map((warning) => `waiting_for_maintainer: ${warning}`),
+      ...snoozed.warnings,
+    ],
   };
 }
 const workEnvelope = z.object({
@@ -573,8 +594,48 @@ export type SmWork = ReturnType<typeof parseWork>;
 export const work: Invocation<SmWork> = {
   source: "slimemold",
   args: ["work", "--json"],
-  timeoutMs: 35_000,
+  timeoutMs: WORK_TIMEOUT_MS,
   codedErrors: true,
   checkVersion: checkSchemaVersion,
   parse: parseWork,
 };
+
+const refusedAnswer = z.object({ status: z.literal("refused"), reason: z.string() });
+const snoozeAnswer = z.discriminatedUnion("status", [
+  z.object({ status: z.literal("snoozed"), until: z.string() }),
+  refusedAnswer,
+]);
+const unsnoozeAnswer = z.discriminatedUnion("status", [
+  z.object({ status: z.literal("unsnoozed") }),
+  z.object({ status: z.literal("not-snoozed") }),
+  refusedAnswer,
+]);
+const waitingFault = z.object({ status: z.literal("error"), error: z.string() });
+
+export interface SmWaitingAnswer {
+  answer: WaitingAnswer;
+  warnings: string[];
+}
+
+const waitingCommand = (
+  args: readonly string[],
+  schema: z.ZodType<WaitingAnswer>,
+): Invocation<SmWaitingAnswer> => ({
+  source: "slimemold",
+  args: ["waiting", ...args],
+  timeoutMs: WORK_TIMEOUT_MS,
+  okExitCodes: [0, 1],
+  parse: (json) => {
+    const fault = waitingFault.safeParse(json);
+    if (fault.success) throw new Error(fault.data.error);
+    return { answer: parseEnvelope("slimemold", schema, json, null), warnings: [] };
+  },
+});
+
+export function snooze(key: string, until: string): Invocation<SmWaitingAnswer> {
+  return waitingCommand(["snooze", key, "--until", until], snoozeAnswer);
+}
+
+export function unsnooze(key: string): Invocation<SmWaitingAnswer> {
+  return waitingCommand(["unsnooze", key], unsnoozeAnswer);
+}

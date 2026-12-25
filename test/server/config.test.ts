@@ -31,6 +31,7 @@ describe("parseConfig", () => {
       recent: { group: "crew", clockHandle: null },
       usage: { enabled: true, days: 7, homes: [] },
       limits: { enabled: false },
+      controls: { enabled: false },
       commands: {
         bellhop: "bellhop",
         hooklinesinker: "hooklinesinker",
@@ -66,6 +67,9 @@ days = 30
 [limits]
 enabled = true
 
+[controls]
+enabled = true
+
 [[usage.homes]]
 harness = "pi"
 dir = "~/example/pi/agent"
@@ -89,6 +93,7 @@ ringleader = "/opt/example/bin/rl"
         homes: [{ harness: "pi", dir: "/opt/example/home/example/pi/agent" }],
       },
       limits: { enabled: true },
+      controls: { enabled: true },
       commands: {
         bellhop: "/opt/example/home/example/bin/bellhop",
         hooklinesinker: "hooklinesinker",
@@ -135,6 +140,7 @@ ringleader = "/opt/example/bin/rl"
       recent: { group: "crew", clockHandle: null },
       usage: { enabled: true, days: 7, homes: [] },
       limits: { enabled: false },
+      controls: { enabled: false },
       commands: {
         bellhop: "bellhop",
         hooklinesinker: "hooklinesinker",
@@ -155,6 +161,7 @@ ringleader = "/opt/example/bin/rl"
       "recent",
       "usage",
       "limits",
+      "controls",
       "commands",
     ]);
   });

@@ -691,6 +691,36 @@ a.ui-stat:hover .ui-stat-label {
   white-space: nowrap;
 }
 
+.ui-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 28px;
+  margin-block: -2px;
+  padding: 0 var(--space-8);
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--text-muted);
+  font: 600 var(--size-12) / 1.5 var(--font);
+  cursor: pointer;
+}
+
+.ui-action:hover {
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+  color: var(--text);
+}
+
+.ui-action[aria-disabled="true"] {
+  background: none;
+  color: var(--text-muted);
+  cursor: default;
+}
+
+.ui-page:focus {
+  outline: none;
+}
+
 .ui-row-extra {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -1195,6 +1225,11 @@ a.ui-stat:hover .ui-stat-label {
 
   .ui-row-body:not(:has(.ui-figure)) :is(.ui-row-main, .ui-row-side, .ui-row-meta) {
     display: contents;
+  }
+
+  .ui-row-body:has(.ui-action) .ui-row-meta {
+    display: flex;
+    flex-basis: 100%;
   }
 
   .ui-row-title,

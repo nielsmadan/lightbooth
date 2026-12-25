@@ -42,6 +42,20 @@ export function clockTime(iso: string, locale?: string, timeZone?: string): stri
   });
 }
 
+const WEEKDAY_CLEAR_MS = 6 * 86_400_000;
+
+export function dayTime(iso: string, nowMs: number, locale?: string, timeZone?: string): string {
+  const at = Date.parse(iso);
+  if (Number.isNaN(at)) return "an unknown time";
+  if (at - nowMs > WEEKDAY_CLEAR_MS) return clockTime(iso, locale, timeZone);
+  return new Date(at).toLocaleString(locale, {
+    timeZone,
+    weekday: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
 export function unixIso(seconds: number): string {
   return new Date(seconds * 1000).toISOString();
 }

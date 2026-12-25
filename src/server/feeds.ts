@@ -1,4 +1,4 @@
-import type { AccountLimits, SourceName, UsageTotals } from "../shared/api";
+import type { AccountLimits, SourceName, UsageTotals, WaitingAnswer } from "../shared/api";
 import { type CacheResult, recencySet, refreshingCache, versionedCache } from "./cache";
 import type { Config } from "./config";
 import { SourceFailure } from "./errors";
@@ -48,6 +48,12 @@ export interface UsageFeed extends WithWarnings {
   data: UsageTotals;
 }
 
+export interface WaitingCommands {
+  list(): Promise<slimemold.SmWaiting | null>;
+  snooze(key: string, until: string): Promise<WaitingAnswer>;
+  unsnooze(key: string): Promise<WaitingAnswer>;
+}
+
 export interface Feeds {
   agents: Get<Parsed<bellhop.BellhopAgent>>;
   bellhopSessions: Get<Parsed<bellhop.BellhopSession>>;
@@ -94,7 +100,7 @@ function transitionLogger(
   };
 }
 
-export function createFeeds(config: Config, deps: FeedDeps): Feeds {
+export function createFeeds(config: Config, deps: FeedDeps): Feeds & { waiting: WaitingCommands } {
   const { runners, now, log, homeDir } = deps;
   const ctx = (source: SourceName): SourceContext => ({
     executable: config.commands[source],
@@ -107,8 +113,12 @@ export function createFeeds(config: Config, deps: FeedDeps): Feeds {
   const run = <T extends WithWarnings>(invocation: Invocation<T>): Promise<T> =>
     runInvocation(runners[invocation.source], ctx(invocation.source), invocation);
 
-  const cached = <T>(feed: () => Feed, ttlMs: number, load: () => Promise<T>): Get<T> => {
-    const get = refreshingCache({
+  const cachedEntry = <T>(
+    feed: () => Feed,
+    ttlMs: number,
+    load: () => Promise<T>,
+  ): { get: Get<T>; last(): T | null; invalidate(): void } => {
+    const entry = refreshingCache({
       ttlMs,
       failureTtlMs: FAILURE_TTL_MS,
       revalidateWaitMs: REVALIDATE_WAIT_MS,
@@ -116,13 +126,19 @@ export function createFeeds(config: Config, deps: FeedDeps): Feeds {
       load,
     });
     const observe = transitionLogger(log);
-    return async () => {
-      const result = await get();
-      const f = feed();
-      observe(result, f);
-      return { ...result, feed: f };
+    return {
+      get: async () => {
+        const result = await entry.get();
+        const f = feed();
+        observe(result, f);
+        return { ...result, feed: f };
+      },
+      last: entry.last,
+      invalidate: entry.invalidate,
     };
   };
+  const cached = <T>(feed: () => Feed, ttlMs: number, load: () => Promise<T>): Get<T> =>
+    cachedEntry(feed, ttlMs, load).get;
   const cachedRun = <T extends WithWarnings>(invocation: Invocation<T>, ttlMs: number): Get<T> => {
     const feed = feedOf(invocation);
     return cached(
@@ -197,6 +213,22 @@ export function createFeeds(config: Config, deps: FeedDeps): Feeds {
     remember([trace.trigger.id]),
   );
 
+  const workFeed = feedOf(slimemold.work);
+  const work = cachedEntry(
+    () => workFeed,
+    CLOCK_TTL_MS,
+    () => run(slimemold.work),
+  );
+  const changeWaiting = async (
+    invocation: Invocation<slimemold.SmWaitingAnswer>,
+  ): Promise<WaitingAnswer> => {
+    try {
+      return (await run(invocation)).answer;
+    } finally {
+      work.invalidate();
+    }
+  };
+
   const since = (at: number): string => usageSince(at, config.usage.days);
   const loadUsage = async (): Promise<UsageFeed> => {
     const at = now();
@@ -227,7 +259,17 @@ export function createFeeds(config: Config, deps: FeedDeps): Feeds {
     usage: cached(() => feedOf(ringleader.usage(since(now()), null)), USAGE_TTL_MS, loadUsage),
     limits: cachedRun(ringleader.limits, LIMITS_TTL_MS),
     pulls: cachedRun(slimemold.pulls, CLOCK_TTL_MS),
-    work: cachedRun(slimemold.work, CLOCK_TTL_MS),
+    work: work.get,
+    waiting: {
+      list: async () => {
+        const known = work.last();
+        if (known) return known.waitingForMaintainer;
+        const loaded = await work.get();
+        return loaded.ok ? loaded.value.waitingForMaintainer : null;
+      },
+      snooze: (key, until) => changeWaiting(slimemold.snooze(key, until)),
+      unsnooze: (key) => changeWaiting(slimemold.unsnooze(key)),
+    },
     clockHealth: cachedRun(slimemold.health, CLOCK_HEALTH_TTL_MS),
     clockSelfCheck: cachedRun(slimemold.selfcheck, SELFCHECK_TTL_MS),
     startCheck: cachedRun(slimemold.startCheck, START_CHECK_TTL_MS),

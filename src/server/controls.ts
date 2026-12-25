@@ -1,0 +1,118 @@
+import { randomBytes, timingSafeEqual } from "node:crypto";
+import { type Context, Hono, type MiddlewareHandler } from "hono";
+import { bodyLimit } from "hono/body-limit";
+import { z } from "zod";
+import { PAGE_TOKEN_HEADER, type WaitingActionName, type WaitingAnswer } from "../shared/api";
+import { hostOf, loopbackHost } from "./auth";
+import { SourceFailure } from "./errors";
+import type { WaitingCommands } from "./feeds";
+import { errorResponse } from "./http";
+import { nextMorning } from "./morning";
+
+const MAX_BODY_BYTES = 4096;
+
+export interface ControlDeps {
+  pageToken: string;
+  timeZone: string;
+  now: () => number;
+  log: (line: string) => void;
+}
+
+// A key that starts with "-" would reach the command as an option.
+const controlRequest = z
+  .object({
+    key: z
+      .string()
+      .min(1)
+      .max(200)
+      .regex(/^[^-\p{Cc}][^\p{Cc}]*$/u),
+  })
+  .strict();
+
+// `tailscale serve` ends TLS in front of this server, so only a loopback page is plain http.
+export function pageOrigin(host: string): string {
+  const name = host.trim().toLowerCase();
+  return `${loopbackHost(name) ? "http" : "https"}://${name}`;
+}
+
+export const newPageToken = (): string => randomBytes(32).toString("base64url");
+
+export function sameToken(sent: string | undefined, token: string): boolean {
+  const given = Buffer.from(sent ?? "");
+  const expected = Buffer.from(token);
+  return given.length === expected.length && timingSafeEqual(given, expected);
+}
+
+function refusal(c: Context, token: string): string | null {
+  if (c.req.method !== "POST") return "forbidden: method not POST";
+  if (c.req.header("origin") !== pageOrigin(hostOf(c))) return "forbidden: origin not allowed";
+  if (!sameToken(c.req.header(PAGE_TOKEN_HEADER), token)) return "forbidden: page token not valid";
+  return null;
+}
+
+function requirePage(token: string): MiddlewareHandler {
+  return async (c, next) => {
+    const refused = refusal(c, token);
+    if (refused !== null) return errorResponse(c, 403, refused);
+    await next();
+  };
+}
+
+interface Action {
+  name: WaitingActionName;
+  from: "items" | "snoozed";
+  run: (key: string) => Promise<WaitingAnswer>;
+}
+
+export function waitingControls(waiting: WaitingCommands, deps: ControlDeps): Hono {
+  const { pageToken, timeZone, now, log } = deps;
+
+  const handle = (action: Action) => async (c: Context) => {
+    const body = controlRequest.safeParse(await c.req.json().catch(() => null));
+    if (!body.success)
+      return errorResponse(c, 400, "body must be a JSON object with one valid key");
+    const { key } = body.data;
+
+    const list = await waiting.list();
+    if (!list?.snoozed) return errorResponse(c, 409, "the list cannot be changed now");
+    if (!list[action.from]?.some((item) => item.key === key)) {
+      return errorResponse(c, 410, "not in the list");
+    }
+
+    try {
+      const answer = await action.run(key);
+      log(`waiting ${action.name}: ${key}: ${answer.status}`);
+      return c.json(answer);
+    } catch (error) {
+      if (!(error instanceof SourceFailure)) throw error;
+      log(`waiting ${action.name} failed: ${key}: ${error.message}`);
+      return errorResponse(c, 502, error.message);
+    }
+  };
+
+  const app = new Hono();
+  app.use(requirePage(pageToken));
+  app.use(
+    bodyLimit({
+      maxSize: MAX_BODY_BYTES,
+      onError: (c) => errorResponse(c, 413, "body too large"),
+    }),
+  );
+  app.post(
+    "/snooze",
+    handle({
+      name: "snooze",
+      from: "items",
+      run: (key) => waiting.snooze(key, nextMorning(now(), timeZone)),
+    }),
+  );
+  app.post(
+    "/unsnooze",
+    handle({
+      name: "unsnooze",
+      from: "snoozed",
+      run: waiting.unsnooze,
+    }),
+  );
+  return app;
+}

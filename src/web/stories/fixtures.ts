@@ -9,9 +9,11 @@ import type {
   RecentResponse,
   StewardView,
   UsageResponse,
+  WaitingAnswer,
   WorkSnapshot,
 } from "../../shared/api";
-import type { Client } from "../api";
+import { ApiError, type Client, type WaitingClient } from "../api";
+import type { SnoozedEntry, WaitingEntry } from "../todo";
 
 export const time = "2026-01-01T12:00:00Z";
 const epoch = Date.parse(time) / 1000;
@@ -28,6 +30,9 @@ const error = {
   message: "Example source unavailable",
 };
 const failed = { ok: false as const, error, fetchedAt: time, warnings: [] as string[] };
+const WAITING_STATES = ["todo-list-snooze", "todo-list-refused", "todo-list-fault"] as const;
+type WaitingState = (typeof WAITING_STATES)[number];
+
 type State =
   | "populated"
   | "roster"
@@ -46,7 +51,8 @@ type State =
   | "todo-unread"
   | "todo-list"
   | "todo-list-partial"
-  | "todo-list-empty";
+  | "todo-list-empty"
+  | WaitingState;
 
 const session = {
   id: "example-session",
@@ -284,12 +290,70 @@ function waitingList(state: State): NonNullable<WorkSnapshot["waitingForMaintain
     complete: !partial,
     problems: partial ? ["Example search failed: review requests"] : [],
     items: state === "todo-list-empty" ? [] : items,
+    snoozed: isWaitingState(state)
+      ? [
+          snoozedEntry(pull(3, "Example pull request that can wait", 6 * 86400)),
+          snoozedEntry(
+            item("task", "EX-60", "Example decision that can wait", 2 * 86400, {
+              reason: "Example question: choose a name",
+            }),
+          ),
+        ]
+      : null,
+  };
+}
+
+const isWaitingState = (state: State): state is WaitingState =>
+  WAITING_STATES.some((waiting) => waiting === state);
+
+const snoozedEntry = (item: WaitingEntry): SnoozedEntry => ({
+  ...item,
+  until: "2026-01-02T09:00:00Z",
+});
+
+function waitingClient(state: State, work: WorkSnapshot): WaitingClient {
+  const list = work.waitingForMaintainer;
+  const answer = async (change: () => WaitingAnswer): Promise<WaitingAnswer> => {
+    if (state === "todo-list-fault") throw new ApiError(502, "Example snooze file is not writable");
+    return state === "todo-list-refused" ? { status: "refused", reason: "unknown-key" } : change();
+  };
+  return {
+    snooze: (key) =>
+      answer(() => {
+        const item = list?.items.find((entry) => entry.key === key);
+        if (!list?.snoozed || !item) return { status: "refused", reason: "unknown-key" };
+        const entry = snoozedEntry(item);
+        list.items = list.items.filter((other) => other !== item);
+        list.snoozed = [...list.snoozed, entry];
+        return { status: "snoozed", until: entry.until };
+      }),
+    unsnooze: (key) =>
+      answer(() => {
+        const entry = list?.snoozed?.find((other) => other.key === key);
+        if (!list?.snoozed || !entry) return { status: "not-snoozed" };
+        const { until: _until, ...item } = entry;
+        list.snoozed = list.snoozed.filter((other) => other !== entry);
+        list.items = [...list.items, item];
+        return { status: "unsnoozed" };
+      }),
   };
 }
 
 function listSnapshots(state: State, snapshots: Snapshots): Snapshots {
   const { pulls, work } = todoSnapshots("todo", snapshots);
-  return { pulls, work: { ...work, waitingForMaintainer: waitingList(state) } };
+  const { unowned } = work;
+  const [task] = unowned.tasks;
+  if (!task) throw new Error("missing list fixture");
+  const putOff = { ...task, key: "EX-60", title: "Example decision that can wait", link: null };
+  const tasks = isWaitingState(state) ? [...unowned.tasks, putOff] : unowned.tasks;
+  return {
+    pulls,
+    work: {
+      ...work,
+      unowned: { count: tasks.length, counts: unowned.counts, tasks },
+      waitingForMaintainer: waitingList(state),
+    },
+  };
 }
 
 export type LimitsState =
@@ -779,7 +843,12 @@ export function fixtureClient(
   const result = <T>(value: T): Promise<T> =>
     state === "loading" ? new Promise(() => {}) : Promise.resolve(value);
   return {
-    work: () => result({ serverTime: time, work: state === "error" ? failed : ok(shown.work) }),
+    waiting: waitingClient(state, shown.work),
+    work: () =>
+      result({
+        serverTime: time,
+        work: state === "error" ? failed : ok(structuredClone(shown.work)),
+      }),
     fleet: () => result(fleet),
     recent: () => result(recent),
     usage: () => result(state === "paused" ? { serverTime: time, paused: true as const } : usage),

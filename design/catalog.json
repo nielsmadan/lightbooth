@@ -76,7 +76,13 @@
     },
     {
       "id": "todo",
-      "sources": ["src/web/App.tsx", "src/web/TodoView.tsx", "src/web/todo.ts"],
+      "sources": [
+        "src/web/App.tsx",
+        "src/web/TodoView.tsx",
+        "src/web/todo.ts",
+        "src/web/WaitingAction.tsx",
+        "src/web/waitingControls.ts"
+      ],
       "stories": [
         "views-todo--populated",
         "views-todo--empty",
@@ -90,7 +96,13 @@
         "views-todo--loading",
         "views-todo--single-list",
         "views-todo--single-list-partial",
-        "views-todo--single-list-empty"
+        "views-todo--single-list-empty",
+        "views-todo--snoozed",
+        "views-todo--snooze-not-offered",
+        "components-not-now--button",
+        "components-not-now--snoozed-group",
+        "components-not-now--refused",
+        "components-not-now--fault"
       ],
       "gaps": ["Copying a proposal path", "A poll that fails after or beside a good one"]
     },
@@ -178,6 +190,7 @@
         "views-status--command-unavailable",
         "views-status--sources-unavailable",
         "views-status--long-content",
+        "views-status--snoozed-task",
         "views-status--tasks-unconfigured"
       ],
       "gaps": []

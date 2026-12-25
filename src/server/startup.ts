@@ -7,7 +7,7 @@ import { VERSION } from "./version";
 
 export const USAGE = `usage: lightbooth [--config FILE] [--version] [--help]
 
-Serves a read-only view of a Slime Mold fleet on a loopback port.
+Serves a view of a Slime Mold fleet on a loopback port.
 
   --config FILE  config file (default: $XDG_CONFIG_HOME/lightbooth/config.toml
                  or ~/.config/lightbooth/config.toml); --config=FILE also works

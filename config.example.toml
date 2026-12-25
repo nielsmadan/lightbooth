@@ -39,6 +39,10 @@ days = 7
 # Set true to show each subscription's used share and reset time (`rl usage limits`).
 enabled = false
 
+[controls]
+# Set true to let the page put a waiting item off until 09:00, or show it again. Nothing else can be changed.
+enabled = false
+
 [commands]
 # Fleet CLIs; a bare name is looked up on PATH, a path is used as is.
 bellhop = "bellhop"

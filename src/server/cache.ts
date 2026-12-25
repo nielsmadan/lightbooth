@@ -10,9 +10,16 @@ export interface CacheOptions<T> {
   load: () => Promise<T>;
 }
 
-interface CacheEntry<T> {
+export interface CacheEntry<T> {
   get(): Promise<CacheResult<T>>;
+  last(): T | null;
   invalidate(): void;
+}
+
+// A load queued behind another has no generation until it starts, and then serves the newest.
+interface Load<T> {
+  generation: number | null;
+  result: Promise<CacheResult<T>>;
 }
 
 function settledWithin<T>(promise: Promise<T>, ms: number, fallback: T): Promise<T> {
@@ -25,13 +32,13 @@ function settledWithin<T>(promise: Promise<T>, ms: number, fallback: T): Promise
   });
 }
 
-function cacheEntry<T>(options: CacheOptions<T>): CacheEntry<T> {
+export function refreshingCache<T>(options: CacheOptions<T>): CacheEntry<T> {
   let good: { value: T; loadedAt: number } | null = null;
   let failure: { error: unknown; at: number } | null = null;
   let validUntil = Number.NEGATIVE_INFINITY;
   let outdated = false;
   let generation = 0;
-  let inflight: { generation: number; result: Promise<CacheResult<T>> } | null = null;
+  let inflight: Load<T> | null = null;
 
   const current = (): CacheResult<T> | null => {
     if (good) return { ok: true, ...good, staleError: failure ? failure.error : null };
@@ -59,16 +66,20 @@ function cacheEntry<T>(options: CacheOptions<T>): CacheEntry<T> {
   };
 
   const refresh = (): Promise<CacheResult<T>> => {
-    if (inflight?.generation === generation) return inflight.result;
-    const startedFor = generation;
-    const previous = inflight?.result ?? Promise.resolve();
-    const result: Promise<CacheResult<T>> = previous
-      .then(() => reload(startedFor))
-      .finally(() => {
-        if (inflight?.result === result) inflight = null;
-      });
-    inflight = { generation: startedFor, result };
-    return result;
+    if (inflight && (inflight.generation ?? generation) === generation) return inflight.result;
+    const load: Load<T> = {
+      generation: inflight ? null : generation,
+      result: (inflight?.result ?? Promise.resolve())
+        .then(() => {
+          load.generation ??= generation;
+          return reload(load.generation);
+        })
+        .finally(() => {
+          if (inflight === load) inflight = null;
+        }),
+    };
+    inflight = load;
+    return load.result;
   };
 
   const get = (): Promise<CacheResult<T>> => {
@@ -85,11 +96,7 @@ function cacheEntry<T>(options: CacheOptions<T>): CacheEntry<T> {
     validUntil = Number.NEGATIVE_INFINITY;
   };
 
-  return { get, invalidate };
-}
-
-export function refreshingCache<T>(options: CacheOptions<T>): () => Promise<CacheResult<T>> {
-  return cacheEntry(options).get;
+  return { get, last: () => good?.value ?? null, invalidate };
 }
 
 export interface VersionedCache<T> {
@@ -116,7 +123,7 @@ export function versionedCache<T>(
     }
     return {
       version,
-      cache: cacheEntry({ ...options, load: () => options.load(key) }),
+      cache: refreshingCache({ ...options, load: () => options.load(key) }),
       observe: options.observer?.(key) ?? (() => {}),
     };
   };

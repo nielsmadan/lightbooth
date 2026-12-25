@@ -1,6 +1,6 @@
 # Documentation
 
-Lightbooth is a read-only web view of a Slime Mold fleet, served on a tailnet behind
+Lightbooth is a web view of a Slime Mold fleet, served on a tailnet behind
 `tailscale serve`. It is one Node process: a Hono server that runs the fleet CLIs' `--json`
 commands and a React page that polls its `/api` routes.
 
