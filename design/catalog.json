@@ -53,7 +53,6 @@
         "src/web/Limits.tsx",
         "src/web/limitRows.ts",
         "src/web/homeData.ts",
-        "src/web/useMedia.ts",
         "src/web/pills.tsx",
         "src/web/sessionTitle.ts",
         "src/web/SessionName.tsx"

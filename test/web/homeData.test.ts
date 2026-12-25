@@ -13,8 +13,6 @@ import type {
 import {
   blockedTasks,
   clockSummary,
-  HOME_LAYOUTS,
-  homeLayout,
   homeSummary,
   oldestWaiting,
   pullCounts,
@@ -307,28 +305,6 @@ describe("clockSummary", () => {
     ["a failed source", { ...clock([]), health: failed }],
   ])("has unknown health with %s", (_, response) => {
     expect(clockSummary(response)).toMatchObject({ healthy: null, lastTick: null, failure: null });
-  });
-});
-
-describe("homeLayout", () => {
-  test.each([
-    [{ waiting: 5, sessions: 2, limits: 3 }, ["fleet", "limits", "pulls"]],
-    [{ waiting: 5, sessions: 3, limits: 4 }, ["fleet", "limits"]],
-    [{ waiting: 1, sessions: 3, limits: 5 }, ["fleet", "pulls", "clock"]],
-    [{ waiting: 0, sessions: 1, limits: 3 }, ["fleet", "limits"]],
-  ])("with %j the right column holds %j", (rows, right) => {
-    expect(homeLayout(rows).right).toEqual(right);
-  });
-
-  test("every layout shows each card once", () => {
-    for (const { left, right } of HOME_LAYOUTS)
-      expect([...left, ...right].toSorted()).toEqual([
-        "clock",
-        "fleet",
-        "limits",
-        "pulls",
-        "waiting",
-      ]);
   });
 });
 

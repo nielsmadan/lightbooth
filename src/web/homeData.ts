@@ -170,39 +170,6 @@ export function oldestWaiting({ pulls, tasks }: Todo, limit = 5): WaitingItem[] 
     .slice(0, limit);
 }
 
-export type HomeCard = "waiting" | "fleet" | "limits" | "pulls" | "clock";
-
-export interface HomeLayout {
-  left: readonly HomeCard[];
-  right: readonly HomeCard[];
-}
-
-export const HOME_LAYOUTS = [
-  { left: ["waiting", "pulls", "clock"], right: ["fleet", "limits"] },
-  { left: ["waiting", "clock"], right: ["fleet", "limits", "pulls"] },
-  { left: ["waiting", "limits"], right: ["fleet", "pulls", "clock"] },
-] as const satisfies readonly HomeLayout[];
-
-// Picks the layout whose columns end closest together, from the usual height of each card in pixels.
-export function homeLayout(rows: {
-  waiting: number;
-  sessions: number;
-  limits: number;
-}): HomeLayout {
-  const heights: Record<HomeCard, number> = {
-    waiting: rows.waiting === 0 ? 137 : 100 + 100 * rows.waiting,
-    fleet: 186 + 77 * rows.sessions,
-    limits: rows.limits === 0 ? 180 : 115 + 93 * rows.limits,
-    pulls: 190,
-    clock: 237,
-  };
-  const height = (cards: readonly HomeCard[]) =>
-    cards.reduce((sum, card) => sum + heights[card] + 20, 0);
-  const gap = ({ left, right }: HomeLayout) => Math.abs(height(left) - height(right));
-  const [first, ...others] = HOME_LAYOUTS;
-  return others.reduce<HomeLayout>((best, next) => (gap(next) < gap(best) ? next : best), first);
-}
-
 export const oldestListed = ({ items }: WaitingList, limit = 5): ListedItem[] =>
   items.filter(({ onHold }) => !onHold).slice(0, limit);
 
