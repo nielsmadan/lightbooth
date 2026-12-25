@@ -39,7 +39,7 @@ import {
   sentence,
 } from "./pills";
 import { Banner, Loading, nowOf, useReportFreshness } from "./shell";
-import { ago, clockTime, duration, unixIso } from "./time";
+import { duration, logText, unixMs } from "./time";
 import {
   Card,
   CardColumn,
@@ -57,12 +57,16 @@ import {
   Subsection,
 } from "./ui";
 import { usePoll } from "./usePoll";
+import { When } from "./When";
 
 const CLOCK_MS = 30_000;
 
-const at = (seconds: number) => clockTime(unixIso(seconds));
-const age = (seconds: number | null, now: number, none = "never") =>
-  seconds === null ? none : ago(unixIso(seconds), now);
+const logged = (seconds: number | null, now: number, before?: string) => (
+  <When before={before} at={unixMs(seconds)} now={now} format={logText} />
+);
+const age = (seconds: number | null, now: number, before?: string) => (
+  <When before={before} at={unixMs(seconds)} now={now} unknown="never" />
+);
 
 function Slots({ slots, now }: { slots: number[]; now: number }) {
   if (slots.length === 0) return <>none</>;
@@ -81,10 +85,10 @@ function JobRow({ job, now }: { job: ClockJob; now: number }) {
       tone={passRail(job.healthy)}
       title={job.name}
       pill={<PassPill ok={job.healthy} words={["Healthy", "Unhealthy"]} />}
-      age={job.lastRunAt === null ? "never run" : `ran ${age(job.lastRunAt, now)}`}
+      age={job.lastRunAt === null ? "never run" : age(job.lastRunAt, now, "ran ")}
       meta={[
         <Chip key="success" icon="check">
-          last success {age(job.lastSuccessAt, now)}
+          {age(job.lastSuccessAt, now, "last success ")}
         </Chip>,
       ]}
       extra={job.reason}
@@ -94,7 +98,13 @@ function JobRow({ job, now }: { job: ClockJob; now: number }) {
           items={[
             [
               "Last error",
-              job.lastError ? `${job.lastError.message}, ${age(job.lastError.at, now)}` : "none",
+              job.lastError ? (
+                <Fragment key="error">
+                  {job.lastError.message}, {age(job.lastError.at, now)}
+                </Fragment>
+              ) : (
+                "none"
+              ),
             ],
             ["Launchd exit", job.launchdLastExit],
             ["Failed (24 h)", job.failedRuns === null ? null : job.failedRuns.length],
@@ -164,9 +174,12 @@ function Finding({ finding, now }: { finding: LeftoverFinding; now: number }) {
             ["Session", finding.sessionId],
             [
               "Processes",
-              finding.processes
-                .map((process) => `pid ${process.pid} started ${age(process.startedAt, now)}`)
-                .join(", "),
+              finding.processes.map((process, index) => (
+                <Fragment key={process.pid}>
+                  {index > 0 ? ", " : ""}
+                  {age(process.startedAt, now, `pid ${process.pid} started `)}
+                </Fragment>
+              )),
             ],
           ]}
         />
@@ -244,7 +257,7 @@ const ACTION_EXTRAS = [
   ["Detail", "detail"],
 ] as const satisfies readonly (readonly [string, keyof ClockLogEntry])[];
 
-function TraceAction({ entry }: { entry: ClockLogEntry }) {
+function TraceAction({ entry, now }: { entry: ClockLogEntry; now: number }) {
   const extras = ACTION_EXTRAS.filter(([, key]) => entry[key] !== null);
   return (
     <Row
@@ -252,7 +265,7 @@ function TraceAction({ entry }: { entry: ClockLogEntry }) {
       tone={outcomeRail(entry.outcomeClass)}
       title={entry.action}
       pill={entry.outcomeClass ? <OutcomePill outcome={entry.outcomeClass} /> : null}
-      age={at(entry.at)}
+      age={logged(entry.at, now)}
       meta={[entry.outcome, `run ${entry.runId}`]}
       extra={
         extras.length > 0 ? (
@@ -272,7 +285,7 @@ function TraceAction({ entry }: { entry: ClockLogEntry }) {
   );
 }
 
-function TraceBody({ trace }: { trace: ClockTrace }) {
+function TraceBody({ trace, now }: { trace: ClockTrace; now: number }) {
   const actions = trace.actions.toSorted((a, b) => a.at - b.at);
   return (
     <>
@@ -289,7 +302,7 @@ function TraceBody({ trace }: { trace: ClockTrace }) {
         ) : (
           <RowList>
             {actions.map((entry) => (
-              <TraceAction key={entry.id} entry={entry} />
+              <TraceAction key={entry.id} entry={entry} now={now} />
             ))}
           </RowList>
         )}
@@ -305,11 +318,7 @@ function Trace({ client, id, localNow }: { client: Client; id: string; localNow:
     <SourceError
       source="Trace"
       message={describeError(trace.error)}
-      since={
-        trace.receivedAt === null
-          ? undefined
-          : ago(new Date(trace.receivedAt).toISOString(), localNow)
-      }
+      since={trace.receivedAt === null ? undefined : { at: trace.receivedAt, now: localNow }}
     />
   ) : null;
   if (!trace.data) return error ?? <EmptyState tick={false}>Loading trace...</EmptyState>;
@@ -317,7 +326,7 @@ function Trace({ client, id, localNow }: { client: Client; id: string; localNow:
     <>
       {error}
       <Part part={trace.data.trace} now={nowOf(trace, localNow)}>
-        {(data) => <TraceBody trace={data} />}
+        {(data) => <TraceBody trace={data} now={nowOf(trace, localNow)} />}
       </Part>
     </>
   );
@@ -334,7 +343,7 @@ function Agents({ agents, now }: { agents: ClockAgent[]; now: number }) {
           tone={phaseRail(a.phase)}
           title={a.agent}
           pill={<PhasePill phase={a.phase} />}
-          age={age(a.lastActionAt, now, "—")}
+          age={<When at={unixMs(a.lastActionAt)} now={now} />}
           meta={[
             <code key="trigger" className="ui-mono">
               {a.lastTriggerId ?? "—"}
@@ -349,10 +358,12 @@ function Agents({ agents, now }: { agents: ClockAgent[]; now: number }) {
 function Triggers({
   triggers,
   client,
+  now,
   localNow,
 }: {
   triggers: ClockTrigger[];
   client: Client;
+  now: number;
   localNow: number;
 }) {
   const [open, setOpen] = useState<string | null>(null);
@@ -365,7 +376,7 @@ function Triggers({
           key={t.id}
           icon="wake"
           title={t.source === null ? (t.target ?? "—") : `${t.source} → ${t.target ?? "—"}`}
-          age={at(t.at)}
+          age={logged(t.at, now)}
           meta={[
             t.kind ?? (
               <code key="id" className="ui-mono">
@@ -420,7 +431,7 @@ function StartDecision({ pause }: { pause: StartCheck }) {
   );
 }
 
-function RunRow({ run }: { run: ClockRun }) {
+function RunRow({ run, now }: { run: ClockRun; now: number }) {
   return (
     <Row
       icon="timer"
@@ -429,20 +440,24 @@ function RunRow({ run }: { run: ClockRun }) {
       pill={run.outcomeClass === null ? null : <OutcomePill outcome={run.outcomeClass} />}
       age={runDuration(run)}
       meta={[
-        `started ${run.startedAt === null ? "—" : at(run.startedAt)}`,
-        run.finishedAt === null ? "no finish observed" : `finished ${at(run.finishedAt)}`,
+        <Fragment key="started">{logged(run.startedAt, now, "started ")}</Fragment>,
+        run.finishedAt === null ? (
+          "no finish observed"
+        ) : (
+          <Fragment key="finished">{logged(run.finishedAt, now, "finished ")}</Fragment>
+        ),
         `exit ${run.exit ?? "—"}`,
       ]}
     />
   );
 }
 
-function Runs({ runs, limit }: { runs: ClockRun[]; limit?: number }) {
+function Runs({ runs, now, limit }: { runs: ClockRun[]; now: number; limit?: number }) {
   if (runs.length === 0) return <EmptyState tick={false}>No runs in the loaded log.</EmptyState>;
   return (
     <RowList limit={limit}>
       {runs.map((run) => (
-        <RunRow key={run.runId} run={run} />
+        <RunRow key={run.runId} run={run} now={now} />
       ))}
     </RowList>
   );
@@ -456,7 +471,7 @@ function runDuration(run: ClockRun): string {
   return "—";
 }
 
-function Holds({ holds }: { holds: ClockHold[] }) {
+function Holds({ holds, now }: { holds: ClockHold[]; now: number }) {
   if (holds.length === 0) {
     return <EmptyState tick={false}>No pause holds in the loaded log.</EmptyState>;
   }
@@ -467,7 +482,7 @@ function Holds({ holds }: { holds: ClockHold[] }) {
           key={h.id}
           icon="pause"
           title={h.action}
-          age={at(h.at)}
+          age={logged(h.at, now)}
           meta={[h.decision, h.detail]}
         />
       ))}
@@ -579,7 +594,7 @@ function OlderNotes({ notes, now }: { notes: PageNote[]; now: number }) {
           source="Older log"
           command={note.stale.command}
           message={note.stale.message}
-          since={ago(note.fetchedAt, now)}
+          since={{ at: note.fetchedAt, now }}
         />
       ) : null}
       <Warnings warnings={note.warnings} />
@@ -639,7 +654,7 @@ function RunCards({ clock, client, now }: { clock: ClockResponse; client: Client
           {() => (
             <>
               <OlderNotes notes={older.notes} now={now} />
-              <Runs runs={runs} limit={older.olderLoaded ? undefined : 10} />
+              <Runs runs={runs} now={now} limit={older.olderLoaded ? undefined : 10} />
               <LoadOlder older={older} />
             </>
           )}
@@ -647,7 +662,7 @@ function RunCards({ clock, client, now }: { clock: ClockResponse; client: Client
       </Card>
       <Card title="Pause holds" icon="pause" domain="clock">
         <Part part={clock.log} now={now}>
-          {() => <Holds holds={holds} />}
+          {() => <Holds holds={holds} now={now} />}
         </Part>
       </Card>
     </>
@@ -733,7 +748,12 @@ export function ClockView({ client, localNow }: { client: Client; localNow: numb
             <Card title="Recent triggers" icon="wake" domain="clock">
               <Part part={triggers.data.triggers} now={triggersNow}>
                 {(data) => (
-                  <Triggers triggers={data.triggers} client={client} localNow={localNow} />
+                  <Triggers
+                    triggers={data.triggers}
+                    client={client}
+                    now={triggersNow}
+                    localNow={localNow}
+                  />
                 )}
               </Part>
             </Card>

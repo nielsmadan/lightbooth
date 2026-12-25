@@ -1,15 +1,21 @@
+import { When, type WhenProps } from "../When";
 import { Disclosure } from "./Disclosure";
 import { Icon } from "./Icon";
 
 type SourceErrorProps = {
   command?: string;
   message: string;
-  since?: string;
+  since?: Pick<WhenProps, "at" | "now">;
 } & ({ source: string; heading?: never } | { heading: string; source?: never });
 
 export function SourceError({ source, heading, command, message, since }: SourceErrorProps) {
   const title =
-    heading ?? (since ? `${source} data stale since ${since}` : `${source} data unavailable`);
+    heading ??
+    (since ? (
+      <When {...since} before={`${source} data stale since `} />
+    ) : (
+      `${source} data unavailable`
+    ));
   const warning = Boolean(since || heading);
   return (
     <div

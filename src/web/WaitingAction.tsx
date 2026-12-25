@@ -38,6 +38,7 @@ export function WaitingAction({
       className="ui-action"
       aria-label={`${text}: ${name}`}
       aria-disabled={!idle || undefined}
+      title={state?.kind === "done" ? state.title : undefined}
       onClick={idle ? onPress : undefined}
     >
       <Icon name={state?.kind === "done" ? "check" : icon} size={14} />

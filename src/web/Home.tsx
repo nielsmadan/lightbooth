@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 import type {
   ClockResponse,
   FleetResponse,
@@ -14,6 +14,9 @@ import {
   blockedTasks,
   type ClockSummary,
   clockSummary,
+  HOME_LAYOUTS,
+  type HomeCard,
+  homeLayout,
   homeSummary,
   oldestListed,
   oldestWaiting,
@@ -25,9 +28,10 @@ import {
 import { LimitsSummary } from "./Limits";
 import { Part } from "./Part";
 import { PhasePill, passRail, phaseRail } from "./pills";
+import { SessionName } from "./SessionName";
 import { nowOf, useReportFreshness } from "./shell";
 import { ListGap, listItems, PullItem, TaskItem, TaskSource } from "./TodoView";
-import { ago, unixIso } from "./time";
+import { unixMs } from "./time";
 import {
   knownText,
   listTally,
@@ -52,13 +56,16 @@ import {
   StatGroup,
   Unknown,
 } from "./ui";
+import { useMedia } from "./useMedia";
 import { type PollState, usePoll } from "./usePoll";
+import { When } from "./When";
 import type { WaitingControls } from "./waitingControls";
 
 const HOME_MS = 30_000;
 
-const age = (seconds: number | null, now: number): ReactNode =>
-  seconds === null ? <Unknown hint="Time not known" /> : ago(unixIso(seconds), now);
+const age = (seconds: number | null, now: number) => (
+  <When at={unixMs(seconds)} now={now} unknown={<Unknown hint="Time not known" />} />
+);
 const pending = ({ data, error }: PollState<unknown>) => data === null && error === null;
 const needsNotice = (part: Sourced<unknown>) =>
   !part.ok || part.stale !== null || part.warnings.length > 0;
@@ -88,9 +95,7 @@ function Polled<T>({
           source="Lightbooth"
           command={path}
           message={describeError(error)}
-          since={
-            receivedAt === null ? undefined : ago(new Date(receivedAt).toISOString(), localNow)
-          }
+          since={receivedAt === null ? undefined : { at: receivedAt, now: localNow }}
         />
       ) : null}
       {data === null ? null : children(data)}
@@ -290,14 +295,14 @@ function FleetCard({
             </StatGroup>
             {sessions.recent.length > 0 ? (
               <RowList>
-                {sessions.recent.map(({ name, meta, session }) => (
+                {sessions.recent.map(({ name, untitledStart, meta, session }) => (
                   <Row
                     key={session.id}
                     icon="session"
                     tone={phaseRail(session.phase)}
-                    title={name}
+                    title={<SessionName name={name} startedAt={untitledStart} now={now} />}
                     pill={<PhasePill phase={session.phase} />}
-                    age={ago(session.observedAt, now)}
+                    age={<When at={session.observedAt} now={now} />}
                     meta={meta}
                   />
                 ))}
@@ -461,6 +466,62 @@ export function HomeView({
   const total = knownText(sessions.total);
   const blocked = blockedTasks(work.data?.work ?? null);
   const loading = [pulls, work, fleet, clock].some(pending);
+  const waitingRows = list ? oldestListed(list).length : oldestWaiting(todo).length;
+  const limitWindows =
+    limits.data && !limits.data.off && limits.data.limits.ok
+      ? limits.data.limits.data.flatMap(({ windows }) => windows).length
+      : 0;
+  const oneColumn = useMedia("(max-width: 959px)");
+  const { left, right } =
+    oneColumn || loading || pending(limits)
+      ? HOME_LAYOUTS[0]
+      : homeLayout({
+          waiting: waitingRows,
+          sessions: sessions.recent.length,
+          limits: limitWindows,
+        });
+  const cards: Record<HomeCard, ReactNode> = {
+    waiting: list ? (
+      <ListedCard list={list} work={work} localNow={localNow} controls={controls} />
+    ) : (
+      <WaitingCard pulls={pulls} work={work} todo={todo} localNow={localNow} />
+    ),
+    fleet: (
+      <FleetCard
+        poll={fleet}
+        sessions={sessions}
+        now={nowOf(fleet, localNow)}
+        localNow={localNow}
+      />
+    ),
+    limits: (
+      <Card
+        title="Subscriptions"
+        icon="usage"
+        domain="usage"
+        span={7}
+        action={{ href: "#usage", label: "Open Usage" }}
+        footer={tokenFooter(usage.data)}
+      >
+        <Polled poll={limits} path="/api/limits" localNow={localNow}>
+          {(data) => <LimitsSummary limits={data} now={nowOf(limits, localNow)} />}
+        </Polled>
+      </Card>
+    ),
+    pulls: (
+      <PullsCard
+        poll={pulls}
+        yours={list ? listTally(list, "pull") : todo.pulls}
+        counts={counts}
+        now={pullsNow}
+        localNow={localNow}
+      />
+    ),
+    clock: (
+      <ClockCard poll={clock} clock={clockState} now={nowOf(clock, localNow)} localNow={localNow} />
+    ),
+  };
+  const show = (card: HomeCard) => <Fragment key={card}>{cards[card]}</Fragment>;
   return (
     <>
       <PageHeader
@@ -512,43 +573,9 @@ export function HomeView({
         }
       />
       <CardGrid aside>
-        {list ? (
-          <ListedCard list={list} work={work} localNow={localNow} controls={controls} />
-        ) : (
-          <WaitingCard pulls={pulls} work={work} todo={todo} localNow={localNow} />
-        )}
-        <CardColumn span={5}>
-          <FleetCard
-            poll={fleet}
-            sessions={sessions}
-            now={nowOf(fleet, localNow)}
-            localNow={localNow}
-          />
-          <Card
-            title="Subscriptions"
-            icon="usage"
-            domain="usage"
-            action={{ href: "#usage", label: "Open Usage" }}
-            footer={tokenFooter(usage.data)}
-          >
-            <Polled poll={limits} path="/api/limits" localNow={localNow}>
-              {(data) => <LimitsSummary limits={data} now={nowOf(limits, localNow)} />}
-            </Polled>
-          </Card>
-        </CardColumn>
-        <PullsCard
-          poll={pulls}
-          yours={list ? listTally(list, "pull") : todo.pulls}
-          counts={counts}
-          now={pullsNow}
-          localNow={localNow}
-        />
-        <ClockCard
-          poll={clock}
-          clock={clockState}
-          now={nowOf(clock, localNow)}
-          localNow={localNow}
-        />
+        {left.slice(0, 1).map(show)}
+        <CardColumn span={5}>{right.map(show)}</CardColumn>
+        {left.slice(1).map(show)}
       </CardGrid>
     </>
   );

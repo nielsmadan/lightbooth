@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, render, screen, within } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { App, AppScreen } from "../../src/web/App";
 import { ApiError, type Client } from "../../src/web/api";
@@ -212,4 +212,31 @@ test("Home polls fleet and clock every 30 s and shares the other polls", async (
   } finally {
     vi.useRealTimers();
   }
+});
+
+test.each([
+  ["todo-list", "Subscriptions"],
+  ["todo-empty", "Waiting for you"],
+] as const)("with %s the pull request card stands under %s", async (state, above) => {
+  render(<AppScreen client={fixtureClient(state)} view="home" localNow={0} />);
+  await screen.findByText("Claude Code · Weekly");
+  const column = (name: string) =>
+    screen.getByRole("region", { name }).closest(".ui-column, .ui-grid");
+  await waitFor(() => expect(column("Pull requests")).toBe(column(above)));
+});
+
+test("in one column the cards keep one order whatever the number of rows", async () => {
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: query === "(max-width: 959px)",
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  }));
+  render(<AppScreen client={fixtureClient("todo-list")} view="home" localNow={0} />);
+  await screen.findByText("Claude Code · Weekly");
+  await screen.findByText("Example task blocked on an answer");
+  await screen.findByText("Health");
+  expect(
+    [...document.querySelectorAll(".ui-grid h2 > span:first-child")].map((h) => h.textContent),
+  ).toEqual(["Waiting for you", "Fleet", "Subscriptions", "Pull requests", "Clock"]);
+  expect(screen.getByRole("region", { name: "Pull requests" }).closest(".ui-column")).toBeNull();
 });

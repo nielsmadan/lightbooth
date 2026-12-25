@@ -64,7 +64,7 @@ function RowLink({ href, label, children }: { href: string; label?: string; chil
       target={external ? "_blank" : undefined}
       rel={external ? "noopener noreferrer" : undefined}
     >
-      <span>{children}</span>
+      {children}
       {external ? <Icon name="external" size={14} /> : null}
     </a>
   );
@@ -93,15 +93,22 @@ export function Row({
       {icon ? <IconTile name={icon} size="small" /> : null}
       <div className="ui-row-body">
         <div className="ui-row-main">
-          <span className="ui-row-title">
-            {href ? (
-              <RowLink href={href} label={linkLabel}>
-                {title}
-              </RowLink>
-            ) : (
-              title
-            )}
-          </span>
+          <div className="ui-row-title">
+            <Clamp
+              lines={3}
+              wrap={(text) =>
+                href ? (
+                  <RowLink href={href} label={linkLabel}>
+                    {text}
+                  </RowLink>
+                ) : (
+                  text
+                )
+              }
+            >
+              {title}
+            </Clamp>
+          </div>
           {present(pill) || present(age) || present(action) ? (
             <span className="ui-row-side">
               {pill}

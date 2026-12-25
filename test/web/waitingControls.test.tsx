@@ -5,7 +5,7 @@ import type { WaitingAnswer } from "../../src/shared/api";
 import { App, AppScreen } from "../../src/web/App";
 import { ApiError, type Client, pageTokenOf } from "../../src/web/api";
 import { fixtureClient } from "../../src/web/stories/fixtures";
-import { dayTime } from "../../src/web/time";
+import { fullTime, futureText } from "../../src/web/time";
 import { ANSWER_SHOWN_MS, answerState, errorState } from "../../src/web/waitingControls";
 
 beforeEach(() => {
@@ -24,7 +24,7 @@ const PULL = "Example pull request 1";
 const OTHER_PULL = "Example pull request from another author";
 const UNTIL = "2026-01-02T09:00:00Z";
 const SNOOZED: WaitingAnswer = { status: "snoozed", until: UNTIL };
-const RETURN = dayTime(UNTIL, NOW);
+const RETURN = futureText(Date.parse(UNTIL), NOW);
 
 async function show(state: State, view: "todo" | "home" = "todo", client = fixtureClient(state)) {
   render(<AppScreen client={client} view={view} localNow={0} />);
@@ -79,7 +79,7 @@ describe("Not now", () => {
     expect(card(/^Pull requests/).queryByText(PULL)).toBeNull();
     expect(card("Snoozed").getByText(PULL)).toBeTruthy();
     expect(undo()).toHaveLength(3);
-    expect(announced()).toBe(`${PULL}: Snoozed until ${RETURN}`);
+    expect(announced()).toBe(`${PULL}: Snoozed, back ${RETURN}`);
   });
 
   test("on Home puts the item off and shows the next one", async () => {
@@ -105,7 +105,8 @@ describe("Not now", () => {
     expect(snooze).toHaveBeenCalledTimes(1);
     work.mockImplementation(() => new Promise(() => {}));
     await answer(SNOOZED);
-    expect(button.textContent).toBe(`Snoozed until ${RETURN}`);
+    expect(button.textContent).toBe(`Snoozed, back ${RETURN}`);
+    expect(button.title).toBe(fullTime(Date.parse(UNTIL)));
     expect(work).toHaveBeenCalledTimes(2);
     fireEvent.click(button);
     expect(snooze).toHaveBeenCalledTimes(1);
@@ -121,7 +122,7 @@ describe("Not now", () => {
     await answer(SNOOZED);
     await act(() => vi.advanceTimersByTimeAsync(600));
     expect(work).toHaveBeenCalledTimes(2);
-    expect(button.textContent).toBe(`Snoozed until ${RETURN}`);
+    expect(button.textContent).toBe(`Snoozed, back ${RETURN}`);
   });
 
   test("offers itself again when the refreshed list still holds the item", async () => {
@@ -148,7 +149,7 @@ describe("Not now", () => {
     const second = await press(`Not now: ${PULL}`);
     await act(() => vi.advanceTimersByTimeAsync(ANSWER_SHOWN_MS - 200));
     expect(card(/^Pull requests/).getByText(PULL)).toBeTruthy();
-    expect(second.textContent).toBe(`Snoozed until ${RETURN}`);
+    expect(second.textContent).toBe(`Snoozed, back ${RETURN}`);
     await reread();
     expect(tab()).toBe("Todo5 waiting for you");
   });
@@ -231,7 +232,7 @@ describe("Snoozed", () => {
     expect(screen.getByRole("region", { name: "Snoozed" }).querySelector("h2")?.textContent).toBe(
       "Snoozed 2",
     );
-    expect(card("Snoozed").getAllByText(`back at ${RETURN}`)).toHaveLength(2);
+    expect(card("Snoozed").getAllByText(`back ${RETURN}`)).toHaveLength(2);
   });
 
   test("Undo brings an item back, and the empty group goes", async () => {

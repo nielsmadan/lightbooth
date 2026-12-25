@@ -303,6 +303,16 @@ function waitingList(state: State): NonNullable<WorkSnapshot["waitingForMaintain
   };
 }
 
+const olderMessages = Array.from({ length: 14 }, (_, i) => ({
+  id: `example-message-${i}`,
+  seq: i + 1,
+  sender: i % 3 === 0 ? "alpha" : "example-lead-a",
+  body: "Example group message with some detail. ".repeat(1 + ((i * 5) % 9)),
+  createdAt: new Date((epoch - (14 - i) * 57_000) * 1000).toISOString(),
+  parentId: null,
+  bodyTruncated: false,
+}));
+
 const isWaitingState = (state: State): state is WaitingState =>
   WAITING_STATES.some((waiting) => waiting === state);
 
@@ -486,9 +496,10 @@ export function fixtureClient(
         messages: empty
           ? []
           : [
+              ...(state === "roster" ? olderMessages : []),
               {
                 id: "example-message",
-                seq: 1,
+                seq: olderMessages.length + 1,
                 sender: "alpha",
                 body:
                   state === "long"
@@ -623,7 +634,7 @@ export function fixtureClient(
         ? []
         : Array.from({ length: state === "long" ? 40 : 1 }, (_, i) => ({
             id: `example-trigger-${i}`,
-            at: epoch - i,
+            at: epoch - i * (state === "long" ? 18_000 : 1),
             kind: "schedule",
             source: "clock",
             target: "alpha",

@@ -1,14 +1,20 @@
 import { describe, expect, test } from "vitest";
 import {
-  ago,
-  clockTime,
-  dayTime,
   duration,
+  fullTime,
+  futureText,
+  instantMs,
+  logText,
+  pastText,
   serverNow,
-  unixAgo,
-  unixIso,
-  until,
+  type TimeFormat,
+  unixMs,
+  waitingText,
 } from "../../src/web/time";
+
+const NOW = "2026-01-10T12:00:00Z";
+const show = (format: TimeFormat, iso: string, now = NOW) =>
+  format(Date.parse(iso), Date.parse(now), "en-US", "UTC");
 
 describe("time", () => {
   test("serverNow adds local elapsed time to the server time", () => {
@@ -18,45 +24,64 @@ describe("time", () => {
   test("serverNow ignores a local clock that ran backwards", () => {
     expect(serverNow("2026-01-01T12:00:00Z", 6000, 1000)).toBe(Date.parse("2026-01-01T12:00:00Z"));
   });
-
-  test("ago renders seconds, minutes, hours and days", () => {
-    const now = Date.parse("2026-01-10T12:00:00Z");
-    expect(ago("2026-01-10T11:59:30Z", now)).toBe("30s ago");
-    expect(ago("2026-01-10T11:55:00Z", now)).toBe("5 min ago");
-    expect(ago("2026-01-10T09:00:00Z", now)).toBe("3 h ago");
-    expect(ago("2026-01-05T12:00:00Z", now)).toBe("5 d ago");
-  });
-
-  test("until renders the remaining time and now once passed", () => {
-    const now = Date.parse("2026-01-01T12:00:00Z");
-    expect(until("2026-01-01T12:10:00Z", now)).toBe("in 10 min");
-    expect(until("2026-01-01T14:00:00Z", now)).toBe("in 2 h");
-    expect(until("2026-01-01T12:00:10Z", now)).toBe("in <1 min");
-    expect(until("2026-01-01T11:00:00Z", now)).toBe("now");
-  });
 });
 
-describe("clockTime", () => {
-  test("formats in the given locale and time zone", () => {
-    expect(clockTime("2026-03-05T13:07:00Z", "en-US", "UTC")).toBe("Mar 5, 01:07 PM");
-  });
-});
-
-describe("dayTime", () => {
-  const now = Date.parse("2026-01-01T12:00:00Z");
+describe("a past time", () => {
   test.each([
-    ["2026-01-02T09:00:00Z", "Fri 09:00 AM"],
-    ["2026-01-08T12:00:00Z", "Jan 8, 12:00 PM"],
-    ["not a time", "an unknown time"],
-  ])("shows %s as %s", (iso, text) => {
-    expect(dayTime(iso, now, "en-US", "UTC")).toBe(text);
+    ["2026-01-10T12:00:03Z", "0s ago"],
+    ["2026-01-10T11:59:30Z", "30s ago"],
+    ["2026-01-10T11:55:00Z", "5 min ago"],
+    ["2026-01-10T09:00:00Z", "3 h ago"],
+    ["2026-01-08T11:00:00Z", "2 d ago"],
+    ["2026-01-03T12:00:00Z", "7 d ago"],
+    ["2026-01-03T11:59:59Z", "Jan 3"],
+    ["2025-12-12T09:00:00Z", "Dec 12"],
+  ])("%s shows as %s", (iso, text) => {
+    expect(show(pastText, iso)).toBe(text);
+  });
+
+  test("in a log keeps its date and hour once it is over a day old", () => {
+    expect(show(logText, "2026-01-09T12:00:00Z")).toBe("24 h ago");
+    expect(show(logText, "2026-01-09T11:59:00Z")).toBe("24 h ago · Jan 9, 11:59 AM");
+    expect(show(logText, "2026-01-07T09:00:00Z")).toBe("3 d ago · Jan 7, 09:00 AM");
+    expect(show(logText, "2025-12-12T09:00:00Z")).toBe("Dec 12, 09:00 AM");
+  });
+
+  test("of something that still waits shows how long, then since when", () => {
+    expect(show(waitingText, "2026-01-07T12:00:00Z")).toBe("waiting 3 d");
+    expect(show(waitingText, "2025-12-12T09:00:00Z")).toBe("waiting since Dec 12");
   });
 });
 
-describe("unixIso", () => {
-  test("converts Unix seconds to an ISO time", () => {
-    expect(unixIso(1767268800)).toBe("2026-01-01T12:00:00.000Z");
+describe("a future time", () => {
+  test.each([
+    ["2026-01-10T12:00:10Z", "in <1 min · 12:00 PM"],
+    ["2026-01-10T12:10:00Z", "in 10 min · 12:10 PM"],
+    ["2026-01-10T15:00:00Z", "in 3 h · 03:00 PM"],
+    ["2026-01-11T02:00:00Z", "in 14 h · Sun 02:00 AM"],
+    ["2026-01-12T13:00:00Z", "in 2 d · Mon 01:00 PM"],
+    ["2026-01-17T12:00:00Z", "in 7 d · Jan 17, 12:00 PM"],
+  ])("%s shows as %s", (iso, text) => {
+    expect(show(futureText, iso)).toBe(text);
   });
+
+  test("that has passed reads as a past time", () => {
+    expect(show(futureText, "2026-01-10T11:00:00Z")).toBe("1 h ago");
+  });
+});
+
+test("the tooltip carries the full timestamp and its zone", () => {
+  expect(fullTime(Date.parse(NOW), "en-US", "UTC")).toBe("Sat, Jan 10, 2026, 12:00:00 PM UTC");
+});
+
+test("reads ISO strings, milliseconds and Unix seconds, and knows an unusable time", () => {
+  const ms = Date.parse(NOW);
+  expect([instantMs(NOW), instantMs(ms), instantMs(unixMs(ms / 1000))]).toEqual([ms, ms, ms]);
+  expect([instantMs(null), instantMs("not a time"), instantMs(unixMs(Number.MAX_VALUE))]).toEqual([
+    null,
+    null,
+    null,
+  ]);
 });
 
 describe("duration", () => {
@@ -69,11 +94,4 @@ describe("duration", () => {
   ])("formats %d ms as %s", (ms, text) => {
     expect(duration(ms)).toBe(text);
   });
-});
-
-test("ages Unix seconds and names an unknown time", () => {
-  const now = Date.parse("2026-01-01T12:00:00Z");
-  expect(unixAgo(now / 1000 - 300, now)).toBe("5 min ago");
-  expect(unixAgo(null, now)).toBe("at an unknown time");
-  expect(unixAgo(Number.MAX_VALUE, now)).toBe("at an unknown time");
 });

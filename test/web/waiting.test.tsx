@@ -5,7 +5,7 @@ import type { WorkSnapshot } from "../../src/shared/api";
 import { AppScreen } from "../../src/web/App";
 import type { Client } from "../../src/web/api";
 import { fixtureClient } from "../../src/web/stories/fixtures";
-import { waitingAge } from "../../src/web/time";
+import { listItems } from "../../src/web/TodoView";
 import { listSummary, proposalPath, selectList } from "../../src/web/todo";
 
 afterEach(cleanup);
@@ -180,11 +180,26 @@ test("an incomplete empty list cannot say that nothing waits", () => {
 });
 
 test.each([
-  [null, null],
-  ["not a time", null],
+  [null, undefined],
+  ["not a time", undefined],
   ["2026-01-01T12:00:00Z", "waiting 3 d"],
 ])("since %j reads as %j", (since, age) => {
-  expect(waitingAge(since, Date.parse("2026-01-04T12:00:00Z"))).toBe(age);
+  const item = {
+    kind: "task",
+    key: "EX-1",
+    title: "Example",
+    url: null,
+    owner: null,
+    reason: null,
+  };
+  render(
+    listItems(
+      [{ item: { ...item, since }, onHold: false }],
+      Date.parse("2026-01-04T12:00:00Z"),
+      null,
+    ),
+  );
+  expect(document.querySelector(".ui-row-age")?.textContent).toBe(age);
 });
 
 test.each([

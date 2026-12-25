@@ -345,7 +345,7 @@ export const SourceError: Story = {
           source="Callboard"
           command="example-history"
           message="timed out"
-          since="5 min ago"
+          since={{ at: now - 300_000, now }}
         />
       </CardBox>
     </Page>

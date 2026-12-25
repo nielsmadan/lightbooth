@@ -14,7 +14,6 @@ import type {
 import { Fleet, FleetHeader, HealthCard, StewardRow } from "../../src/web/Fleet";
 import { Recent } from "../../src/web/Recent";
 import { fixtureClient } from "../../src/web/stories/fixtures";
-import { clockTime } from "../../src/web/time";
 import { Usage } from "../../src/web/Usage";
 
 afterEach(cleanup);
@@ -246,7 +245,7 @@ describe("fleet section", () => {
         title: "fix the build",
         pills: ["Idle"],
         age: "30s ago",
-        meta: ["codex", "repo-a / main", `started ${clockTime("2026-01-01T10:00:00Z")}`],
+        meta: ["codex", "repo-a / main", `started 2 h ago`],
       },
       {
         title: "pi session",
@@ -268,7 +267,7 @@ describe("fleet section", () => {
     };
     render(<Fleet fleet={fleetWith({ otherSessions: ok([untitled]) })} now={NOW} />);
     expect(rowsIn("Other live sessions").map(({ title, meta }) => [title, meta])).toEqual([
-      [`codex · repo-a · started ${clockTime("2026-01-01T10:00:00Z")}`, []],
+      [`codex · repo-a · started 2 h ago`, []],
     ]);
   });
 

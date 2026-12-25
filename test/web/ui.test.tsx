@@ -79,6 +79,25 @@ describe("long text", () => {
     Reflect.deleteProperty(HTMLElement.prototype, "clientHeight");
   });
 
+  test("in a row title keeps the link apart from the button and is whole in the tooltip", () => {
+    overflowing(true);
+    render(<Row title="Example long title" href="https://example.com/item" />);
+    const link = screen.getByRole("link", { name: "Example long title" });
+    expect(link.querySelector("svg")).toBeTruthy();
+    expect(screen.getByTitle("Example long title").style.getPropertyValue("--lines")).toBe("3");
+    const more = screen.getByRole("button", { name: "Show more" });
+    expect(link.contains(more)).toBe(false);
+    fireEvent.click(more);
+    expect(screen.getByTitle("Example long title").dataset.open).toBe("true");
+  });
+
+  test("in the title of an expandable row opens without opening the row", () => {
+    overflowing(true);
+    render(<Row title="Example long title" details="body" />);
+    fireEvent.click(screen.getByRole("button", { name: "Show more" }));
+    expect(screen.getByText("body").closest("details")?.open).toBe(false);
+  });
+
   test("that is cut off opens and closes on request", () => {
     overflowing(true);
     render(<Clamp>Example long reason</Clamp>);
@@ -99,7 +118,7 @@ describe("long text", () => {
   test("in a row that expands does not fold or unfold the row", () => {
     overflowing(true);
     render(<Row title="Example row" extra="Example long reason" details="Example details" />);
-    fireEvent.click(screen.getByRole("button", { name: "Show more" }));
+    fireEvent.click(screen.getAllByRole("button", { name: "Show more" })[1] as HTMLElement);
     expect(screen.getByText("Example details").closest("details")?.open).toBe(false);
   });
 });
@@ -213,9 +232,13 @@ test("freshness turns to a warning after twice the poll interval", () => {
   const { rerender } = render(
     <Freshness receivedAt={NOW - 60_000} intervalMs={30_000} now={NOW} />,
   );
-  expect(screen.getByText("updated 1 min ago").dataset.tone).toBeUndefined();
+  expect(
+    screen.getByText("updated 1 min ago").closest<HTMLElement>(".ui-freshness")?.dataset.tone,
+  ).toBeUndefined();
   rerender(<Freshness receivedAt={NOW - 61_000} intervalMs={30_000} now={NOW} />);
-  expect(screen.getByText("updated 1 min ago").dataset.tone).toBe("warn");
+  expect(
+    screen.getByText("updated 1 min ago").closest<HTMLElement>(".ui-freshness")?.dataset.tone,
+  ).toBe("warn");
 });
 
 test("an unknown stat or count reads as unknown and zero stays zero", () => {

@@ -1,8 +1,9 @@
 import { createContext, useContext, useEffect, useState } from "react";
 import { describeError } from "./api";
-import { ago, serverNow } from "./time";
+import { serverNow } from "./time";
 import { Card, type Domain, EmptyState, type IconName } from "./ui";
 import type { PollState } from "./usePoll";
+import { When } from "./When";
 
 const TICK_MS = 5000;
 
@@ -55,9 +56,9 @@ export function Banner({ errors, localNow }: { errors: PollState<unknown>[]; loc
   return (
     <div className="ui-banner">
       <span role="alert">{describeError(failed.error)}</span>
-      {receivedAt !== null
-        ? ` (showing data from ${ago(new Date(receivedAt).toISOString(), localNow)})`
-        : ""}
+      {receivedAt !== null ? (
+        <When before=" (showing data from " at={receivedAt} now={localNow} after=")" />
+      ) : null}
     </div>
   );
 }

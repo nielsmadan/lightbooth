@@ -777,6 +777,17 @@ a.ui-stat:hover .ui-stat-label {
   text-decoration: underline;
 }
 
+@media (min-width: 720px) {
+  .ui-row-title .ui-clamp-text {
+    display: block;
+    overflow: visible;
+  }
+
+  .ui-row-title .ui-clamp-toggle {
+    display: none;
+  }
+}
+
 .ui-copytext {
   display: inline-flex;
   flex-wrap: wrap;

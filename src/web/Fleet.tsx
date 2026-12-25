@@ -10,8 +10,8 @@ import { CheckList } from "./CheckList";
 import { groupByOwnerGroup } from "./groups";
 import { Part } from "./Part";
 import { PassPill, PhasePill, passRail, phaseRail, plural, type RailTone } from "./pills";
-import { isUntitled, sessionTitle } from "./sessionTitle";
-import { ago, clockTime } from "./time";
+import { SessionName } from "./SessionName";
+import { isUntitled, sessionTitle, untitledStart } from "./sessionTitle";
 import {
   Card,
   CardColumn,
@@ -24,6 +24,7 @@ import {
   RowList,
   Stat,
 } from "./ui";
+import { When } from "./When";
 
 const partCount = <T,>(part: Sourced<T[]>, test: (item: T) => boolean = () => true) =>
   part.ok ? part.data.filter(test).length : null;
@@ -116,7 +117,7 @@ export function StewardRow({ steward, now }: { steward: StewardView; now: number
       tone={stewardRail(steward)}
       title={steward.name}
       pill={<StewardPills steward={steward} />}
-      age={session ? ago(session.observedAt, now) : null}
+      age={session ? <When at={session.observedAt} now={now} /> : null}
       meta={[
         <Chip key="harness" icon="session">
           {steward.harness ?? "no harness"}
@@ -158,16 +159,18 @@ function SessionRow({ session, now }: { session: SessionView; now: number }) {
     <Row
       icon="session"
       tone={phaseRail(session.phase)}
-      title={sessionTitle(session)}
+      title={
+        <SessionName name={sessionTitle(session)} startedAt={untitledStart(session)} now={now} />
+      }
       pill={<PhasePill phase={session.phase} />}
-      age={ago(session.observedAt, now)}
+      age={<When at={session.observedAt} now={now} />}
       meta={
         isUntitled(session)
           ? [code(session.branch)]
           : [
               session.harness,
               code(place),
-              `started ${session.startedAt ? clockTime(session.startedAt) : "—"}`,
+              <When key="started" before="started " at={session.startedAt} now={now} />,
             ]
       }
     />
