@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { act, cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, test } from "vitest";
-import { viewOf } from "../../src/web/App";
+import { AppScreen, viewOf } from "../../src/web/App";
 import { Status, totalWaiting } from "../../src/web/Status";
 import { fixtureClient } from "../../src/web/stories/fixtures";
 
@@ -15,33 +15,51 @@ const cardNames = () =>
 test("routes the status hash", () => {
   expect(viewOf("#status")).toBe("status");
 });
-test("shows numeric PR-only total when tasks are unconfigured and unknown when counts are unreadable", async () => {
-  const response = await fixtureClient("unconfigured").work(new AbortController().signal);
+test("shows numeric PR-only total when tasks are unconfigured and unknown when sources are unreadable", async () => {
+  const client = fixtureClient("unconfigured");
+  const [response, pulls] = await Promise.all([
+    client.work(new AbortController().signal),
+    client.pulls(new AbortController().signal),
+  ]);
   if (!response.work.ok) throw new Error("missing fixture");
   const work = response.work.data;
-  expect(totalWaiting(work)).toBe(1);
-  const { rerender } = render(<Status work={work} now={Date.parse(response.serverTime)} />);
+  expect(totalWaiting(work, pulls)).toBe(2);
+  const { rerender } = render(
+    <Status work={work} pulls={pulls} now={Date.parse(response.serverTime)} />,
+  );
   expect(region("Sources").getByText("Not configured")).toBeTruthy();
-  expect(stat("Waiting for you")).toBe("1");
+  expect(stat("Waiting for you")).toBe("2");
   expect(stat("Blocked")).toBe("—Not known");
   work.sources.tasks = { status: "unreadable", readAt: null };
-  expect(totalWaiting(work)).toBeNull();
-  rerender(<Status work={work} now={Date.parse(response.serverTime)} />);
+  expect(totalWaiting(work, null)).toBeNull();
+  rerender(<Status work={work} pulls={null} now={Date.parse(response.serverTime)} />);
   expect(stat("Waiting for you")).toBe("—Some counts could not be read");
   expect(region("Sources").getByText("Unreadable")).toBeTruthy();
   expect(screen.getAllByText(/tasks unreadable/).length).toBeGreaterThan(0);
 });
 test("orders attention first within groups and leaves unassigned last", async () => {
-  const response = await fixtureClient("populated").work(new AbortController().signal);
+  const client = fixtureClient("populated");
+  const [response, pulls] = await Promise.all([
+    client.work(new AbortController().signal),
+    client.pulls(new AbortController().signal),
+  ]);
   if (!response.work.ok) throw new Error("missing fixture");
   const work = response.work.data;
-  const owner = work.owners[0]!;
+  const [owner] = work.owners;
+  const [task] = owner?.tasks ?? [];
+  if (!owner || !task) throw new Error("missing fixture");
+  const openTask = { ...task, phase: "in_progress", state: "doing" };
   work.owners = [
-    { ...owner, name: "example-quiet", counts: { ...owner.counts, forMaintainer: 0 } },
-    { ...owner, name: "example-priority" },
-    { ...owner, name: "example-lead", group: "leads" },
+    {
+      ...owner,
+      name: "example-quiet",
+      tasks: [],
+      counts: { ...owner.counts, forMaintainer: 0 },
+    },
+    { ...owner, name: "example-priority", tasks: [openTask] },
+    { ...owner, name: "example-lead", group: "leads", tasks: [] },
   ];
-  render(<Status work={work} now={Date.parse(response.serverTime)} />);
+  render(<Status work={work} pulls={pulls} now={Date.parse(response.serverTime)} />);
   expect(
     [
       ...screen.getByRole("region", { name: "Stewards" }).querySelectorAll("summary .ui-row-title"),
@@ -86,23 +104,31 @@ test("an unknown merge actor is not marked as your responsibility", async () => 
 });
 
 test("unconfigured tasks leave other counts visible and unassigned unknown", async () => {
-  const response = await fixtureClient("unconfigured").work(new AbortController().signal);
+  const client = fixtureClient("unconfigured");
+  const [response, pulls] = await Promise.all([
+    client.work(new AbortController().signal),
+    client.pulls(new AbortController().signal),
+  ]);
   if (!response.work.ok) throw new Error("missing fixture");
-  render(<Status work={response.work.data} now={Date.parse(response.serverTime)} />);
+  render(<Status work={response.work.data} pulls={pulls} now={Date.parse(response.serverTime)} />);
   expect(screen.getByText(/from pull requests only, tasks not configured/)).toBeTruthy();
   const meta = screen.getByRole("region", { name: "Stewards" }).querySelector(".ui-row-meta");
   expect([...(meta?.children ?? [])].map((item) => item.textContent)).toEqual([
     "tasks not configured",
-    "1 waiting for you",
+    "2 waiting for you",
     "1 open PR",
     "1 running spore",
   ]);
   expect(region("Unassigned").getByText("Tasks not configured")).toBeTruthy();
 });
 test("an empty owner says nothing open and unused groups are hidden", async () => {
-  const response = await fixtureClient("empty").work(new AbortController().signal);
+  const client = fixtureClient("empty");
+  const [response, pulls] = await Promise.all([
+    client.work(new AbortController().signal),
+    client.pulls(new AbortController().signal),
+  ]);
   if (!response.work.ok) throw new Error("missing fixture");
-  render(<Status work={response.work.data} now={Date.parse(response.serverTime)} />);
+  render(<Status work={response.work.data} pulls={pulls} now={Date.parse(response.serverTime)} />);
   expect(screen.getByText("Nothing open")).toBeTruthy();
   expect(region("Stewards").getByText("no open work")).toBeTruthy();
   expect(cardNames()).toEqual(["Stewards", "Unassigned", "Sources"]);
@@ -177,4 +203,68 @@ test("heads each named group with its own name and shows no age for a session no
   expect(cardNames()).toEqual(["Stewards", "Leads", "Monitors", "Other", "Unassigned", "Sources"]);
   const row = region("Monitors").getByRole("listitem");
   expect(row.querySelector(".ui-row-side")?.textContent).toBe("Not running");
+});
+
+test("Status headline matches the app-bar Todo badge with and without waitingForMaintainer", async () => {
+  for (const state of [
+    "todo-list",
+    "todo-list-partial",
+    "todo",
+    "unconfigured",
+    "todo-unread",
+  ] as const) {
+    render(<AppScreen client={fixtureClient(state)} view="status" localNow={0} />);
+    await act(async () => {});
+    const tabText = screen.getByRole("link", { name: /^Todo/ }).textContent;
+    expect(tabText).toBe(`Todo${stat("Waiting for you")} waiting for you`);
+    cleanup();
+  }
+  render(<AppScreen client={fixtureClient("todo-list-empty")} view="status" localNow={0} />);
+  await act(async () => {});
+  expect(screen.getByRole("link", { name: /^Todo/ }).textContent).toBe("Todo");
+  expect(stat("Waiting for you")).toBe("0");
+});
+
+test("counts tasks on hold apart as on hold and never inside waiting for you", async () => {
+  const client = fixtureClient("todo-list");
+  const response = await client.work(new AbortController().signal);
+  if (!response.work.ok) throw new Error("missing fixture");
+  render(<Status work={response.work.data} now={Date.parse(response.serverTime)} />);
+  const meta = region("Stewards").getAllByRole("listitem")[0]?.querySelector(".ui-row-meta");
+  const chips = [...(meta?.children ?? [])].map((item) => item.textContent);
+  expect(chips).toContain("2 waiting for you");
+  expect(chips).toContain("1 on hold");
+  expect(region("Unassigned").getByText("2 waiting for you")).toBeTruthy();
+});
+
+test("counts tasks on hold apart when waitingForMaintainer is absent", async () => {
+  const client = fixtureClient("todo");
+  const [response, pulls] = await Promise.all([
+    client.work(new AbortController().signal),
+    client.pulls(new AbortController().signal),
+  ]);
+  if (!response.work.ok) throw new Error("missing fixture");
+  render(<Status work={response.work.data} pulls={pulls} now={Date.parse(response.serverTime)} />);
+  const meta = region("Stewards").getAllByRole("listitem")[0]?.querySelector(".ui-row-meta");
+  const chips = [...(meta?.children ?? [])].map((item) => item.textContent);
+  expect(chips).toContain("3 waiting for you");
+  expect(chips).toContain("1 on hold");
+  expect(region("Unassigned").getByText("2 waiting for you")).toBeTruthy();
+  expect(region("Unassigned").queryByText(/on hold/)).toBeNull();
+});
+
+test("keeps unknown owner waiting counts as — in partial waitingForMaintainer", async () => {
+  const client = fixtureClient("todo-list-partial");
+  const response = await client.work(new AbortController().signal);
+  if (!response.work.ok) throw new Error("missing fixture");
+  const work = response.work.data;
+  const [owner] = work.owners;
+  if (!owner) throw new Error("missing fixture");
+  work.owners = [{ ...owner, name: "example-quiet", tasks: [], pulls: [], workers: [] }];
+  render(<Status work={work} now={Date.parse(response.serverTime)} />);
+  expect(stat("Waiting for you")).toBe("8+");
+  const meta = region("Stewards").getByRole("listitem").querySelector(".ui-row-meta");
+  expect([...(meta?.children ?? [])].map((item) => item.textContent)).toContain(
+    "— waiting for you",
+  );
 });

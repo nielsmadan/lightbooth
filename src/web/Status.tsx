@@ -1,11 +1,19 @@
-import type { WorkSnapshot } from "../shared/api";
-import type { Client } from "./api";
+import type { PullsResponse, WorkResponse, WorkSnapshot } from "../shared/api";
 import { groupByOwnerGroup } from "./groups";
 import { Part } from "./Part";
 import { PullRow } from "./Pulls";
 import { PhasePill, phaseRail, plural, sentence } from "./pills";
 import { Banner, Loading, nowOf, useReportFreshness } from "./shell";
 import { ago, unixIso } from "./time";
+import {
+  knownText,
+  selectList,
+  selectTodo,
+  type Tally,
+  type Todo,
+  tallyText,
+  type WaitingList,
+} from "./todo";
 import {
   Card,
   CardColumn,
@@ -22,13 +30,13 @@ import {
   Subsection,
   type Tone,
 } from "./ui";
-import { usePoll } from "./usePoll";
+import type { PollState } from "./usePoll";
 
 const age = (at: number | null, now: number) =>
   at === null || !Number.isFinite(at) || Math.abs(at) > 8640000000000 ? "—" : ago(unixIso(at), now);
 type Owner = WorkSnapshot["owners"][number];
 type Task = Owner["tasks"][number];
-type CountKey = "forMaintainer" | "inProgress" | "blocked";
+type CountKey = "inProgress" | "blocked";
 
 const total = (work: WorkSnapshot, key: CountKey): number | null => {
   const counts = [
@@ -39,7 +47,66 @@ const total = (work: WorkSnapshot, key: CountKey): number | null => {
     ? null
     : counts.reduce<number>((sum, value) => sum + (value ?? 0), 0);
 };
-export const totalWaiting = (work: WorkSnapshot): number | null => total(work, "forMaintainer");
+export function totalWaiting(
+  work: WorkSnapshot,
+  pulls: PullsResponse | null = null,
+): number | null {
+  const workResponse: WorkResponse = {
+    serverTime: "",
+    work: { ok: true, data: work, fetchedAt: "", warnings: [], stale: null },
+  };
+  const list = selectList(workResponse);
+  const tally = list ? list.total : selectTodo(pulls, workResponse).total;
+  return tally.count === 0 && !tally.complete ? null : tally.count;
+}
+
+function ownerWaiting(
+  owner: Owner,
+  list: WaitingList | null,
+  todo: Todo | null,
+): { waiting: Tally; onHold: number } {
+  if (list) {
+    const items = list.items.filter(({ item }) => item.owner === owner.name);
+    return {
+      waiting: {
+        count: items.filter(({ onHold }) => !onHold).length,
+        complete: list.total.complete,
+      },
+      onHold: items.filter(({ onHold }) => onHold).length,
+    };
+  }
+  const openTasks = todo?.tasks.open.filter((t) => t.owner === owner.name).length ?? 0;
+  const onHold = todo?.tasks.onHold.filter((t) => t.owner === owner.name).length ?? 0;
+  const openPulls = todo?.pulls.rows.filter(({ pull }) => pull.agent === owner.name).length ?? 0;
+  const complete =
+    (todo?.tasks.complete ?? false) &&
+    (todo?.pulls.complete ?? false) &&
+    owner.counts.forMaintainer !== null;
+  return { waiting: { count: openTasks + openPulls, complete }, onHold };
+}
+
+function unownedWaiting(
+  work: WorkSnapshot,
+  list: WaitingList | null,
+  todo: Todo | null,
+): { waiting: Tally; onHold: number } {
+  if (list) {
+    const items = list.items.filter(({ item }) => item.kind === "task" && item.owner === null);
+    return {
+      waiting: {
+        count: items.filter(({ onHold }) => !onHold).length,
+        complete: list.total.complete,
+      },
+      onHold: items.filter(({ onHold }) => onHold).length,
+    };
+  }
+  const openTasks = todo?.tasks.open.filter((t) => t.owner === null).length ?? 0;
+  const onHold = todo?.tasks.onHold.filter((t) => t.owner === null).length ?? 0;
+  const loose = work.unowned.tasks.filter((task) => task.forMaintainer).length;
+  const unlisted = Math.max(0, (work.unowned.counts.forMaintainer ?? 0) - loose);
+  const complete = (todo?.tasks.complete ?? false) && work.unowned.counts.forMaintainer !== null;
+  return { waiting: { count: openTasks + unlisted, complete }, onHold };
+}
 
 const TASK_STATUS: Partial<Record<string, string>> = {
   unconfigured: "Tasks not configured",
@@ -55,14 +122,20 @@ const TASK_ICONS: Partial<Record<string, IconName>> = {
 };
 
 function TaskRow({ task, now, threshold }: { task: Task; now: number; threshold: number | null }) {
+  const held = task.phase === "blocked";
+  const waiting = task.forMaintainer && !held;
   return (
     <Row
       icon="task"
-      tone={task.forMaintainer ? "attention" : task.state === "blocked" ? "warn" : undefined}
+      tone={waiting ? "attention" : task.state === "blocked" || held ? "warn" : undefined}
       title={task.title}
       pill={
-        task.forMaintainer ? (
+        waiting ? (
           waitingPill
+        ) : task.forMaintainer && held ? (
+          <Pill tone="warn" icon="pause">
+            On hold
+          </Pill>
         ) : (
           <Pill
             tone={task.state === "blocked" ? "warn" : "neutral"}
@@ -111,27 +184,49 @@ function Tasks({
 type CountLook = readonly [IconName, Exclude<Tone, "neutral">?];
 type CountItem = { text: string; look: CountLook };
 
-function countItems(counts: Owner["counts"], taskStatus: string): CountItem[] {
+function countItems(
+  counts: Owner["counts"],
+  taskStatus: string,
+  waiting: Tally,
+  onHold: number,
+): CountItem[] {
   const taskNote = TASK_STATUS[taskStatus];
-  const items: (readonly [number | null, string, string, CountLook])[] = [
-    ...(taskNote
-      ? []
-      : ([
-          [counts.inProgress, "in progress", "in progress", ["play", "info"]],
-          [counts.blocked, "blocked", "blocked", ["pause", "warn"]],
-        ] as const)),
-    [counts.forMaintainer, "waiting for you", "waiting for you", ["bell", "attention"]],
+  const before: (readonly [number | null, string, string, CountLook])[] = taskNote
+    ? []
+    : [
+        [counts.inProgress, "in progress", "in progress", ["play", "info"]],
+        [counts.blocked, "blocked", "blocked", ["pause", "warn"]],
+      ];
+  const after: (readonly [number | null, string, string, CountLook])[] = [
     [counts.pulls, "open PR", "open PRs", ["pull"]],
     [counts.workers, "running spore", "running spores", ["session", "ok"]],
   ];
+  const waitingItem: CountItem[] =
+    waiting.count === 0 && waiting.complete
+      ? []
+      : [
+          {
+            text: `${tallyText(waiting)} waiting for you`,
+            look: waiting.count > 0 ? (["bell", "attention"] as const) : (["bell"] as const),
+          },
+        ];
+  const holdItem: CountItem[] =
+    onHold > 0 ? [{ text: `${onHold} on hold`, look: ["pause"] as const }] : [];
+  const toChip = ([value, one, many, [icon, tone]]: readonly [
+    number | null,
+    string,
+    string,
+    CountLook,
+  ]): CountItem => ({
+    text: plural(value, one, many),
+    look: [icon, value === null ? undefined : tone] as const,
+  });
   return [
     ...(taskNote ? [{ text: taskNote.toLowerCase(), look: ["alert"] as const }] : []),
-    ...items
-      .filter(([value]) => value !== 0)
-      .map(([value, one, many, [icon, tone]]) => ({
-        text: plural(value, one, many),
-        look: [icon, value === null ? undefined : tone] as const,
-      })),
+    ...before.filter(([value]) => value !== 0).map(toChip),
+    ...waitingItem,
+    ...holdItem,
+    ...after.filter(([value]) => value !== 0).map(toChip),
     ...(counts.stale ? [{ text: `${counts.stale} stale`, look: ["wait", "warn"] as const }] : []),
   ];
 }
@@ -149,14 +244,16 @@ function OwnerDetails({
   now,
   threshold,
   taskStatus,
+  itemCount,
 }: {
   owner: Owner;
   maintainer: string | null;
   now: number;
   threshold: number | null;
   taskStatus: string;
+  itemCount: number;
 }) {
-  const complete = taskStatus === "ok" && countItems(owner.counts, taskStatus).length === 0;
+  const complete = taskStatus === "ok" && itemCount === 0;
   const empty = owner.tasks.length + owner.pulls.length + owner.workers.length === 0;
   return (
     <>
@@ -217,19 +314,23 @@ function OwnerRow({
   now,
   threshold,
   taskStatus,
+  waiting,
+  onHold,
 }: {
   owner: Owner;
   maintainer: string | null;
   now: number;
   threshold: number | null;
   taskStatus: string;
+  waiting: Tally;
+  onHold: number;
 }) {
   const { session, counts } = owner;
-  const items = countItems(counts, taskStatus);
+  const items = countItems(counts, taskStatus, waiting, onHold);
   return (
     <Row
       icon="fleet"
-      tone={counts.forMaintainer ? "attention" : phaseRail(session?.state)}
+      tone={waiting.count > 0 ? "attention" : phaseRail(session?.state)}
       title={owner.name}
       pill={
         session ? <PhasePill phase={session.state} /> : <Pill icon="unknown">Session unknown</Pill>
@@ -247,6 +348,7 @@ function OwnerRow({
           now={now}
           threshold={threshold}
           taskStatus={taskStatus}
+          itemCount={items.length}
         />
       }
     />
@@ -257,17 +359,21 @@ function Unassigned({
   work,
   now,
   taskStatus,
+  waiting,
+  onHold,
 }: {
   work: WorkSnapshot;
   now: number;
   taskStatus: string;
+  waiting: Tally;
+  onHold: number;
 }) {
   const { count, counts, tasks } = work.unowned;
   if (taskStatus !== "ok") {
     return <EmptyState tick={false}>{TASK_STATUS[taskStatus] ?? `Tasks ${taskStatus}`}</EmptyState>;
   }
   if (count === 0) return <EmptyState>No unassigned tasks</EmptyState>;
-  const items = countItems({ ...counts, pulls: 0, workers: 0 }, taskStatus);
+  const items = countItems({ ...counts, pulls: 0, workers: 0 }, taskStatus, waiting, onHold);
   return (
     <>
       <ChipList>
@@ -321,16 +427,31 @@ function Sources({ sources, now }: { sources: WorkSnapshot["sources"]; now: numb
 
 export function Status({
   work,
+  pulls = null,
   now,
   maintainer = null,
 }: {
   work: WorkSnapshot;
+  pulls?: PullsResponse | null;
   now: number;
   maintainer?: string | null;
 }) {
-  const waiting = totalWaiting(work);
+  const workResponse: WorkResponse = {
+    serverTime: "",
+    work: { ok: true, data: work, fetchedAt: "", warnings: [], stale: null },
+  };
+  const list = selectList(workResponse);
+  const todo = list ? null : selectTodo(pulls, workResponse);
+  const waitingTotal = list ? list.total : selectTodo(pulls, workResponse).total;
+  const heldTotal = list
+    ? list.items.filter(({ onHold }) => onHold).length
+    : selectTodo(pulls, workResponse).tasks.onHold.length;
   const blocked = total(work, "blocked");
   const taskStatus = work.sources.tasks?.status ?? "unreadable";
+  const unowned = unownedWaiting(work, list, todo);
+  const byOwner = new Map(
+    work.owners.map((owner) => [owner.name, ownerWaiting(owner, list, todo)]),
+  );
   return (
     <>
       <PageHeader
@@ -339,14 +460,14 @@ export function Status({
         domain="tasks"
         summary={`Open work of ${plural(work.owners.length, "owner")}${
           taskStatus === "unconfigured" ? ", from pull requests only, tasks not configured" : ""
-        }`}
+        }${heldTotal > 0 ? `, ${heldTotal} on hold` : ""}`}
         stats={
           <>
             <Stat
               icon="bell"
-              value={waiting}
+              value={knownText(waitingTotal)}
               label="Waiting for you"
-              tone={waiting ? "attention" : undefined}
+              tone={waitingTotal.count > 0 ? "attention" : undefined}
               unknownHint="Some counts could not be read"
             />
             <Stat icon="play" value={total(work, "inProgress")} label="In progress" />
@@ -373,19 +494,27 @@ export function Status({
                 {group.items
                   .toSorted(
                     (a, b) =>
-                      Number((b.counts.forMaintainer ?? 0) > 0) -
-                      Number((a.counts.forMaintainer ?? 0) > 0),
+                      Number((byOwner.get(b.name)?.waiting.count ?? 0) > 0) -
+                      Number((byOwner.get(a.name)?.waiting.count ?? 0) > 0),
                   )
-                  .map((owner) => (
-                    <OwnerRow
-                      key={owner.name}
-                      owner={owner}
-                      maintainer={maintainer}
-                      now={now}
-                      threshold={work.staleAfterDays}
-                      taskStatus={taskStatus}
-                    />
-                  ))}
+                  .map((owner) => {
+                    const ownerCounts = byOwner.get(owner.name) ?? {
+                      waiting: { count: 0, complete: true },
+                      onHold: 0,
+                    };
+                    return (
+                      <OwnerRow
+                        key={owner.name}
+                        owner={owner}
+                        maintainer={maintainer}
+                        now={now}
+                        threshold={work.staleAfterDays}
+                        taskStatus={taskStatus}
+                        waiting={ownerCounts.waiting}
+                        onHold={ownerCounts.onHold}
+                      />
+                    );
+                  })}
               </RowList>
             </Card>
           ))}
@@ -397,7 +526,13 @@ export function Status({
             domain="tasks"
             count={taskStatus === "ok" ? work.unowned.count : undefined}
           >
-            <Unassigned work={work} now={now} taskStatus={taskStatus} />
+            <Unassigned
+              work={work}
+              now={now}
+              taskStatus={taskStatus}
+              waiting={unowned.waiting}
+              onHold={unowned.onHold}
+            />
           </Card>
           <Card title="Sources" icon="sources">
             <Sources sources={work.sources} now={now} />
@@ -409,22 +544,32 @@ export function Status({
 }
 
 export function StatusView({
-  client,
+  pulls,
+  work,
   localNow,
   maintainer,
 }: {
-  client: Client;
+  pulls: PollState<PullsResponse>;
+  work: PollState<WorkResponse>;
   localNow: number;
   maintainer: string | null;
 }) {
-  const work = usePoll(client.work, 30_000, 45_000);
-  useReportFreshness(30_000, work);
+  const list = selectList(work.data ?? null);
+  const polls = list ? [work] : [pulls, work];
+  useReportFreshness(30_000, ...polls);
   return (
     <>
-      <Banner errors={[work]} localNow={localNow} />
+      <Banner errors={polls} localNow={localNow} />
       {work.data?.work.ok ? (
         <Part part={work.data.work} now={nowOf(work, localNow)}>
-          {(data) => <Status work={data} now={nowOf(work, localNow)} maintainer={maintainer} />}
+          {(data) => (
+            <Status
+              work={data}
+              pulls={pulls.data}
+              now={nowOf(work, localNow)}
+              maintainer={maintainer}
+            />
+          )}
         </Part>
       ) : (
         <>

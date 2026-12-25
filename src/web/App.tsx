@@ -164,7 +164,7 @@ export function AppScreen({
         {view === "todo" ? (
           <TodoView pulls={pulls} work={work} localNow={localNow} />
         ) : view === "status" ? (
-          <StatusView client={client} localNow={localNow} maintainer={maintainer} />
+          <StatusView pulls={pulls} work={work} localNow={localNow} maintainer={maintainer} />
         ) : view === "usage" ? (
           <UsageView usage={usage} limits={limits} localNow={localNow} />
         ) : view === "prs" ? (
