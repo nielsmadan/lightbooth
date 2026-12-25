@@ -14,4 +14,5 @@ export const CommandUnavailable: Story = { args: { state: "error" } };
 export const SourcesUnavailable: Story = { args: { state: "partial" } };
 export const LongContent: Story = { args: { state: "long" } };
 
+export const SnoozedTask: Story = { args: { state: "todo-list-snooze" } };
 export const TasksUnconfigured: Story = { args: { state: "unconfigured" } };

@@ -53,6 +53,7 @@ import {
   Unknown,
 } from "./ui";
 import { type PollState, usePoll } from "./usePoll";
+import type { WaitingControls } from "./waitingControls";
 
 const HOME_MS = 30_000;
 
@@ -170,10 +171,12 @@ function ListedCard({
   list,
   work,
   localNow,
+  controls,
 }: {
   list: WaitingList;
   work: PollState<WorkResponse>;
   localNow: number;
+  controls: WaitingControls | null;
 }) {
   const items = oldestListed(list);
   const held = list.items.filter(({ onHold }) => onHold).length;
@@ -184,7 +187,9 @@ function ListedCard({
       </Polled>
       <ListGap list={list} />
       <WaitingBody total={list.total} held={held} />
-      {items.length > 0 ? <RowList>{listItems(items, nowOf(work, localNow))}</RowList> : null}
+      {items.length > 0 ? (
+        <RowList>{listItems(items, nowOf(work, localNow), controls)}</RowList>
+      ) : null}
     </WaitingFrame>
   );
 }
@@ -433,6 +438,7 @@ export function HomeView({
   work,
   usage,
   limits,
+  controls,
 }: {
   client: Client;
   localNow: number;
@@ -440,6 +446,7 @@ export function HomeView({
   work: PollState<WorkResponse>;
   usage: PollState<UsageResponse>;
   limits: PollState<LimitsResponse>;
+  controls: WaitingControls | null;
 }) {
   const fleet = usePoll(client.fleet, HOME_MS);
   const clock = usePoll(client.clock, HOME_MS);
@@ -506,7 +513,7 @@ export function HomeView({
       />
       <CardGrid aside>
         {list ? (
-          <ListedCard list={list} work={work} localNow={localNow} />
+          <ListedCard list={list} work={work} localNow={localNow} controls={controls} />
         ) : (
           <WaitingCard pulls={pulls} work={work} todo={todo} localNow={localNow} />
         )}

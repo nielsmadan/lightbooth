@@ -1,10 +1,14 @@
-import { useEffect, useRef, useState } from "react";
-import { createPoller } from "./poller";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { createPoller, type Poller } from "./poller";
 
 export interface PollState<T> {
   data: T | null;
   error: unknown;
   receivedAt: number | null;
+}
+
+export interface Poll<T> extends PollState<T> {
+  refresh: () => void;
 }
 
 const browser = {
@@ -21,10 +25,11 @@ export function usePoll<T>(
   fetcher: (signal: AbortSignal) => Promise<T>,
   intervalMs: number,
   timeoutMs?: number,
-): PollState<T> {
+): Poll<T> {
   const [state, setState] = useState<PollState<T>>({ data: null, error: null, receivedAt: null });
   const fetcherRef = useRef(fetcher);
   fetcherRef.current = fetcher;
+  const pollerRef = useRef<Poller>(null);
 
   useEffect(() => {
     const poller = createPoller<T>(
@@ -37,6 +42,7 @@ export function usePoll<T>(
       },
       timeoutMs,
     );
+    pollerRef.current = poller;
     const onVisibility = () => poller.visibilityChanged();
     document.addEventListener("visibilitychange", onVisibility);
     poller.start();
@@ -46,5 +52,6 @@ export function usePoll<T>(
     };
   }, [intervalMs, timeoutMs]);
 
-  return state;
+  const refresh = useCallback(() => pollerRef.current?.refresh(), []);
+  return { ...state, refresh };
 }

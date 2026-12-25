@@ -20,3 +20,5 @@ export const Loading: Story = { args: { state: "loading" } };
 export const SingleList: Story = { args: { state: "todo-list" } };
 export const SingleListPartial: Story = { args: { state: "todo-list-partial" } };
 export const SingleListEmpty: Story = { args: { state: "todo-list-empty" } };
+export const Snoozed: Story = { args: { state: "todo-list-snooze" } };
+export const SnoozeNotOffered: Story = { args: { state: "todo-list" } };

@@ -146,6 +146,22 @@ describe("createPoller", () => {
     expect(env.requests).toHaveLength(2);
   });
 
+  test("refresh fetches at once, drops the request under way and restarts the interval", async () => {
+    const { env, poller, advance, settle } = harness(1000);
+    poller.start();
+    poller.refresh();
+    expect(env.requests).toHaveLength(2);
+    expect(env.requests[0]?.signal.aborted).toBe(true);
+    await settle(0, { ok: "old" });
+    await settle(1, { ok: "new" });
+    expect(env.data.map(({ data }) => data)).toEqual(["new"]);
+    await advance(1000);
+    expect(env.requests).toHaveLength(3);
+    poller.stop();
+    poller.refresh();
+    expect(env.requests).toHaveLength(3);
+  });
+
   test("a new run aborts the previous request", () => {
     const { env, poller, setHidden } = harness(1000);
     poller.start();

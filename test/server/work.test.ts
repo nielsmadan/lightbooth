@@ -145,6 +145,7 @@ test("keeps the order, unknown kinds and missing values of the waiting list", ()
         reason: null,
       },
     ],
+    snoozed: null,
   });
   expect(parsed.warnings).toEqual([]);
 });
@@ -159,4 +160,40 @@ test("reads a malformed waiting list as absent with a warning", () => {
   const parsed = parseWork({ ...input(), waiting_for_maintainer: { items: "none" } });
   expect(parsed.waitingForMaintainer).toBeNull();
   expect(parsed.warnings).toEqual(["waiting_for_maintainer unreadable"]);
+});
+
+const snoozedItem = {
+  ...waitingItem,
+  key: "P-14",
+  until: "2026-01-02T08:00:00Z",
+  snoozed_at: "2026-01-01T12:00:00Z",
+};
+
+test("reads the snoozed items beside the waiting ones", () => {
+  const { snoozed_at: _snoozedAt, ...rest } = snoozedItem;
+  expect(
+    parseWork(waiting([waitingItem], { snoozed: [snoozedItem] })).waitingForMaintainer,
+  ).toEqual({
+    complete: true,
+    problems: [],
+    items: [waitingItem],
+    snoozed: [rest],
+  });
+});
+
+test("an empty snoozed list differs from a missing one", () => {
+  const snoozedOf = (rest: object) =>
+    parseWork(waiting([], rest)).waitingForMaintainer?.snoozed ?? null;
+  expect(snoozedOf({ snoozed: [] })).toEqual([]);
+  expect(snoozedOf({})).toBeNull();
+});
+
+test.each([
+  ["one malformed entry", [{ key: "P-15" }, snoozedItem], 1, ": 1 slimemold records skipped"],
+  ["a list that is no list", "none", undefined, " unreadable"],
+])("keeps the waiting items with %s", (_name, snoozed, kept, warning) => {
+  const parsed = parseWork(waiting([waitingItem], { snoozed }));
+  expect(parsed.waitingForMaintainer).toMatchObject({ complete: false, items: [waitingItem] });
+  expect(parsed.waitingForMaintainer?.snoozed?.length).toBe(kept);
+  expect(parsed.warnings).toEqual([`waiting_for_maintainer.snoozed${warning}`]);
 });

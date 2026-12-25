@@ -1,6 +1,7 @@
 import { readFile, realpath, stat } from "node:fs/promises";
 import { extname, resolve, sep } from "node:path";
 import type { Handler } from "hono";
+import { PAGE_TOKEN_META } from "../shared/api";
 import { errorResponse } from "./http";
 
 export const CONTENT_TYPES: Record<string, string> = {
@@ -44,11 +45,31 @@ async function servedFile(webRoot: string, rawPath: string): Promise<string | nu
   return info?.isFile() ? path : null;
 }
 
-export function staticFiles(webRoot: string | null): Handler {
+function withPageToken(html: string, token: string): string {
+  if (!html.includes("</head>")) throw new Error("index.html has no </head> for the page token");
+  return html.replace("</head>", `<meta name="${PAGE_TOKEN_META}" content="${token}" /></head>`);
+}
+
+// The page holds the token, so another site must not be able to frame it and lure a click.
+const TOKEN_PAGE_HEADERS = {
+  "Content-Type": "text/html; charset=utf-8",
+  "Cache-Control": "no-store",
+  "Content-Security-Policy": "frame-ancestors 'none'",
+  "X-Frame-Options": "DENY",
+};
+
+export function staticFiles(webRoot: string | null, pageToken: string | null = null): Handler {
   return async (c) => {
     if (webRoot === null) return errorResponse(c, 404, "not found");
     const path = await servedFile(webRoot, new URL(c.req.url).pathname);
     if (path === null) return errorResponse(c, 404, "not found");
+    if (pageToken !== null && path === resolve(webRoot, "index.html")) {
+      return c.body(
+        withPageToken(await readFile(path, "utf8"), pageToken),
+        200,
+        TOKEN_PAGE_HEADERS,
+      );
+    }
     const hashed = isInside(resolve(webRoot, "assets"), path);
     return c.body(new Uint8Array(await readFile(path)), 200, {
       "Content-Type": CONTENT_TYPES[extname(path)] ?? "application/octet-stream",

@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import { type PeerAddress, requireAccess } from "./auth";
 import type { Config } from "./config";
+import { type ControlDeps, waitingControls } from "./controls";
 import { createFeeds, type FeedDeps } from "./feeds";
 import { errorResponse } from "./http";
 import {
@@ -18,7 +19,7 @@ import {
 import { isLogCursor } from "./sources/slimemold";
 import { staticFiles } from "./static";
 
-export interface AppDeps extends FeedDeps {
+export interface AppDeps extends FeedDeps, ControlDeps {
   config: Config;
   peerAddress: PeerAddress;
   webRoot: string | null;
@@ -52,8 +53,9 @@ export function createApp(deps: AppDeps): Hono {
     const body = await clockTraceResponse(feeds, c.req.param("id"), now);
     return body === null ? errorResponse(c, 404, "trigger not found") : c.json(body);
   });
+  if (config.controls.enabled) app.route("/api/waiting", waitingControls(feeds.waiting, deps));
   app.all("/api/*", (c) => errorResponse(c, 404, "not found"));
-  app.get("*", staticFiles(deps.webRoot));
+  app.get("*", staticFiles(deps.webRoot, config.controls.enabled ? deps.pageToken : null));
   app.notFound((c) => errorResponse(c, 404, "not found"));
   app.onError((error, c) => {
     log(`request failed: ${c.req.method} ${c.req.path}: ${error.message}`);

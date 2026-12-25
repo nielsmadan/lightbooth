@@ -268,3 +268,28 @@ test("keeps unknown owner waiting counts as — in partial waitingForMaintainer"
     "— waiting for you",
   );
 });
+
+test("a snoozed task says so and no longer that it waits for you", async () => {
+  render(<AppScreen client={fixtureClient("todo-list-snooze")} view="status" localNow={0} />);
+  await act(async () => {});
+  const pill = (title: string) =>
+    region("Unassigned").getByText(title).closest("li")?.querySelector(".ui-pill")?.textContent;
+  expect(pill("Example decision that can wait")).toBe("Snoozed");
+  expect(pill("Example ready task")).toBe("Waiting for you");
+});
+
+test("a snoozed key says nothing about a task that no longer waits for you", async () => {
+  const client = fixtureClient("todo-list-snooze");
+  const response = await client.work(new AbortController().signal);
+  if (!response.work.ok) throw new Error("missing fixture");
+  const { unowned, ...work } = response.work.data;
+  const tasks = unowned.tasks.map((task) => ({ ...task, forMaintainer: false, state: "doing" }));
+  render(
+    <Status
+      work={{ ...work, unowned: { ...unowned, tasks } }}
+      now={Date.parse(response.serverTime)}
+    />,
+  );
+  const row = region("Unassigned").getByText("Example decision that can wait").closest("li");
+  expect(row?.querySelector(".ui-pill")?.textContent).toBe("Doing");
+});

@@ -1,5 +1,14 @@
 import { describe, expect, test } from "vitest";
-import { ago, clockTime, duration, serverNow, unixAgo, unixIso, until } from "../../src/web/time";
+import {
+  ago,
+  clockTime,
+  dayTime,
+  duration,
+  serverNow,
+  unixAgo,
+  unixIso,
+  until,
+} from "../../src/web/time";
 
 describe("time", () => {
   test("serverNow adds local elapsed time to the server time", () => {
@@ -30,6 +39,17 @@ describe("time", () => {
 describe("clockTime", () => {
   test("formats in the given locale and time zone", () => {
     expect(clockTime("2026-03-05T13:07:00Z", "en-US", "UTC")).toBe("Mar 5, 01:07 PM");
+  });
+});
+
+describe("dayTime", () => {
+  const now = Date.parse("2026-01-01T12:00:00Z");
+  test.each([
+    ["2026-01-02T09:00:00Z", "Fri 09:00 AM"],
+    ["2026-01-08T12:00:00Z", "Jan 8, 12:00 PM"],
+    ["not a time", "an unknown time"],
+  ])("shows %s as %s", (iso, text) => {
+    expect(dayTime(iso, now, "en-US", "UTC")).toBe(text);
   });
 });
 

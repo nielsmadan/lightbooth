@@ -217,7 +217,7 @@ export const Clamp: Story = {
 export const Row: Story = {
   render: () => (
     <Page>
-      <CardBox title="Rows" icon="todo" count={4}>
+      <CardBox title="Rows" icon="todo" count={5}>
         <RowList>
           <RowItem
             icon="pull"
@@ -247,6 +247,18 @@ export const Row: Story = {
             meta={["example-repo", "#2"]}
           />
           <RowItem title="Title only" />
+          <RowItem
+            icon="task"
+            title="With an action"
+            age="3 h ago"
+            action={
+              <button type="button" className="ui-action">
+                <IconGlyph name="snooze" size={14} />
+                Example action
+              </button>
+            }
+            meta={["EX-1", "alpha"]}
+          />
           <RowItem
             icon="fleet"
             tone="ok"

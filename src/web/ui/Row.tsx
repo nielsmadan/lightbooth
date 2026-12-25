@@ -14,6 +14,7 @@ interface RowProps {
   linkLabel?: string;
   pill?: ReactNode;
   age?: ReactNode;
+  action?: ReactNode;
   meta?: ReactNode[];
   extra?: ReactNode;
   details?: ReactNode;
@@ -79,6 +80,7 @@ export function Row({
   linkLabel,
   pill,
   age,
+  action,
   meta = [],
   extra,
   details,
@@ -100,10 +102,11 @@ export function Row({
               title
             )}
           </span>
-          {present(pill) || present(age) ? (
+          {present(pill) || present(age) || present(action) ? (
             <span className="ui-row-side">
               {pill}
               {present(age) ? <span className="ui-row-age">{age}</span> : null}
+              {action}
             </span>
           ) : null}
         </div>

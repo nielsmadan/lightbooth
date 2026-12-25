@@ -14,6 +14,7 @@ export interface PollerDeps<T> {
 export interface Poller {
   start(): void;
   visibilityChanged(): void;
+  refresh(): void;
   stop(): void;
 }
 
@@ -80,6 +81,9 @@ export function createPoller<T>(
       const delay = delayOnVisible(intervalMs, lastOk, deps.now());
       if (delay === 0) void run();
       else schedule(delay);
+    },
+    refresh() {
+      if (!stopped) void run();
     },
     stop() {
       stopped = true;

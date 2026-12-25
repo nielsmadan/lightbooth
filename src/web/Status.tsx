@@ -121,9 +121,19 @@ const TASK_ICONS: Partial<Record<string, IconName>> = {
   ready: "check",
 };
 
-function TaskRow({ task, now, threshold }: { task: Task; now: number; threshold: number | null }) {
+function TaskRow({
+  task,
+  now,
+  threshold,
+  snoozed,
+}: {
+  task: Task;
+  now: number;
+  threshold: number | null;
+  snoozed: boolean;
+}) {
   const held = task.phase === "blocked";
-  const waiting = task.forMaintainer && !held;
+  const waiting = task.forMaintainer && !held && !snoozed;
   return (
     <Row
       icon="task"
@@ -132,6 +142,8 @@ function TaskRow({ task, now, threshold }: { task: Task; now: number; threshold:
       pill={
         waiting ? (
           waitingPill
+        ) : snoozed ? (
+          <Pill icon="snooze">Snoozed</Pill>
         ) : task.forMaintainer && held ? (
           <Pill tone="warn" icon="pause">
             On hold
@@ -166,16 +178,24 @@ function Tasks({
   tasks,
   now,
   threshold,
+  snoozed,
 }: {
   tasks: Task[];
   now: number;
   threshold: number | null;
+  snoozed: ReadonlySet<string>;
 }) {
   return (
     <RowList limit={Math.max(10, tasks.findLastIndex((task) => task.forMaintainer) + 1)}>
       {tasks.map((task, index) => (
-        // biome-ignore lint/suspicious/noArrayIndexKey: task display keys are not unique
-        <TaskRow key={index} task={task} now={now} threshold={threshold} />
+        <TaskRow
+          // biome-ignore lint/suspicious/noArrayIndexKey: task display keys are not unique
+          key={index}
+          task={task}
+          now={now}
+          threshold={threshold}
+          snoozed={task.forMaintainer && snoozed.has(task.key)}
+        />
       ))}
     </RowList>
   );
@@ -245,6 +265,7 @@ function OwnerDetails({
   threshold,
   taskStatus,
   itemCount,
+  snoozed,
 }: {
   owner: Owner;
   maintainer: string | null;
@@ -252,6 +273,7 @@ function OwnerDetails({
   threshold: number | null;
   taskStatus: string;
   itemCount: number;
+  snoozed: ReadonlySet<string>;
 }) {
   const complete = taskStatus === "ok" && itemCount === 0;
   const empty = owner.tasks.length + owner.pulls.length + owner.workers.length === 0;
@@ -260,7 +282,7 @@ function OwnerDetails({
       {owner.session?.title ? <span>{owner.session.title}</span> : null}
       {owner.tasks.length ? (
         <Subsection title="Tasks" icon="task" count={owner.tasks.length}>
-          <Tasks tasks={owner.tasks} now={now} threshold={threshold} />
+          <Tasks tasks={owner.tasks} now={now} threshold={threshold} snoozed={snoozed} />
         </Subsection>
       ) : null}
       {owner.pulls.length ? (
@@ -316,6 +338,7 @@ function OwnerRow({
   taskStatus,
   waiting,
   onHold,
+  snoozed,
 }: {
   owner: Owner;
   maintainer: string | null;
@@ -324,6 +347,7 @@ function OwnerRow({
   taskStatus: string;
   waiting: Tally;
   onHold: number;
+  snoozed: ReadonlySet<string>;
 }) {
   const { session, counts } = owner;
   const items = countItems(counts, taskStatus, waiting, onHold);
@@ -349,6 +373,7 @@ function OwnerRow({
           threshold={threshold}
           taskStatus={taskStatus}
           itemCount={items.length}
+          snoozed={snoozed}
         />
       }
     />
@@ -361,12 +386,14 @@ function Unassigned({
   taskStatus,
   waiting,
   onHold,
+  snoozed,
 }: {
   work: WorkSnapshot;
   now: number;
   taskStatus: string;
   waiting: Tally;
   onHold: number;
+  snoozed: ReadonlySet<string>;
 }) {
   const { count, counts, tasks } = work.unowned;
   if (taskStatus !== "ok") {
@@ -384,7 +411,9 @@ function Unassigned({
           showing {tasks.length} of {count ?? "—"}
         </span>
       ) : null}
-      {tasks.length ? <Tasks tasks={tasks} now={now} threshold={work.staleAfterDays} /> : null}
+      {tasks.length ? (
+        <Tasks tasks={tasks} now={now} threshold={work.staleAfterDays} snoozed={snoozed} />
+      ) : null}
     </>
   );
 }
@@ -441,6 +470,9 @@ export function Status({
     work: { ok: true, data: work, fetchedAt: "", warnings: [], stale: null },
   };
   const list = selectList(workResponse);
+  const snoozed = new Set(
+    list?.snoozed?.filter(({ kind }) => kind === "task").map(({ key }) => key),
+  );
   const todo = list ? null : selectTodo(pulls, workResponse);
   const waitingTotal = list ? list.total : selectTodo(pulls, workResponse).total;
   const heldTotal = list
@@ -512,6 +544,7 @@ export function Status({
                         taskStatus={taskStatus}
                         waiting={ownerCounts.waiting}
                         onHold={ownerCounts.onHold}
+                        snoozed={snoozed}
                       />
                     );
                   })}
@@ -532,6 +565,7 @@ export function Status({
               taskStatus={taskStatus}
               waiting={unowned.waiting}
               onHold={unowned.onHold}
+              snoozed={snoozed}
             />
           </Card>
           <Card title="Sources" icon="sources">

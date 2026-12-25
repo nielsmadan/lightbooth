@@ -13,11 +13,11 @@ export function fixture(name: string): unknown {
 
 export const ok = (stdout: string): RunResult => ({ exitCode: 0, stdout, stderr: "" });
 
-export function fakeRunner(respond: (req: RunRequest) => RunResult | Error) {
+export function fakeRunner(respond: (req: RunRequest) => RunResult | Error | Promise<RunResult>) {
   const calls: RunRequest[] = [];
   const runner: Runner = async (req) => {
     calls.push(req);
-    const result = respond(req);
+    const result = await respond(req);
     if (result instanceof Error) throw result;
     return result;
   };

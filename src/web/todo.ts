@@ -72,7 +72,15 @@ export function selectTodo(pulls: PullsResponse | null, work: WorkResponse | nul
 
 export type WaitingEntry = NonNullable<WorkSnapshot["waitingForMaintainer"]>["items"][number];
 export type ListedItem = { item: WaitingEntry; onHold: boolean };
-export type WaitingList = { items: ListedItem[]; problems: string[]; total: Tally };
+export type SnoozedEntry = NonNullable<
+  NonNullable<WorkSnapshot["waitingForMaintainer"]>["snoozed"]
+>[number];
+export type WaitingList = {
+  items: ListedItem[];
+  snoozed: SnoozedEntry[] | null;
+  problems: string[];
+  total: Tally;
+};
 export type ListGroup = { title: string; items: ListedItem[]; tally: Tally };
 
 export function selectList(work: WorkResponse | null): WaitingList | null {
@@ -91,6 +99,7 @@ export function selectList(work: WorkResponse | null): WaitingList | null {
   }));
   return {
     items,
+    snoozed: list.snoozed,
     problems: list.problems,
     total: { count: items.length, complete: list.complete },
   };

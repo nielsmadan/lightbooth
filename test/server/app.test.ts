@@ -100,6 +100,8 @@ function setup(appConfig = config) {
       return t;
     },
     webRoot: null,
+    pageToken: "example-token",
+    timeZone: "UTC",
     log: (line) => logs.push(line),
     homeDir,
   });

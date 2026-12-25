@@ -174,9 +174,9 @@ test("selects no list from a failed or older work source", async () => {
 });
 
 test("an incomplete empty list cannot say that nothing waits", () => {
-  expect(listSummary({ items: [], problems: [], total: { count: 0, complete: false } })).toBe(
-    "Part of the list can't be read.",
-  );
+  expect(
+    listSummary({ items: [], snoozed: null, problems: [], total: { count: 0, complete: false } }),
+  ).toBe("Part of the list can't be read.");
 });
 
 test.each([

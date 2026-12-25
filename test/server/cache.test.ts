@@ -9,7 +9,7 @@ import {
 function setup(loads: (() => Promise<string>)[]) {
   const clock = { t: 1_000 };
   let calls = 0;
-  const get = refreshingCache({
+  const { get, invalidate } = refreshingCache({
     ttlMs: 100,
     failureTtlMs: 50,
     revalidateWaitMs: 20,
@@ -21,7 +21,7 @@ function setup(loads: (() => Promise<string>)[]) {
       return load();
     },
   });
-  return { get, clock, calls: () => calls };
+  return { get, invalidate, clock, calls: () => calls };
 }
 
 const value = (v: string) => () => Promise.resolve(v);
@@ -155,6 +155,20 @@ describe("refreshingCache", () => {
     expect(reads.map((r) => r.ok && r.value)).toEqual(["a", "a", "a"]);
     expect(c.calls()).toBe(2);
     next.resolve("b");
+  });
+
+  test("changes during a load share the one reload queued behind it", async () => {
+    const running = deferred<string>();
+    const c = setup([() => running.promise, value("b"), value("c")]);
+    const reads = [c.get()];
+    c.invalidate();
+    reads.push(c.get());
+    c.invalidate();
+    reads.push(c.get());
+    running.resolve("a");
+    const values = (await Promise.all(reads)).map((read) => read.ok && read.value);
+    expect(values).toEqual(["a", "b", "b"]);
+    expect(c.calls()).toBe(2);
   });
 
   test("a refresh that fails within the wait budget returns the last good value, marked stale", async () => {

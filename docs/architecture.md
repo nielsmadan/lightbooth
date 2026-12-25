@@ -1,6 +1,6 @@
 # Architecture
 
-Lightbooth is one Node process that answers a few JSON routes under `/api` and serves a static React page. It holds no state of its own: every value is read from a fleet CLI, cached for seconds or minutes, and joined in memory.
+Lightbooth is one Node process that answers a few JSON routes under `/api` and serves a static React page. It holds no state of its own: every value is read from a fleet CLI, cached for seconds or minutes, and joined in memory. Lightbooth may put an item off or show it again, and nothing else; it never approves, merges, starts, ends or sends anything (see [Controls](#controls)).
 
 ## Stack
 
@@ -14,7 +14,7 @@ Lightbooth is one Node process that answers a few JSON routes under `/api` and s
 
 ## Data sources
 
-Data comes only from the `--json` output of the fleet's CLIs. Lightbooth never opens a SQLite file or a private state file, and it runs only the commands in this table:
+Data comes only from the `--json` output of the fleet's CLIs. Lightbooth never opens a SQLite file or a private state file, and it runs only the commands in this table and the two of [Controls](#controls):
 
 | Command                                                        | Feeds                                                                            |
 | -------------------------------------------------------------- | -------------------------------------------------------------------------------- |
@@ -45,7 +45,7 @@ A failed command's message is the JSON error's `error.message` if stdout parses 
 
 ### Side effects of reading
 
-`bellhop agents` and `bellhop sessions` do bellhop's own housekeeping on every call by any caller: they may start its delivery drainer when work is due, and `agents` may persist refreshed bindings. This is accepted for now. Lightbooth limits how often it happens (fleet TTL 15 s, nothing runs while no browser polls) and a side-effect-free read mode has been requested from bellhop. Nothing that sends, launches, binds, joins, archives, installs, resets or applies is ever run.
+`bellhop agents` and `bellhop sessions` do bellhop's own housekeeping on every call by any caller: they may start its delivery drainer when work is due, and `agents` may persist refreshed bindings. This is accepted for now. Lightbooth limits how often it happens (fleet TTL 15 s, nothing runs while no browser polls) and a side-effect-free read mode has been requested from bellhop. Apart from the two commands of [Controls](#controls), nothing that changes fleet state is ever run: nothing that sends, launches, binds, joins, archives, installs, resets or applies.
 
 ## Server modules
 
@@ -55,6 +55,7 @@ A failed command's message is the JSON error's `error.message` if stdout parses 
 | `app.ts`                                       | `createApp`: wires the middleware, the routes, static files and the error handlers       |
 | `auth.ts`                                      | the access checks of both auth modes as middleware                                       |
 | `static.ts`                                    | serving the built UI from the web root; a path or symlink that leads outside it is 404   |
+| `controls.ts`, `morning.ts`                    | the two write routes with their request checks, and the time an item comes back          |
 | `feeds.ts`                                     | `createFeeds`: one cache per command, the keyed caches, the usage runs, known triggers   |
 | `routes.ts`                                    | one function per route: read the feeds it needs and assemble the response                |
 | `parts.ts`                                     | one builder per response part, from fetched feeds; group and clock take a history getter |
@@ -90,7 +91,7 @@ Each response part is a `Sourced<T>`: either `ok: true` with `data`, `fetchedAt`
 | `/api/clock/triggers`          | `triggers`      | `slimemold status`                                               | none                             |
 | `/api/clock/trace/:id`         | `trace`         | `slimemold trace -- ID`                                          | none                             |
 
-Every route answers `{ serverTime, ...parts }`. Times inside the clock parts are Unix seconds, as the CLI prints them; the UI formats them. Trigger lists are sorted newest first by `at`; log entries stay newest first and trace actions oldest first, as the CLI orders them. Unknown enum strings (kind, source, action, outcome, outcome class, decision) are passed through. Warnings of a successful slimemold document are the part's `warnings`.
+Every read route answers `{ serverTime, ...parts }`. Times inside the clock parts are Unix seconds, as the CLI prints them; the UI formats them. Trigger lists are sorted newest first by `at`; log entries stay newest first and trace actions oldest first, as the CLI orders them. Unknown enum strings (kind, source, action, outcome, outcome class, decision) are passed through. Warnings of a successful slimemold document are the part's `warnings`.
 
 Two clock routes check their input before anything runs:
 
@@ -99,7 +100,7 @@ Two clock routes check their input before anything runs:
 
 A required source failing with no earlier good value makes the part `ok: false`. An optional source failing adds a warning (`<source> unavailable: ...`) and the part is built without it. When a required source is serving its last good value after a failed refresh, the part is `ok: true` with `stale` set to the error.
 
-Every response that is not a 2xx is JSON `{ "error": string }` (`ErrorBody` in `src/shared/api.ts`): the 403s of the auth checks, 400 for a bad `before` cursor, 404 for an unknown `/api` path or trace id, a missing static file or an unrouted method, and 500 for an unexpected error, which is also logged as one `request failed` line.
+Every response that is not a 2xx is JSON `{ "error": string }` (`ErrorBody` in `src/shared/api.ts`): the 403s of the auth checks, the answers of the [write routes](#controls), 400 for a bad `before` cursor, 404 for an unknown `/api` path or trace id, a missing static file or an unrouted method, and 500 for an unexpected error, which is also logged as one `request failed` line.
 
 Closed vocabularies are string-literal unions in `src/shared/api.ts`. A value that lightbooth derives itself, such as `SourceError.source`, is a strict union. A value passed through from a CLI (harness, session phase, binding state) is `Open<Known>`: the known literals plus any other string, so a new upstream value does not break a client, and the UI shows an unknown value as plain text with neutral styling.
 
@@ -132,13 +133,38 @@ When `[usage] enabled` is false, `/api/usage` reports a paused state without run
 | `slimemold selfcheck`                                | 5 minutes                                                           |
 | older log pages and traces                           | 30 s per cursor or id; the 50 latest cursors and 100 latest ids     |
 
-- **Bounded revalidation.** Until a cache has a good value, a request waits for its load, limited only by the command timeout. Once a good value exists, a request after the TTL starts one refresh and waits for it for at most 2 s (`REVALIDATE_WAIT_MS` in `feeds.ts`). If the refresh settles in time, the request gets its result, so a poll sees what the CLI says now rather than what it said at the previous poll; otherwise the request gets the old value at once and the refresh carries on for the next request. A slow CLI therefore delays a response by at most 2 s once its part has loaded.
+- **Bounded revalidation.** Until a cache has a good value, a request waits for its load, limited only by the command timeout. Once a good value exists, a request after the TTL starts one refresh and waits for it for at most 2 s (`REVALIDATE_WAIT_MS` in `feeds.ts`). If the refresh settles in time, the request gets its result, so a poll sees what the CLI says now rather than what it said at the previous poll; otherwise the request gets the old value at once and the refresh carries on for the next request. A slow CLI therefore delays a response by at most 2 s once its part has loaded, except for the first read of `slimemold work` after a [control](#controls) ran, which waits for the reload.
 - **Stale on error.** Each cache keeps its last good value. If a refresh fails, the value is served again with the error attached as `stale`.
 - **Negative TTL.** A failure is itself cached for 10 s before the command is retried, so a broken CLI is not run on every poll. With no good value yet, the part is `ok: false` for those 10 s.
 - **One load at a time** per cache: concurrent requests share the same child process.
 - **History versioned on `last.seq`.** The conversation list is cheap and refreshed often; the history of a conversation is re-read when its newest sequence number changes, or after the TTL. A new `last.seq` makes the request wait for the reload without the 2 s limit, but the cache keeps the last good history: if that reload fails, the old messages are served marked `stale`. If `last.seq` changes while a load for the old one is still running, the reload for the new one starts when that load ends, and the request waits for the new one; the old load's result, or its failure, never counts as current. A conversation that leaves the list drops its cached history. Both caches live in `src/server/cache.ts` (`refreshingCache` and `versionedCache`), so stale-on-error is implemented once.
 - **Isolation.** A route fetches its sources in parallel and builds each part separately, so one failing CLI turns only the parts that require it into errors. Each source has its own runner pool (see [Process limits](#process-limits)), so a CLI that hangs while holding all of its slots delays only its own commands, which then fail with a "waiting for a runner slot" timeout.
-- **Logging.** One stderr line per event: listening, each source's ok-to-failed and failed-to-ok transition (command, exit code, message), a `found` or `missing` preflight line per configured command, and a `request failed` line for each 500. There is no request log.
+- **Logging.** One stderr line per event: listening, each source's ok-to-failed and failed-to-ok transition (command, exit code, message), a `found` or `missing` preflight line per configured command, a `request failed` line for each 500, and one line per [control](#controls) command with its key and outcome. There is no request log.
+
+## Controls
+
+`[controls] enabled` (default false) adds the two write routes. While it is off they do not exist (404), the page carries no token and shows no button, and `slimemold waiting` is never run.
+
+| Route                        | Body    | Command                                     |
+| ---------------------------- | ------- | ------------------------------------------- |
+| `POST /api/waiting/snooze`   | `{key}` | `slimemold waiting snooze KEY --until TIME` |
+| `POST /api/waiting/unsnooze` | `{key}` | `slimemold waiting unsnooze KEY`            |
+
+**Request checks.** After the access check of the auth mode, which covers `Host`, a request is refused with 403 before anything is read or run unless:
+
+1. the method is `POST`;
+2. `Origin` equals the page's own origin: `http://` and the `Host` header for a loopback host, `https://` and the `Host` header otherwise, because `tailscale serve` ends TLS in front of the server;
+3. `X-Lightbooth-Token` equals the page token, compared in constant time. `main.ts` makes 32 random bytes at each start, and `static.ts` puts them into a `<meta>` tag of the served `index.html`, their only way out.
+
+The page with the token is sent with `no-store`, and with `frame-ancestors 'none'` and `X-Frame-Options: DENY`, so another site cannot frame it and lure a click. Another site cannot read the token either, since no CORS header is ever sent. A local process can fetch the page and use the token, as it can run the CLI itself; local mode accepts that for this control only.
+
+**The key** is 1 to 200 characters without control characters and does not start with `-`; anything else in the body, a time included, is a 400. It must be in the `items` (snooze) or `snoozed` (unsnooze) of the last good `slimemold work`, otherwise 410; the command itself refuses a key that has left since. The check does not wait for a reload, so a second press is not held up by the first. Without a readable list, or with a Slime Mold that sends no `snoozed`, the answer is 409. None of these runs a write.
+
+**The time** is computed by the server (`morning.ts`): the next 09:00 in its own time zone that is at least one hour away, with the offset of that day. The hour makes a press shortly before 09:00 last past the next digest at 08:00.
+
+**The answer.** `snoozed`, `unsnoozed`, `not-snoozed` and `refused` with its `reason` are 200s. An `error` document, another exit code, unreadable output or a timeout is a 502 with the text. After every command, whatever its outcome, the `slimemold work` cache is outdated, so the next read waits for a fresh list. `feeds.ts` keeps the two commands apart from the read feeds (`WaitingCommands`), and only `controls.ts` receives them.
+
+**In the page,** a press marks its row as busy, shows the answer there until 1.2 s after the latest answer and then reads `/api/work`. The row moves only when the list says so, so counts are never guessed. A failed press leaves its note on the row for as long as the item stays in the list it was pressed in. Rows are keyed by item, so when one leaves, the focus goes to the page and never to the button of the next item. A 403 or a 404 means that the page is older than the running server, and it asks for a reload.
 
 ## Usage windows
 
@@ -153,7 +179,7 @@ Every CLI runs through a runner from `src/server/run.ts`, one pool per source:
 - `spawn` with an argument array and no shell; stdin is ignored.
 - Each child is its own process group, and a timeout (15 s per command) or output overflow kills the whole group with `SIGKILL`, so a CLI's own children cannot linger.
 - Output is capped at 16 MiB per stream; exceeding it fails the command.
-- Each source has its own number of slots (`sourceSlots` in `run.ts`): 2 for bellhop and hooklinesinker, 3 for slimemold, 4 for callboard because `/api/recent` reads one history per clock DM, and for ringleader one per `rl` command of the usage routes (the default run, one per `[[usage.homes]]` entry and `rl usage limits`). Further requests for a source queue. The 15 s timeout (35 s for `slimemold work`) counts from when a command is requested, so time spent queued counts against it.
+- Each source has its own number of slots (`sourceSlots` in `run.ts`): 2 for bellhop and hooklinesinker, 3 for slimemold, 4 for callboard because `/api/recent` reads one history per clock DM, and for ringleader one per `rl` command of the usage routes (the default run, one per `[[usage.homes]]` entry and `rl usage limits`). Further requests for a source queue. The 15 s timeout (35 s for `slimemold work` and `slimemold waiting`) counts from when a command is requested, so time spent queued counts against it.
 - On `SIGTERM` or `SIGINT` every pool's live groups are killed, queued requests are refused, and the server closes, with a 5 s deadline. A group is killed even when its first process has already exited, so a grandchild that still holds the output pipes does not survive.
 
 ## Auth model
@@ -211,11 +237,14 @@ The Todo view (`#todo`) lists what waits for the maintainer. When `slimemold wor
 ```
 waiting_for_maintainer: {
   complete: boolean, problems: string[],
-  items: [{ kind, key, title, url, owner, since, reason }]   // oldest first
+  items: [{ kind, key, title, url, owner, since, reason }],  // oldest first
+  snoozed?: [{ ...item, until }]                             // put off, not in items
 }
 ```
 
 `kind` is `pull`, `task` or `wait`; Todo groups by it and puts any other value under "Other". `since` is an ISO time, shown as "waiting 3 d", with no age when it is null. A `url` becomes a link only when it starts with `https://`, and a `proposals/` path in `url` or `reason` gets a copy button. The items carry no phase, so a `task` item is folded under "On hold" when every task with its key in the same document is blocked. `complete: false` makes every count a lower bound and folds `problems` into a note. A malformed item is skipped with a warning and also makes the list incomplete. A malformed list is ignored with a warning, and the view falls back as for an older Slime Mold.
+
+`snoozed` holds the items that are put off. They do not count in Todo, its badge, Home or Status, and appear in the closed Snoozed group at the end of Todo with the time they come back. On Status a snoozed task keeps its row with a "Snoozed" pill. The PRs view shows the review state of every pull request, so a snoozed one still says there whom it waits for. A Slime Mold without the feature omits it, and then no row has a button. A malformed entry is skipped with a warning and makes the list incomplete.
 
 Without the key, Todo assembles the list itself: the pull requests that the PRs view counts as "Waiting for you", and every task that `slimemold work` marks `for_maintainer`, owned or not. The app shell polls `/api/pulls` and `/api/work` every 30 seconds on every tab, because the Todo badge needs both. `selectTodo` in `src/web/todo.ts` selects and counts these items, and `selectList` beside it reads the waiting list. When one source is unread, the total is shown as a lower bound ("3+"), or as "—" without a badge when nothing is known. A task's `link` becomes a link only when it starts with `https://`; a path in `proposals/` is shown with a copy button, because Lightbooth does not serve those files.
 

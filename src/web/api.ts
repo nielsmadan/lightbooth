@@ -1,16 +1,27 @@
-import type {
-  ClockLogResponse,
-  ClockResponse,
-  ClockTraceResponse,
-  ClockTriggersResponse,
-  ErrorBody,
-  FleetResponse,
-  LimitsResponse,
-  PullsResponse,
-  RecentResponse,
-  UsageResponse,
-  WorkResponse,
+import {
+  type ClockLogResponse,
+  type ClockResponse,
+  type ClockTraceResponse,
+  type ClockTriggersResponse,
+  type ErrorBody,
+  type FleetResponse,
+  type LimitsResponse,
+  PAGE_TOKEN_HEADER,
+  PAGE_TOKEN_META,
+  type PullsResponse,
+  type RecentResponse,
+  type UsageResponse,
+  type WaitingActionName,
+  type WaitingAnswer,
+  type WorkResponse,
 } from "../shared/api";
+
+// Reading a first list and changing it may each take 35 s on the server.
+const CHANGE_TIMEOUT_MS = 80_000;
+
+export function pageTokenOf(page: Document): string | null {
+  return page.querySelector<HTMLMetaElement>(`meta[name="${PAGE_TOKEN_META}"]`)?.content || null;
+}
 
 export class ApiError extends Error {
   constructor(
@@ -22,7 +33,10 @@ export class ApiError extends Error {
   }
 }
 
+export type WaitingClient = Record<WaitingActionName, (key: string) => Promise<WaitingAnswer>>;
+
 export interface Client {
+  waiting: WaitingClient | null;
   work(signal: AbortSignal): Promise<WorkResponse>;
   pulls(signal: AbortSignal): Promise<PullsResponse>;
   fleet(signal: AbortSignal): Promise<FleetResponse>;
@@ -48,19 +62,39 @@ async function errorDetail(response: Response): Promise<string | null> {
   return isErrorBody(body) ? body.error : null;
 }
 
+export interface ClientOptions {
+  pageToken: string | null;
+  fetchImpl?: typeof fetch;
+}
+
 export function createClient(
-  baseUrl = "",
-  fetchImpl: typeof fetch = (...a) => fetch(...a),
+  baseUrl: string,
+  { pageToken, fetchImpl = (...a) => fetch(...a) }: ClientOptions,
 ): Client {
   const base = baseUrl.replace(/\/+$/, "");
-  const get = async <T>(path: string, signal: AbortSignal): Promise<T> => {
-    const response = await fetchImpl(`${base}${path}`, { signal }).catch(() => {
+  const send = async <T>(path: string, init: RequestInit): Promise<T> => {
+    const response = await fetchImpl(`${base}${path}`, init).catch(() => {
       throw new ApiError(null);
     });
     if (!response.ok) throw new ApiError(response.status, await errorDetail(response));
     return (await response.json()) as T;
   };
+  const get = <T>(path: string, signal: AbortSignal) => send<T>(path, { signal });
+  const change = (action: WaitingActionName, key: string, token: string) =>
+    send<WaitingAnswer>(`/api/waiting/${action}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", [PAGE_TOKEN_HEADER]: token },
+      body: JSON.stringify({ key }),
+      signal: AbortSignal.timeout(CHANGE_TIMEOUT_MS),
+    });
   return {
+    waiting:
+      pageToken === null
+        ? null
+        : {
+            snooze: (key) => change("snooze", key, pageToken),
+            unsnooze: (key) => change("unsnooze", key, pageToken),
+          },
     work: (signal) => get("/api/work", signal),
     pulls: (signal) => get("/api/pulls", signal),
     fleet: (signal) => get("/api/fleet", signal),

@@ -1,9 +1,9 @@
-import type { PullsResponse, WorkResponse } from "../shared/api";
+import type { PullsResponse, WaitingActionName, WorkResponse } from "../shared/api";
 import { Part } from "./Part";
 import { checksChip } from "./Pulls";
 import { type Row as PullEntry, reviewText, safePullUrl } from "./pullRows";
 import { Banner, nowOf, useReportFreshness } from "./shell";
-import { unixAgo, waitingAge } from "./time";
+import { dayTime, unixAgo, waitingAge } from "./time";
 import {
   knownText,
   type ListedItem,
@@ -11,6 +11,7 @@ import {
   listSummary,
   proposalPath,
   pullWord,
+  type SnoozedEntry,
   selectList,
   selectTodo,
   type Tally,
@@ -27,7 +28,9 @@ import {
   Card,
   CardGrid,
   Chip,
+  Clamp,
   CopyText,
+  Disclosure,
   type Domain,
   EmptyState,
   type IconName,
@@ -39,6 +42,8 @@ import {
   Stat,
 } from "./ui";
 import type { PollState } from "./usePoll";
+import { ActionProblem, WaitingAction } from "./WaitingAction";
+import type { WaitingControls } from "./waitingControls";
 
 const POLL_MS = 30_000;
 
@@ -137,16 +142,40 @@ export function TaskItem({ item: { task, owner }, now }: { item: TodoTask; now: 
 
 const KIND_ICONS: Partial<Record<string, IconName>> = { pull: "pull", task: "task", wait: "wait" };
 
-function ListItem({ item, onHold, now }: { item: WaitingEntry; onHold: boolean; now: number }) {
+function ListItem({
+  item,
+  quiet,
+  age,
+  action,
+  controls,
+}: {
+  item: WaitingEntry;
+  quiet: boolean;
+  age: string | null;
+  action: WaitingActionName;
+  controls: WaitingControls | null;
+}) {
+  const state = controls?.stateOf(action, item.key) ?? null;
   const link = taskLink(item.url);
   const path = link?.kind === "path" ? link.value : proposalPath(item.reason);
+  const reason = item.reason !== path ? item.reason : null;
   return (
     <Row
       icon={KIND_ICONS[item.kind] ?? "unknown"}
-      tone={onHold ? undefined : "attention"}
+      tone={quiet ? undefined : "attention"}
       title={item.title}
       href={link?.kind === "web" ? link.value : undefined}
-      age={waitingAge(item.since, now)}
+      age={state?.kind === "done" ? null : age}
+      action={
+        controls ? (
+          <WaitingAction
+            action={action}
+            name={item.title}
+            state={state}
+            onPress={() => controls.press(action, item)}
+          />
+        ) : null
+      }
       meta={[
         <code key="key" className="ui-mono">
           {item.key}
@@ -159,16 +188,64 @@ function ListItem({ item, onHold, now }: { item: WaitingEntry; onHold: boolean; 
         link?.kind === "text" ? link.value : null,
         path ? <CopyText key={path} text={path} /> : null,
       ]}
-      extra={item.reason === path ? null : item.reason}
+      extra={
+        <>
+          {reason ? <Clamp>{reason}</Clamp> : null}
+          <ActionProblem state={state} />
+        </>
+      }
     />
   );
 }
 
-export const listItems = (items: ListedItem[], now: number) =>
-  items.map(({ item, onHold }, index) => (
-    // biome-ignore lint/suspicious/noArrayIndexKey: a repeated key must not drop a row
-    <ListItem key={index} item={item} onHold={onHold} now={now} />
+// A repeated key must not drop a row, and a row must keep its button when another one leaves.
+const rowKeys = (keys: string[]): string[] =>
+  keys.map((key, at) => `${key}:${keys.slice(0, at).filter((other) => other === key).length}`);
+
+export function listItems(items: ListedItem[], now: number, controls: WaitingControls | null) {
+  const keys = rowKeys(items.map(({ item }) => item.key));
+  return items.map(({ item, onHold }, index) => (
+    <ListItem
+      key={keys[index]}
+      item={item}
+      quiet={onHold}
+      age={waitingAge(item.since, now)}
+      action="snooze"
+      controls={controls}
+    />
   ));
+}
+
+export function SnoozedCard({
+  items,
+  now,
+  controls,
+}: {
+  items: SnoozedEntry[];
+  now: number;
+  controls: WaitingControls | null;
+}) {
+  if (items.length === 0) return null;
+  const keys = rowKeys(items.map(({ key }) => key));
+  return (
+    <Card title="Snoozed" icon="snooze" domain="tasks" count={items.length}>
+      <Disclosure summary="Put off for now">
+        <RowList>
+          {items.map((item, index) => (
+            <ListItem
+              key={keys[index]}
+              item={item}
+              quiet
+              age={`back at ${dayTime(item.until, now)}`}
+              action="unsnooze"
+              controls={controls}
+            />
+          ))}
+        </RowList>
+      </Disclosure>
+    </Card>
+  );
+}
 
 export function ListGap({ list }: { list: WaitingList }) {
   if (list.total.complete) return null;
@@ -185,10 +262,12 @@ function GroupList({
   items,
   complete,
   now,
+  controls,
 }: {
   items: ListedItem[];
   complete: boolean;
   now: number;
+  controls: WaitingControls | null;
 }) {
   if (items.length === 0)
     return complete ? (
@@ -202,12 +281,12 @@ function GroupList({
     <>
       {open.length === 0 ? <EmptyState>Nothing to decide now</EmptyState> : null}
       <RowList>
-        {listItems(open, now)}
+        {listItems(open, now, controls)}
         {held.length > 0 ? (
           <Row
             icon="pause"
             title={`On hold (${held.length})`}
-            details={<RowList>{listItems(held, now)}</RowList>}
+            details={<RowList>{listItems(held, now, controls)}</RowList>}
           />
         ) : null}
       </RowList>
@@ -276,10 +355,12 @@ function ListView({
   list,
   work,
   localNow,
+  controls,
 }: {
   list: WaitingList;
   work: PollState<WorkResponse>;
   localNow: number;
+  controls: WaitingControls | null;
 }) {
   useReportFreshness(POLL_MS, work);
   const part = work.data?.work;
@@ -323,9 +404,15 @@ function ListView({
             domain={GROUP_LOOKS[group.title]?.[1] ?? "tasks"}
             count={knownText(group.tally)}
           >
-            <GroupList items={group.items} complete={group.tally.complete} now={now} />
+            <GroupList
+              items={group.items}
+              complete={group.tally.complete}
+              now={now}
+              controls={controls}
+            />
           </Card>
         ))}
+        <SnoozedCard items={list.snoozed ?? []} now={now} controls={controls} />
       </CardGrid>
     </>
   );
@@ -337,10 +424,10 @@ type TodoProps = {
   localNow: number;
 };
 
-export function TodoView(props: TodoProps) {
+export function TodoView({ controls, ...props }: TodoProps & { controls: WaitingControls | null }) {
   const list = selectList(props.work.data);
   return list ? (
-    <ListView list={list} work={props.work} localNow={props.localNow} />
+    <ListView list={list} work={props.work} localNow={props.localNow} controls={controls} />
   ) : (
     <SplitView {...props} />
   );

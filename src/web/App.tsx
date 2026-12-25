@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import type { LimitsResponse, UsageResponse, WorkResponse } from "../shared/api";
-import { type Client, createClient } from "./api";
+import { type Client, createClient, pageTokenOf } from "./api";
 import { ClockView } from "./Clock";
 import { Fleet, FleetHeader, HealthCard } from "./Fleet";
 import { HomeView } from "./Home";
@@ -22,6 +22,7 @@ import { Usage } from "./Usage";
 import { AppBar, CardColumn, CardGrid, Freshness, type Tab } from "./ui";
 import { useTheme } from "./ui/theme";
 import { type PollState, usePoll } from "./usePoll";
+import { useWaitingControls } from "./waitingControls";
 
 const FLEET_MS = 10_000;
 const RECENT_MS = 30_000;
@@ -29,7 +30,8 @@ const USAGE_MS = 300_000;
 const LIMITS_MS = 60_000;
 const PULLS_MS = 30_000;
 const WORK_MS = 30_000;
-const WORK_TIMEOUT_MS = 45_000;
+// After a change the server may finish an old read before a new one, 35 s each.
+const WORK_TIMEOUT_MS = 80_000;
 
 const TABS = [
   { id: "home", label: "Home", icon: "home" },
@@ -125,7 +127,10 @@ function UsageView({
 }
 
 export function App({ baseUrl = "" }: { baseUrl?: string }) {
-  const client = useMemo(() => createClient(baseUrl), [baseUrl]);
+  const client = useMemo(
+    () => createClient(baseUrl, { pageToken: pageTokenOf(document) }),
+    [baseUrl],
+  );
   const view = useView();
   const localNow = useLocalNow();
 
@@ -145,6 +150,7 @@ export function AppScreen({
   const limits = usePoll(client.limits, LIMITS_MS);
   const pulls = usePoll(client.pulls, PULLS_MS);
   const work = usePoll(client.work, WORK_MS, WORK_TIMEOUT_MS);
+  const controls = useWaitingControls(client.waiting, work, localNow);
   const waiting =
     badgeText((selectList(work.data) ?? selectTodo(pulls.data, work.data)).total) ?? undefined;
   const board = pulls.data?.pulls;
@@ -160,9 +166,9 @@ export function AppScreen({
         onTheme={setTheme}
         freshness={freshness ? <Freshness {...freshness} now={localNow} /> : null}
       />
-      <main className="ui-page">
+      <main className="ui-page" tabIndex={-1}>
         {view === "todo" ? (
-          <TodoView pulls={pulls} work={work} localNow={localNow} />
+          <TodoView pulls={pulls} work={work} localNow={localNow} controls={controls} />
         ) : view === "status" ? (
           <StatusView pulls={pulls} work={work} localNow={localNow} maintainer={maintainer} />
         ) : view === "usage" ? (
@@ -181,8 +187,14 @@ export function AppScreen({
             work={work}
             usage={usage}
             limits={limits}
+            controls={controls}
           />
         )}
+        {controls ? (
+          <span className="ui-hidden" role="status">
+            {controls.announcement}
+          </span>
+        ) : null}
       </main>
     </FreshnessContext>
   );

@@ -15,7 +15,7 @@ const json = (body: unknown) => Promise.resolve(new Response(JSON.stringify(body
 describe("createClient", () => {
   test("requests each endpoint under the base url without a doubled slash", async () => {
     const { calls, fetchImpl } = recordingFetch(() => json({}));
-    const client = createClient("https://x.test//", fetchImpl);
+    const client = createClient("https://x.test//", { fetchImpl, pageToken: null });
     const signal = new AbortController().signal;
     await client.fleet(signal);
     await client.recent(signal);
@@ -29,7 +29,7 @@ describe("createClient", () => {
 
   test("requests the clock endpoints with the cursor and trace id encoded", async () => {
     const { calls, fetchImpl } = recordingFetch(() => json({}));
-    const client = createClient("", fetchImpl);
+    const client = createClient("", { fetchImpl, pageToken: null });
     const signal = new AbortController().signal;
     await client.clock(signal);
     await client.clockTriggers(signal);
@@ -45,20 +45,22 @@ describe("createClient", () => {
 
   test("uses relative paths by default", async () => {
     const { calls, fetchImpl } = recordingFetch(() => json({}));
-    await createClient(undefined, fetchImpl).fleet(new AbortController().signal);
+    await createClient("", { fetchImpl, pageToken: null }).fleet(new AbortController().signal);
     expect(calls.map((c) => c.url)).toEqual(["/api/fleet"]);
   });
 
   test("passes the caller's abort signal to fetch", async () => {
     const { calls, fetchImpl } = recordingFetch(() => json({}));
     const signal = new AbortController().signal;
-    await createClient("", fetchImpl).recent(signal);
+    await createClient("", { fetchImpl, pageToken: null }).recent(signal);
     expect(calls[0]?.signal).toBe(signal);
   });
 
   test("returns the parsed body", async () => {
     const { fetchImpl } = recordingFetch(() => json({ serverTime: "2026-01-01T12:00:00Z" }));
-    const body = await createClient("", fetchImpl).usage(new AbortController().signal);
+    const body = await createClient("", { fetchImpl, pageToken: null }).usage(
+      new AbortController().signal,
+    );
     expect(body).toEqual({ serverTime: "2026-01-01T12:00:00Z" });
   });
 
@@ -66,7 +68,7 @@ describe("createClient", () => {
     const { fetchImpl } = recordingFetch(() =>
       Promise.resolve(new Response("nope", { status: 503 })),
     );
-    const error = await createClient("", fetchImpl)
+    const error = await createClient("", { fetchImpl, pageToken: null })
       .fleet(new AbortController().signal)
       .catch((e: unknown) => e);
     expect(error).toBeInstanceOf(ApiError);
@@ -77,7 +79,7 @@ describe("createClient", () => {
     const { fetchImpl } = recordingFetch(() =>
       Promise.resolve(new Response(JSON.stringify({ error: "not found" }), { status: 404 })),
     );
-    const error = await createClient("", fetchImpl)
+    const error = await createClient("", { fetchImpl, pageToken: null })
       .fleet(new AbortController().signal)
       .catch((e: unknown) => e);
     expect(error).toMatchObject({ status: 404, detail: "not found" });
@@ -85,7 +87,7 @@ describe("createClient", () => {
 
   test("rejects a failed fetch as unreachable", async () => {
     const { fetchImpl } = recordingFetch(() => Promise.reject(new TypeError("down")));
-    const error = await createClient("", fetchImpl)
+    const error = await createClient("", { fetchImpl, pageToken: null })
       .fleet(new AbortController().signal)
       .catch((e: unknown) => e);
     expect(error).toBeInstanceOf(ApiError);
@@ -115,5 +117,27 @@ describe("describeError", () => {
 
   test("treats any other error as unreachable", () => {
     expect(describeError(new TypeError("boom"))).toBe("server unreachable");
+  });
+});
+
+describe("the waiting client", () => {
+  test("is missing without a page token", () => {
+    expect(createClient("", { pageToken: null }).waiting).toBeNull();
+  });
+
+  test("posts the key with the page token", async () => {
+    const calls: [string, RequestInit | undefined][] = [];
+    const fetchImpl = (async (url: string, init?: RequestInit) => {
+      calls.push([url, init]);
+      return new Response(JSON.stringify({ status: "not-snoozed" }));
+    }) as typeof fetch;
+    const { waiting } = createClient("", { fetchImpl, pageToken: "example-token" });
+    await waiting?.snooze("example-owner/example-repo#1");
+    expect(await waiting?.unsnooze("EX-1")).toEqual({ status: "not-snoozed" });
+    expect(calls.map(([url, init]) => [url, init?.method, init?.body])).toEqual([
+      ["/api/waiting/snooze", "POST", '{"key":"example-owner/example-repo#1"}'],
+      ["/api/waiting/unsnooze", "POST", '{"key":"EX-1"}'],
+    ]);
+    expect(new Headers(calls[0]?.[1]?.headers).get("x-lightbooth-token")).toBe("example-token");
   });
 });
