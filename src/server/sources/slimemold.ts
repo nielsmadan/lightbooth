@@ -444,6 +444,11 @@ const workCounts = camelKeys(
     stale: optionalNumber,
   }),
 );
+const workWaitsFor = z.object({
+  key: z.string(),
+  title: z.string(),
+  state: optionalString,
+});
 const workTask = camelKeys(
   z.object({
     key: z.string(),
@@ -455,8 +460,17 @@ const workTask = camelKeys(
     updated_at: optionalNumber,
     for_maintainer: z.boolean(),
     stale: orNull(z.boolean()),
+    step: z.number().int().nullable().optional(),
+    project: z.string().nullable().optional(),
+    waits_for: z.array(workWaitsFor).nullable().optional(),
   }),
 );
+const workProject = z.object({
+  name: z.string(),
+  owner: optionalString,
+  repos: orNull(z.array(z.string())),
+});
+export type SmWorkProject = z.output<typeof workProject>;
 const workPull = camelKeys(
   z.object({
     repo: z.string(),
@@ -555,6 +569,18 @@ function parseWaiting(value: unknown): { waiting: SmWaiting | null; warnings: st
     ],
   };
 }
+function parseWorkProjects(value: unknown): {
+  projects: SmWorkProject[] | null;
+  warnings: string[];
+} {
+  if (value === undefined) return { projects: null, warnings: [] };
+  if (!Array.isArray(value)) return { projects: null, warnings: ["projects unreadable"] };
+  const parsed = parseRecords("slimemold", workProject, value);
+  return {
+    projects: parsed.records,
+    warnings: parsed.warnings.map((warning) => `projects: ${warning}`),
+  };
+}
 const workEnvelope = z.object({
   generated_at: z.number(),
   stale_after_days: optionalNumber,
@@ -566,6 +592,7 @@ const workEnvelope = z.object({
   owners: z.array(z.unknown()),
   unowned: z.object({ count: optionalNumber, counts: workCounts, tasks: z.array(z.unknown()) }),
   waiting_for_maintainer: z.unknown().optional(),
+  projects: z.unknown().optional(),
 });
 export function parseWork(json: unknown) {
   const env = document(workEnvelope, json);
@@ -584,7 +611,8 @@ export function parseWork(json: unknown) {
   }));
   const unowned = { ...env.unowned, tasks: records(workTask, env.unowned.tasks) };
   const waiting = parseWaiting(env.waiting_for_maintainer);
-  warnings.push(...waiting.warnings);
+  const projects = parseWorkProjects(env.projects);
+  warnings.push(...waiting.warnings, ...projects.warnings);
   return {
     generatedAt: env.generated_at,
     staleAfterDays: env.stale_after_days,
@@ -592,6 +620,7 @@ export function parseWork(json: unknown) {
     owners: parsedOwners,
     unowned,
     waitingForMaintainer: waiting.waiting,
+    projects: projects.projects,
     warnings,
   };
 }

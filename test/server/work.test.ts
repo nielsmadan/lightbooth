@@ -197,3 +197,71 @@ test.each([
   expect(parsed.waitingForMaintainer?.snoozed?.length).toBe(kept);
   expect(parsed.warnings).toEqual([`waiting_for_maintainer.snoozed${warning}`]);
 });
+
+test("keeps missing plan fields and projects absent without warnings", () => {
+  const parsed = parseWork(input());
+  expect(parsed.projects).toBeNull();
+  expect(parsed.owners[0]?.tasks[0]?.step).toBeUndefined();
+  expect(parsed.owners[0]?.tasks[0]?.project).toBeUndefined();
+  expect(parsed.owners[0]?.tasks[0]?.waitsFor).toBeUndefined();
+  expect(parsed.warnings).toEqual([]);
+});
+
+test("parses task plan fields and top-level projects", () => {
+  const doc = input();
+  const planned = {
+    ...task,
+    step: 1,
+    project: "alpha",
+    waits_for: [{ key: "P-9", title: "Finish parser", state: "doing", extra: true }],
+    extra: true,
+  };
+  const unplanned = { ...task, key: "P-13", step: null, project: null, waits_for: null };
+  const owner = doc.owners[0];
+  if (!owner) throw new Error("missing owner");
+  owner.tasks = [planned, unplanned];
+  const parsed = parseWork({
+    ...doc,
+    projects: [
+      { name: "alpha", owner: "example-lead", repos: ["example-org/alpha"], extra: true },
+      { name: "beta", owner: "example-lead", repos: null },
+    ],
+  });
+  expect(parsed.owners[0]?.tasks[0]).toMatchObject({
+    key: "P-12",
+    step: 1,
+    project: "alpha",
+    waitsFor: [{ key: "P-9", title: "Finish parser", state: "doing" }],
+  });
+  expect(parsed.owners[0]?.tasks[1]).toMatchObject({
+    key: "P-13",
+    step: null,
+    project: null,
+    waitsFor: null,
+  });
+  expect(parsed.projects).toEqual([
+    { name: "alpha", owner: "example-lead", repos: ["example-org/alpha"] },
+    { name: "beta", owner: "example-lead", repos: null },
+  ]);
+  expect(parsed.warnings).toEqual([]);
+});
+
+test("skips malformed plan fields and projects with warnings", () => {
+  const doc = input();
+  const owner = doc.owners[0];
+  if (!owner) throw new Error("missing owner");
+  owner.tasks = [{ ...task, step: 1.5 } as unknown as typeof task, task];
+  const badEntry = parseWork({
+    ...doc,
+    projects: [{ owner: "example-lead" }, { name: "alpha", owner: "example-lead", repos: [] }],
+  });
+  expect(badEntry.owners[0]?.tasks).toHaveLength(1);
+  expect(badEntry.projects).toEqual([{ name: "alpha", owner: "example-lead", repos: [] }]);
+  expect(badEntry.warnings).toEqual([
+    "1 slimemold records skipped",
+    "projects: 1 slimemold records skipped",
+  ]);
+  const badList = parseWork({ ...input(), projects: "none" });
+  expect(badList.projects).toBeNull();
+  expect(badList.warnings).toEqual(["projects unreadable"]);
+});
