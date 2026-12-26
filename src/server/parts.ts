@@ -11,6 +11,7 @@ import type {
   HealthCheck,
   SessionView,
   Sourced,
+  StandardsSnapshot,
   StartCheck,
   StewardView,
   UsageReport,
@@ -40,6 +41,7 @@ import type {
   SmHealth,
   SmLogPage,
   SmSelfCheck,
+  SmStandards,
   SmStartCheck,
   SmStatus,
   SmTrace,
@@ -161,6 +163,13 @@ export function limitsPart(limits: Fetched<Parsed<AccountLimits>>): Sourced<Acco
   return sourced(
     { required: { limits }, optional: {} },
     (required) => required.limits.value.records,
+  );
+}
+
+export function standardsPart(standards: Fetched<SmStandards>): Sourced<StandardsSnapshot> {
+  return sourced(
+    { required: { standards }, optional: {} },
+    (required) => required.standards.value.snapshot,
   );
 }
 

@@ -59,7 +59,9 @@
         "src/web/homeData.ts",
         "src/web/pills.tsx",
         "src/web/sessionTitle.ts",
-        "src/web/SessionName.tsx"
+        "src/web/SessionName.tsx",
+        "src/web/Standards.tsx",
+        "src/web/standardsData.ts"
       ],
       "stories": [
         "views-home--populated",
@@ -211,6 +213,22 @@
         "views-status--long-content",
         "views-status--snoozed-task",
         "views-status--tasks-unconfigured"
+      ],
+      "gaps": []
+    },
+    {
+      "id": "standards",
+      "sources": ["src/web/App.tsx", "src/web/Standards.tsx", "src/web/standardsData.ts"],
+      "stories": [
+        "views-standards--populated",
+        "views-standards--filtered-by-kind",
+        "views-standards--old-results",
+        "views-standards--with-problems",
+        "views-standards--never-run",
+        "views-standards--no-configuration",
+        "views-standards--source-error",
+        "views-standards--off",
+        "views-standards--phone"
       ],
       "gaps": []
     }

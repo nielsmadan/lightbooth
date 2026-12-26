@@ -35,6 +35,7 @@
   --domain-tasks: light-dark(#4348d6, #a0a8ff);
   --domain-prs: light-dark(#7a35cc, #c49bff);
   --domain-usage: light-dark(#9a1f9a, #f291f0);
+  --domain-standards: light-dark(#0c6b58, #44d9b8);
 
   --series-1: light-dark(#a8329f, #d95fd6);
   --series-2: light-dark(#0f8f78, #17a08f);

@@ -5,6 +5,7 @@ import type {
   LimitsResponse,
   PullsResponse,
   Sourced,
+  StandardsResponse,
   UsageResponse,
   WorkResponse,
 } from "../shared/api";
@@ -26,6 +27,7 @@ import { LimitsSummary } from "./Limits";
 import { Part } from "./Part";
 import { PhasePill, passRail, phaseRail } from "./pills";
 import { SessionName } from "./SessionName";
+import { StandardsHomeSummary } from "./Standards";
 import { nowOf, useReportFreshness } from "./shell";
 import { ListGap, listItems, PullItem, TaskItem, TaskSource } from "./TodoView";
 import { dayText, unixMs } from "./time";
@@ -452,6 +454,7 @@ export function HomeView({
   work,
   usage,
   limits,
+  standards,
   controls,
 }: {
   client: Client;
@@ -460,6 +463,7 @@ export function HomeView({
   work: PollState<WorkResponse>;
   usage: PollState<UsageResponse>;
   limits: PollState<LimitsResponse>;
+  standards: PollState<StandardsResponse>;
   controls: WaitingControls | null;
 }) {
   const fleet = usePoll(client.fleet, HOME_MS);
@@ -556,6 +560,20 @@ export function HomeView({
             now={pullsNow}
             localNow={localNow}
           />
+          {standards.data?.off ? null : (
+            <Card
+              title="Standards"
+              icon="standards"
+              domain="standards"
+              action={{ href: "#standards", label: "Open Standards" }}
+            >
+              <Polled poll={standards} path="/api/standards" localNow={localNow}>
+                {(data) => (
+                  <StandardsHomeSummary standards={data} now={nowOf(standards, localNow)} />
+                )}
+              </Polled>
+            </Card>
+          )}
         </CardColumn>
         <ClockCard
           poll={clock}

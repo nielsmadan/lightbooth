@@ -6,6 +6,7 @@ import { Fleet, FleetHeader, HealthCard } from "./Fleet";
 import { HomeView } from "./Home";
 import { PullsView } from "./Pulls";
 import { Recent } from "./Recent";
+import { STANDARDS_MS, StandardsView } from "./Standards";
 import { StatusView } from "./Status";
 import {
   Banner,
@@ -41,6 +42,7 @@ const TABS = [
   { id: "fleet", label: "Fleet", icon: "fleet" },
   { id: "clock", label: "Clock", icon: "clock" },
   { id: "usage", label: "Usage", icon: "usage" },
+  { id: "standards", label: "Standards", icon: "standards" },
 ] as const satisfies readonly Tab[];
 
 export type View = (typeof TABS)[number]["id"];
@@ -141,13 +143,16 @@ export function AppScreen({
   client,
   view,
   localNow,
+  standardsKinds,
 }: {
   client: Client;
   view: View;
   localNow: number;
+  standardsKinds?: readonly string[];
 }) {
   const usage = usePoll(client.usage, USAGE_MS);
   const limits = usePoll(client.limits, LIMITS_MS);
+  const standards = usePoll(client.standards, STANDARDS_MS);
   const pulls = usePoll(client.pulls, PULLS_MS);
   const work = usePoll(client.work, WORK_MS, WORK_TIMEOUT_MS);
   const controls = useWaitingControls(client.waiting, work, localNow);
@@ -173,6 +178,8 @@ export function AppScreen({
           <StatusView pulls={pulls} work={work} localNow={localNow} maintainer={maintainer} />
         ) : view === "usage" ? (
           <UsageView usage={usage} limits={limits} localNow={localNow} />
+        ) : view === "standards" ? (
+          <StandardsView standards={standards} localNow={localNow} initialKinds={standardsKinds} />
         ) : view === "prs" ? (
           <PullsView client={client} localNow={localNow} />
         ) : view === "clock" ? (
@@ -187,6 +194,7 @@ export function AppScreen({
             work={work}
             usage={usage}
             limits={limits}
+            standards={standards}
             controls={controls}
           />
         )}

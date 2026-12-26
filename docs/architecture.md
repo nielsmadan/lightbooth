@@ -16,24 +16,25 @@ Lightbooth is one Node process that answers a few JSON routes under `/api` and s
 
 Data comes only from the `--json` output of the fleet's CLIs. Lightbooth never opens a SQLite file or a private state file, and it runs only the commands in this table and the two of [Controls](#controls):
 
-| Command                                                        | Feeds                                                                                   |
-| -------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
-| `bellhop agents --json`                                        | stewards: name, harness, configured, binding state, cause, detail, session id           |
-| `bellhop sessions --json`                                      | session phase and title as a fallback, `reachable`, `pending`                           |
-| `hooklinesinker sessions --json`                               | session detail: event, model, effort, turns, subagents, repo, branch, start time        |
-| `hooklinesinker doctor --json`                                 | health checks (exit codes 0 and 1 both carry a result)                                  |
-| `callboard admin conversations --json`                         | group lookup, member list, DM list for wake-ups                                         |
-| `callboard admin history ID --limit 30 --json --messages-only` | group messages; newest clock message in a DM                                            |
-| `rl usage limits --json`                                       | subscription allowances per account, from saved reports (offline)                       |
-| `slimemold work --json`                                        | open work, source status, owner summaries and what waits for the maintainer             |
-| `slimemold pulls --json`                                       | pull request snapshot and repository read status                                        |
-| `slimemold usage report --json`                                | saved daily token report: rows per day, agent, project, harness and model, and coverage |
-| `slimemold health --json`                                      | clock jobs: health, last run and success, errors, missed and unobserved slots           |
-| `slimemold selfcheck --json`                                   | self-check results (exit codes 0 and 1 both carry a result, as for health)              |
-| `slimemold policy start-check --json`                          | the start decision: exit 0 allowed, 75 paused, 69 unavailable                           |
-| `slimemold status --json --limit 50`                           | agents with their last trigger, and the recent triggers                                 |
-| `slimemold log --json --limit 200 [--before=CURSOR]`           | log pages, newest first, with the cursor of the next older page                         |
-| `slimemold trace --json -- ID`                                 | one trigger's actions, oldest first, and its linked session and message ids             |
+| Command                                                        | Feeds                                                                                         |
+| -------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| `bellhop agents --json`                                        | stewards: name, harness, configured, binding state, cause, detail, session id                 |
+| `bellhop sessions --json`                                      | session phase and title as a fallback, `reachable`, `pending`                                 |
+| `hooklinesinker sessions --json`                               | session detail: event, model, effort, turns, subagents, repo, branch, start time              |
+| `hooklinesinker doctor --json`                                 | health checks (exit codes 0 and 1 both carry a result)                                        |
+| `callboard admin conversations --json`                         | group lookup, member list, DM list for wake-ups                                               |
+| `callboard admin history ID --limit 30 --json --messages-only` | group messages; newest clock message in a DM                                                  |
+| `rl usage limits --json`                                       | subscription allowances per account, from saved reports (offline)                             |
+| `slimemold work --json`                                        | open work, source status, owner summaries and what waits for the maintainer                   |
+| `slimemold pulls --json`                                       | pull request snapshot and repository read status                                              |
+| `slimemold usage report --json`                                | saved daily token report: rows per day, agent, project, harness and model, and coverage       |
+| `slimemold standards --json`                                   | standards matrix: standards, projects, per-standard results, staleness threshold and problems |
+| `slimemold health --json`                                      | clock jobs: health, last run and success, errors, missed and unobserved slots                 |
+| `slimemold selfcheck --json`                                   | self-check results (exit codes 0 and 1 both carry a result, as for health)                    |
+| `slimemold policy start-check --json`                          | the start decision: exit 0 allowed, 75 paused, 69 unavailable                                 |
+| `slimemold status --json --limit 50`                           | agents with their last trigger, and the recent triggers                                       |
+| `slimemold log --json --limit 200 [--before=CURSOR]`           | log pages, newest first, with the cursor of the next older page                               |
+| `slimemold trace --json -- ID`                                 | one trigger's actions, oldest first, and its linked session and message ids                   |
 
 An envelope is refused as a source error unless its `schema_version` (bellhop, callboard, slimemold), `version` (rl usage limits) or `protocol` (hooklinesinker) is 1; for slimemold the error reads `unsupported schema_version N`. A hooklinesinker session record whose own `protocol` is not 1 is skipped. Records that fail validation are skipped and counted in a warning, except in the usage report: there one invalid row refuses the report, because skipping it would make the totals too low without saying so; CLI `warnings` and hooklinesinker `problems` are carried into the part's `warnings`. A hooklinesinker (hls) `sessions` result that is empty while `problems` is non-empty is an error.
 
@@ -81,6 +82,7 @@ Each response part is a `Sourced<T>`: either `ok: true` with `data`, `fetchedAt`
 | `/api/recent`                  | `clockWakes`    | conversations and bellhop agents (`null` without `clock_handle`) | history of each DM               |
 | `/api/usage`                   | `report`        | `slimemold usage report`                                         | none                             |
 | `/api/limits`                  | `limits`        | `rl usage limits`                                                | none                             |
+| `/api/standards`               | `standards`     | `slimemold standards`                                            | none                             |
 | `/api/work`                    | `work`          | `slimemold work`                                                 | none                             |
 | `/api/pulls`                   | `pulls`         | `slimemold pulls`                                                | none                             |
 | `/api/clock`                   | `health`        | `slimemold health`                                               | none                             |
@@ -118,7 +120,7 @@ Join rules, in `src/server/model.ts` (which histories to read is decided in `par
 
 ## Caching and failure isolation
 
-When `[usage] enabled` is false, `/api/usage` answers `{ off: true }` without running `slimemold usage report`; when `[limits] enabled` is false (the default), `/api/limits` answers `{ off: true }` without running `rl usage limits`. The two switches are independent. Data is fetched lazily: a route runs a CLI only when a request needs it and its cache is expired. The UI polls at 10 s (fleet, 30 s from Home), 30 s (recent and the clock routes), 60 s (limits) and 5 minutes (usage), and pauses while the tab is hidden, so an unwatched server runs no commands. The Fleet view polls `/api/fleet` and `/api/recent`, and the Clock view (`#clock`) polls `/api/clock`, `/api/clock/triggers` and an open trace while shown. `/api/usage` and `/api/limits` continue polling across views, so tab changes do not restart their intervals; their panels appear on Usage (`#usage`) and Home. Older log pages and traces are only fetched on demand.
+When `[usage] enabled` is false, `/api/usage` answers `{ off: true }` without running `slimemold usage report`; when `[limits] enabled` is false (the default), `/api/limits` answers `{ off: true }` without running `rl usage limits`; when `[standards] enabled` is false (the default), `/api/standards` answers `{ off: true }` without running `slimemold standards --json`. The switches are independent. Data is fetched lazily: a route runs a CLI only when a request needs it and its cache is expired. The UI polls at 10 s (fleet, 30 s from Home), 30 s (recent and the clock routes), 60 s (limits) and 5 minutes (usage), and pauses while the tab is hidden, so an unwatched server runs no commands. The Fleet view polls `/api/fleet` and `/api/recent`, and the Clock view (`#clock`) polls `/api/clock`, `/api/clock/triggers` and an open trace while shown. `/api/usage` and `/api/limits` continue polling across views, so tab changes do not restart their intervals; their panels appear on Usage (`#usage`) and Home. Older log pages and traces are only fetched on demand.
 
 | Cache                                                | TTL                                                                 |
 | ---------------------------------------------------- | ------------------------------------------------------------------- |
@@ -127,6 +129,7 @@ When `[usage] enabled` is false, `/api/usage` answers `{ off: true }` without ru
 | callboard history                                    | 5 minutes, but a new `last.seq` in the conversation forces a reload |
 | `slimemold usage report`                             | 270 s                                                               |
 | `rl usage limits`                                    | 60 s                                                                |
+| `slimemold standards`                                | 5 minutes                                                           |
 | `slimemold policy start-check`                       | 15 s                                                                |
 | `slimemold status` and the first log page            | 30 s                                                                |
 | `slimemold health`                                   | 60 s                                                                |

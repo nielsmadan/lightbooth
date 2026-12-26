@@ -43,7 +43,9 @@ const CHIP_SHARE = 0.06;
 const tint = Number.parseFloat(declared.get("tint") ?? "") / 100;
 const surfaces = ["surface", "surface-2"];
 const tones = ["attention", "ok", "warn", "bad"].map((name) => [name, `${name}-fill`] as const);
-const domains = ["fleet", "clock", "tasks", "prs", "usage"].map((name) => `domain-${name}`);
+const domains = ["fleet", "clock", "tasks", "prs", "usage", "standards"].map(
+  (name) => `domain-${name}`,
+);
 const accents = [
   ...tones,
   ...["neutral", "brand", ...domains].map((name) => [name, name] as const),
