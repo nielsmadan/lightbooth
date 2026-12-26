@@ -59,7 +59,10 @@ export function refreshingCache<T>(options: CacheOptions<T>): CacheEntry<T> {
     } catch (error) {
       const at = options.now();
       failure = { error, at };
-      if (startedFor === generation) validUntil = at + options.failureTtlMs;
+      if (startedFor === generation) {
+        validUntil = at + options.failureTtlMs;
+        outdated = false;
+      }
       if (good) return { ok: true, ...good, staleError: error };
       return { ok: false, error, loadedAt: at };
     }
