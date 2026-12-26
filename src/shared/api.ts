@@ -11,9 +11,7 @@ export type SourceName = (typeof SOURCES)[number];
 export const PAGE_TOKEN_META = "lightbooth-page-token";
 export const PAGE_TOKEN_HEADER = "x-lightbooth-token";
 
-export const HARNESSES = ["claude", "codex", "pi"] as const;
-
-export type Harness = (typeof HARNESSES)[number];
+export type Harness = "claude" | "codex" | "pi";
 
 export type Open<Known extends string> = Known | (string & {});
 
@@ -115,41 +113,53 @@ export interface RecentResponse {
   clockWakes: Sourced<ClockWake[]> | null;
 }
 
-export interface UsageDay {
+export const USAGE_STATUSES = [
+  "ok",
+  "stale",
+  "missing",
+  "paused",
+  "unconfigured",
+  "unreadable",
+] as const;
+
+export type UsageStatus = (typeof USAGE_STATUSES)[number];
+
+export interface TokenParts {
+  input: number;
+  output: number;
+  cacheRead: number;
+  cacheWrite: number;
+}
+
+export interface UsageRow extends TokenParts {
   day: string;
-  tokens: number;
+  agent: string | null;
+  project: string | null;
+  harness: string;
+  model: string | null;
 }
 
-export interface UsageByHarness {
-  harness: Open<Harness>;
-  tokens: number;
-  cost: number | null;
-  costPartial: boolean;
+export interface UsageCoverage {
+  day: string;
+  harness: string;
+  complete: boolean;
+  reason: string | null;
+  excludedSessions: number | null;
 }
 
-export interface UsageHomeView {
-  harness: Harness;
-  dir: string;
-}
-
-export interface UsageTotals {
-  since: string;
-  days: number;
-  homes: UsageHomeView[];
-  tokens: number;
-  cost: number | null;
-  costPartial: boolean;
-  perDay: UsageDay[];
-  perHarness: UsageByHarness[];
+export interface UsageReport {
+  status: UsageStatus;
+  generatedAt: number | null;
+  zone: string | null;
+  days: string[];
+  notes: string[];
+  rows: UsageRow[];
+  coverage: UsageCoverage[];
 }
 
 export type UsageResponse =
-  | { serverTime: string; paused: true }
-  | {
-      serverTime: string;
-      paused?: false;
-      totals: Sourced<UsageTotals>;
-    };
+  | { serverTime: string; off: true }
+  | { serverTime: string; off?: false; report: Sourced<UsageReport> };
 
 export interface LimitWindow {
   key: string;

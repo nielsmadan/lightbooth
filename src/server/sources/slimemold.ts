@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { WaitingAnswer } from "../../shared/api";
+import { USAGE_STATUSES, type UsageReport, type WaitingAnswer } from "../../shared/api";
 import { camelKeys, orNull } from "../schema";
 import { cliWarnings, type Invocation, parseEnvelope, parseRecords } from "./common";
 
@@ -598,6 +598,57 @@ export const work: Invocation<SmWork> = {
   codedErrors: true,
   checkVersion: checkSchemaVersion,
   parse: parseWork,
+};
+
+const isoDay = z.iso.date();
+const tokenCount = z.number().int().nonnegative();
+const usageReportSchema = z.object({
+  status: z.enum(USAGE_STATUSES),
+  generated_at: optionalNumber,
+  zone: optionalString,
+  days: z.array(isoDay),
+  warnings: cliWarnings,
+  rows: z.array(
+    camelKeys(
+      z.object({
+        day: isoDay,
+        agent: optionalString,
+        project: optionalString,
+        harness: z.string(),
+        model: optionalString,
+        input: tokenCount,
+        output: tokenCount,
+        cache_read: tokenCount,
+        cache_write: tokenCount,
+      }),
+    ),
+  ),
+  coverage: z.array(
+    camelKeys(
+      z.object({
+        day: isoDay,
+        harness: z.string(),
+        complete: z.boolean(),
+        reason: optionalString,
+        excluded_sessions: tokenCount.nullable(),
+      }),
+    ),
+  ),
+});
+export interface SmUsageReport {
+  report: UsageReport;
+  warnings: string[];
+}
+export function parseUsageReport(json: unknown): SmUsageReport {
+  const { generated_at, warnings, ...report } = document(usageReportSchema, json);
+  return { report: { ...report, generatedAt: generated_at, notes: warnings }, warnings: [] };
+}
+export const usageReport: Invocation<SmUsageReport> = {
+  source: "slimemold",
+  args: ["usage", "report", "--json"],
+  codedErrors: true,
+  checkVersion: checkSchemaVersion,
+  parse: parseUsageReport,
 };
 
 const refusedAnswer = z.object({ status: z.literal("refused"), reason: z.string() });

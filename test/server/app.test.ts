@@ -13,6 +13,7 @@ import type {
   UsageResponse,
 } from "../../src/shared/api";
 import { limitsDocument } from "../limits-document";
+import { emptyUsageReport, usageReportDocument } from "../usage-report-document";
 import { fixtureText, ok } from "./fixture";
 
 const homeDir = "/opt/example/home";
@@ -29,12 +30,14 @@ group = "crew"
 clock_handle = "example-clock"
 
 [usage]
-days = 7
+enabled = true
 `,
   homeDir,
 );
 
 const fail = (stderr: string): RunResult => ({ exitCode: 1, stdout: "", stderr });
+
+const USAGE_REPORT = "slimemold usage report --json";
 
 const FIXTURES: Record<string, string> = {
   "bellhop agents --json": "bellhop-agents.json",
@@ -65,7 +68,7 @@ function defaultResponse(req: RunRequest): RunResult {
   }
   if (key.startsWith("callboard admin history")) return ok(fixtureText("cb-history-clock.json"));
   if (key === "rl usage limits --json") return ok(JSON.stringify(limitsDocument));
-  if (key.startsWith("rl usage --since")) return ok(fixtureText("rl-usage.json"));
+  if (key === USAGE_REPORT) return ok(JSON.stringify(usageReportDocument));
   if (key.startsWith("slimemold trace --json -- ")) {
     return { exitCode: 2, stdout: fixtureText("sm-trace-not-found.json"), stderr: "" };
   }
@@ -483,51 +486,67 @@ describe("/api/recent", () => {
   });
 });
 
+type ServedUsage = Extract<UsageResponse, { off?: false }>;
+
 describe("/api/usage", () => {
-  test("reports paused without invoking the runner", async () => {
-    const { json, calls } = setup({ ...config, usage: { ...config.usage, enabled: false } });
+  test("is off without running a command when the config turns it off", async () => {
+    const { json, calls } = setup({ ...config, usage: { enabled: false } });
     expect(await json<UsageResponse>("/api/usage")).toEqual({
       serverTime: new Date(START).toISOString(),
-      paused: true,
+      off: true,
     });
     expect(calls).toEqual([]);
   });
 
-  test("serves totals", async () => {
+  test("serves the saved report from one fixed command", async () => {
     const { json, calls } = setup();
-    const body = await json<Exclude<UsageResponse, { paused: true }>>("/api/usage");
-    if (!body.totals.ok) throw new Error("expected ok parts");
-    expect(body.totals.data).toMatchObject({ since: "2026-12-04", days: 7, homes: [] });
-    expect(body.totals.data.perDay).toHaveLength(7);
-    expect(calls).toEqual(["rl usage --since 2026-12-04 --by source --json"]);
-  });
-});
-
-describe("/api/usage isolation", () => {
-  test("a failing rl usage fails totals naming its message", async () => {
-    const { json, overrides } = setup();
-    overrides.set("rl usage --since", () => fail("rl: scan failed"));
-    const body = await json<Exclude<UsageResponse, { paused: true }>>("/api/usage");
-    expect(body.totals).toMatchObject({
-      ok: false,
-      error: { source: "ringleader", message: "rl: scan failed" },
+    const { report } = await json<ServedUsage>("/api/usage");
+    if (!report.ok) throw new Error("expected an ok part");
+    expect(report.data).toMatchObject({
+      status: "ok",
+      zone: "Europe/Berlin",
+      days: ["2026-12-08", "2026-12-09"],
+      notes: ["coverage_partial"],
     });
+    expect(report.data.rows[0]).toEqual({
+      day: "2026-12-08",
+      agent: "alpha",
+      project: null,
+      harness: "claude",
+      model: "example-model-a",
+      input: 10,
+      output: 20,
+      cacheRead: 300,
+      cacheWrite: 40,
+    });
+    expect(calls).toEqual([USAGE_REPORT]);
   });
 
-  test("a failing extra home run fails totals naming its command", async () => {
-    const withHome = parseConfig(
-      `allowed_logins = ["${LOGIN}"]\n[recent]\ngroup = "crew"\n[[usage.homes]]\nharness = "codex"\ndir = "/opt/example/codex-work"\n`,
-      homeDir,
-    );
-    const { json, overrides } = setup(withHome);
-    overrides.set("rl usage --since 2026-12-04 --source codex", () => fail("rl: no such home"));
-    const body = await json<Exclude<UsageResponse, { paused: true }>>("/api/usage");
-    expect(body.totals).toMatchObject({
+  test.each(["missing", "paused", "unconfigured", "unreadable"])(
+    "serves the %s status as a readable report",
+    async (status) => {
+      const { json, overrides } = setup();
+      overrides.set(USAGE_REPORT, () => ok(JSON.stringify(emptyUsageReport(status))));
+      const { report } = await json<ServedUsage>("/api/usage");
+      expect(report).toMatchObject({ ok: true, data: { status, days: [], generatedAt: null } });
+    },
+  );
+
+  test.each([
+    ["a failed command", () => fail("slimemold: no such command"), "slimemold: no such command"],
+    ["text that is not JSON", () => ok("example"), "output is not valid JSON"],
+    [
+      "an unknown schema version",
+      () => ok(JSON.stringify({ ...usageReportDocument, schema_version: 2 })),
+      "unsupported schema_version 2",
+    ],
+  ])("%s is a source error", async (_name, respond, message) => {
+    const { json, overrides } = setup();
+    overrides.set(USAGE_REPORT, respond);
+    const { report } = await json<ServedUsage>("/api/usage");
+    expect(report).toMatchObject({
       ok: false,
-      error: {
-        command: "rl usage --since 2026-12-04 --source codex --by source --json",
-        message: "rl: no such home",
-      },
+      error: { source: "slimemold", command: USAGE_REPORT, message },
     });
   });
 });
@@ -535,7 +554,7 @@ describe("/api/usage isolation", () => {
 describe("/api/limits", () => {
   const withSwitches = (usage: boolean, limits: boolean) => ({
     ...config,
-    usage: { ...config.usage, enabled: usage },
+    usage: { enabled: usage },
     limits: { enabled: limits },
   });
   type Served = Extract<LimitsResponse, { off?: false }>;
@@ -544,10 +563,10 @@ describe("/api/limits", () => {
     expect(config.limits.enabled).toBe(false);
   });
 
-  test("with limits on and usage paused only rl usage limits runs", async () => {
+  test("with limits on and usage off only rl usage limits runs", async () => {
     const { json, calls } = setup(withSwitches(false, true));
     const body = await json<Served>("/api/limits");
-    expect(await json<UsageResponse>("/api/usage")).toMatchObject({ paused: true });
+    expect(await json<UsageResponse>("/api/usage")).toMatchObject({ off: true });
     expect(body.limits).toMatchObject({
       ok: true,
       data: [
@@ -558,14 +577,14 @@ describe("/api/limits", () => {
     expect(calls).toEqual(["rl usage limits --json"]);
   });
 
-  test("with usage on and limits off only the token totals run", async () => {
+  test("with usage on and limits off only the usage report runs", async () => {
     const { json, calls } = setup(withSwitches(true, false));
     expect(await json<LimitsResponse>("/api/limits")).toEqual({
       serverTime: new Date(START).toISOString(),
       off: true,
     });
     await json("/api/usage");
-    expect(calls).toEqual(["rl usage --since 2026-12-04 --by source --json"]);
+    expect(calls).toEqual([USAGE_REPORT]);
   });
 
   test("account ids and diagnostics stay on the server", async () => {
@@ -844,19 +863,18 @@ describe("polling at the UI's intervals", () => {
     expect(seen).toEqual([["text-301"], ["text-302"], ["text-303"]]);
   });
 
-  test("polling /api/usage every five minutes shows each new rl total on the next poll", async () => {
+  test("polling /api/usage every five minutes shows each new report on the next poll", async () => {
     const { json, overrides, advance } = setup();
     const seen = [];
-    for (const tokens of [100, 200, 300]) {
-      overrides.set("rl usage --since", () => {
-        const usage = JSON.parse(fixtureText("rl-usage.json"));
-        return ok(JSON.stringify({ ...usage, total_tokens: tokens }));
-      });
-      const body = await json<Exclude<UsageResponse, { paused: true }>>("/api/usage");
-      seen.push(body.totals.ok && body.totals.data.tokens);
+    for (const day of ["2026-12-07", "2026-12-08", "2026-12-09"]) {
+      overrides.set(USAGE_REPORT, () =>
+        ok(JSON.stringify({ ...usageReportDocument, days: [day], rows: [], coverage: [] })),
+      );
+      const { report } = await json<ServedUsage>("/api/usage");
+      seen.push(...(report.ok ? report.data.days : []));
       advance(300_000);
     }
-    expect(seen).toEqual([100, 200, 300]);
+    expect(seen).toEqual(["2026-12-07", "2026-12-08", "2026-12-09"]);
   });
 });
 

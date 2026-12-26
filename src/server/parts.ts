@@ -13,9 +13,8 @@ import type {
   Sourced,
   StartCheck,
   StewardView,
-  UsageTotals,
+  UsageReport,
 } from "../shared/api";
-import type { UsageFeed } from "./feeds";
 import {
   clockCandidates,
   findGroup,
@@ -44,6 +43,7 @@ import type {
   SmStartCheck,
   SmStatus,
   SmTrace,
+  SmUsageReport,
 } from "./sources/slimemold";
 
 export type GetHistory = (conversationId: string, seq: number) => Promise<Fetched<History>>;
@@ -153,8 +153,8 @@ export async function clockWakesPart(
   );
 }
 
-export function totalsPart(usage: Fetched<UsageFeed>): Sourced<UsageTotals> {
-  return sourced({ required: { usage }, optional: {} }, (required) => required.usage.value.data);
+export function usageReportPart(usage: Fetched<SmUsageReport>): Sourced<UsageReport> {
+  return sourced({ required: { usage }, optional: {} }, (required) => required.usage.value.report);
 }
 
 export function limitsPart(limits: Fetched<Parsed<AccountLimits>>): Sourced<AccountLimits[]> {

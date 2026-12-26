@@ -68,10 +68,20 @@ describe.each([
 
 describe("usage stories", () => {
   test.each([
-    [UsageStories.Populated, "12,000"],
+    [UsageStories.Populated, "Not attributed"],
     [UsageStories.Loading, "Loading..."],
     [UsageStories.SourceError, "Example source unavailable"],
-    [UsageStories.Paused, "Token usage is paused"],
+    [UsageStories.PartialCoverage, "Format not readable yet"],
+    [UsageStories.OneDay, "Tokens on the last day"],
+    [UsageStories.NoFigures, "No figures for this period."],
+    [UsageStories.ThirtyDays, "Tokens in 7 days"],
+    [UsageStories.MissedDay, "Hatched days have no report or no figures."],
+    [UsageStories.Stale, "Yesterday is not in the report yet. The newest day is Dec 29."],
+    [UsageStories.Missing, "Slime Mold has no saved token report for the last 30 days."],
+    [UsageStories.Paused, "Token reports are paused in Slime Mold."],
+    [UsageStories.Unconfigured, "Token reports are not set up in Slime Mold."],
+    [UsageStories.Unreadable, "Slime Mold cannot read its token report"],
+    [UsageStories.Off, "Token usage is off"],
     [UsageStories.LimitsStale, "Stale"],
     [UsageStories.LimitsExpired, /expired, reset 3 h ago/],
     [UsageStories.LimitsUnknown, "Used share not known"],

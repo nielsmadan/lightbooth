@@ -29,7 +29,7 @@ describe("parseConfig", () => {
       allowedLogins: ["you@example.com"],
       allowedHosts: ["*.ts.net"],
       recent: { group: "crew", clockHandle: null },
-      usage: { enabled: true, days: 7, homes: [] },
+      usage: { enabled: true },
       limits: { enabled: false },
       controls: { enabled: false },
       commands: {
@@ -42,13 +42,18 @@ describe("parseConfig", () => {
     });
   });
 
-  test("allows usage to be paused", () => {
-    expect(parseConfig(`${minimal}\n[usage]\nenabled = false\n`, homeDir).usage.enabled).toBe(
-      false,
-    );
+  test("turns token usage off", () => {
+    expect(parseConfig(`${minimal}\n[usage]\nenabled = false\n`, homeDir).usage).toEqual({
+      enabled: false,
+    });
   });
 
-  test("reads every key and expands ~ in homes and commands", () => {
+  test("a config that still sets usage days and homes loads", () => {
+    const text = `${minimal}\n[usage]\nenabled = true\ndays = 7\n[[usage.homes]]\nharness = "pi"\ndir = "/opt/example/x"\n`;
+    expect(parseConfig(text, homeDir).usage).toEqual({ enabled: true });
+  });
+
+  test("reads every key and expands ~ in commands", () => {
     const config = parseConfig(
       `
 auth = "tailscale"
@@ -62,17 +67,13 @@ group = "crew"
 clock_handle = "example-clock"
 
 [usage]
-days = 30
+enabled = true
 
 [limits]
 enabled = true
 
 [controls]
 enabled = true
-
-[[usage.homes]]
-harness = "pi"
-dir = "~/example/pi/agent"
 
 [commands]
 bellhop = "~/example/bin/bellhop"
@@ -87,11 +88,7 @@ ringleader = "/opt/example/bin/rl"
       allowedLogins: ["you@example.com"],
       allowedHosts: ["lightbooth.example"],
       recent: { group: "crew", clockHandle: "example-clock" },
-      usage: {
-        enabled: true,
-        days: 30,
-        homes: [{ harness: "pi", dir: "/opt/example/home/example/pi/agent" }],
-      },
+      usage: { enabled: true },
       limits: { enabled: true },
       controls: { enabled: true },
       commands: {
@@ -138,7 +135,7 @@ ringleader = "/opt/example/bin/rl"
       bind: "127.0.0.1",
       port: 7480,
       recent: { group: "crew", clockHandle: null },
-      usage: { enabled: true, days: 7, homes: [] },
+      usage: { enabled: true },
       limits: { enabled: false },
       controls: { enabled: false },
       commands: {
@@ -195,22 +192,6 @@ ringleader = "/opt/example/bin/rl"
   test("the 0.1.0 rl command key is unknown and names its new name", () => {
     expect(configError(`${minimal}\n[commands]\nrl = "rl"\n`).message).toBe(
       "unknown key: commands.rl (renamed to ringleader)",
-    );
-  });
-
-  test.each([0, 91, 2.5])("usage.days %s is rejected", (days) => {
-    expect(configError(`${minimal}\n[usage]\ndays = ${days}\n`).message).toMatch(/^usage\.days: /);
-  });
-
-  test("an unknown usage harness is rejected", () => {
-    const text = `${minimal}\n[[usage.homes]]\nharness = "gemini"\ndir = "/opt/example/x"\n`;
-    expect(configError(text).message).toMatch(/^usage\.homes\[0\]\.harness: /);
-  });
-
-  test("a usage home with the 0.1.0 source key names its new name", () => {
-    const text = `${minimal}\n[[usage.homes]]\nharness = "pi"\ndir = "/opt/example/x"\n[[usage.homes]]\nsource = "pi"\nharness = "pi"\ndir = "/opt/example/y"\n`;
-    expect(configError(text).message).toBe(
-      "unknown key: usage.homes[1].source (renamed to harness)",
     );
   });
 

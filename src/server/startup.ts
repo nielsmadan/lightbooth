@@ -1,7 +1,6 @@
 import { basename, delimiter, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { type Config, ConfigError, defaultConfigPath, LOOPBACK_HOSTS, parseConfig } from "./config";
-import { type ResolveDir, usageHomeProblem } from "./harness";
 import { expandHome, replaceHome } from "./paths";
 import { VERSION } from "./version";
 
@@ -50,7 +49,6 @@ export interface StartupEnv {
   homeDir: string;
   env: Record<string, string | undefined>;
   readFile: (path: string) => string;
-  resolveDir: ResolveDir;
 }
 
 export type Startup =
@@ -79,8 +77,6 @@ export function loadConfig(configArg: string | null, io: StartupEnv): Startup {
       return configFailure(`config error in ${shown}: ${error.message}`);
     throw error;
   }
-  const homeProblem = usageHomeProblem(config.usage.homes, io.homeDir, io.resolveDir);
-  if (homeProblem !== null) return configFailure(`config error: ${homeProblem}`);
   return { kind: "run", config };
 }
 

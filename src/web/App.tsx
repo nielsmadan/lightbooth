@@ -111,8 +111,8 @@ function UsageView({
   limits: PollState<LimitsResponse>;
   localNow: number;
 }) {
-  const paused = usage.data?.paused === true;
-  useReportFreshness(paused ? LIMITS_MS : USAGE_MS, ...(paused ? [limits] : [usage, limits]));
+  const off = usage.data?.off === true;
+  useReportFreshness(off ? LIMITS_MS : USAGE_MS, ...(off ? [limits] : [usage, limits]));
   return (
     <>
       <Banner errors={[usage, limits]} localNow={localNow} />

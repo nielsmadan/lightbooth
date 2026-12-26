@@ -4,6 +4,8 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import { App, AppScreen } from "../../src/web/App";
 import { ApiError, type Client } from "../../src/web/api";
 import { fixtureClient } from "../../src/web/stories/fixtures";
+import { Screen } from "../../src/web/stories/Screen";
+import type { UsageState } from "../../src/web/stories/usageFixtures";
 
 afterEach(() => {
   cleanup();
@@ -85,15 +87,33 @@ describe("Home cards", () => {
     ).toBe("ui-invisible");
   });
 
-  test("puts the token total under the subscriptions when token usage is on", async () => {
-    await show("populated");
-    expect(card("Subscriptions").getByText("12K tokens in 7 days")).toBeTruthy();
+  const footer = async (usage: UsageState) => {
+    render(<Screen view="home" state="populated" usage={usage} />);
+    await screen.findByText("Claude Code · Weekly");
+    return card("Subscriptions").queryByText(/token/i)?.textContent ?? null;
+  };
+
+  test("puts yesterday's tokens and top agent under the subscriptions", async () => {
+    expect(await footer("ok")).toMatch(/^Yesterday: [\d.]+B tokens, top agent alpha$/);
   });
 
-  test("keeps the subscriptions card while token usage is paused", async () => {
-    await show("paused");
-    expect(card("Subscriptions").getByText("Claude Code · Weekly")).toBeTruthy();
-    expect(card("Subscriptions").queryByText(/tokens in/)).toBeNull();
+  test("dates the last day of a stale report", async () => {
+    expect(await footer("stale")).toMatch(/^Dec 29: [\d.]+[BM] tokens, top agent alpha$/);
+  });
+
+  test("says when the last day is only partly counted", async () => {
+    expect(await footer("one-day")).toMatch(/top agent alpha · partly counted$/);
+  });
+
+  test.each([
+    ["missing", "Token report unavailable"],
+    ["unreadable", "Token report unavailable"],
+    ["source-error", "Token report unavailable"],
+    ["paused", null],
+    ["unconfigured", null],
+    ["off", null],
+  ] as const)("shows no figure under the subscriptions when usage is %s", async (usage, text) => {
+    expect(await footer(usage)).toBe(text);
   });
 
   test("names the failing source in each card and shows unknown numbers as a dash", async () => {

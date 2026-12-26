@@ -9,7 +9,6 @@ import type {
   SessionView,
   SourceError,
   StewardView,
-  UsageResponse,
 } from "../../src/shared/api";
 import { Fleet, FleetHeader, HealthCard, StewardRow } from "../../src/web/Fleet";
 import { Recent } from "../../src/web/Recent";
@@ -428,11 +427,11 @@ describe("recent section", () => {
 });
 
 describe("usage section", () => {
-  test("leads with the fullest current limit, also while token usage is paused", async () => {
-    const limits = await fixtureClient("paused").limits(new AbortController().signal);
+  test("leads with the fullest current limit, also while token usage is off", async () => {
+    const limits = await fixtureClient("populated").limits(new AbortController().signal);
     render(
       <Usage
-        usage={{ serverTime: "2026-01-01T12:00:00Z", paused: true }}
+        usage={{ serverTime: "2026-01-01T12:00:00Z", off: true }}
         usageNow={NOW}
         limits={limits}
         limitsNow={NOW}
@@ -440,79 +439,5 @@ describe("usage section", () => {
     );
     const label = screen.getByText("Claude Code · Weekly used");
     expect(label.previousElementSibling?.textContent).toBe("93%");
-  });
-
-  const totals = {
-    since: "2025-12-30T00:00:00Z",
-    days: 3,
-    homes: [],
-    tokens: 6000,
-    cost: 1.5,
-    costPartial: true,
-    perDay: [
-      { day: "2025-12-30", tokens: 1000 },
-      { day: "2025-12-31", tokens: 2000 },
-      { day: "2026-01-01", tokens: 3000 },
-    ],
-    perHarness: [{ harness: "claude", tokens: 6000, cost: 1.5, costPartial: true }],
-  };
-  const usage: UsageResponse = {
-    serverTime: "2026-01-01T12:00:00Z",
-    totals: ok(totals),
-  };
-  const view = (shown: UsageResponse) => (
-    <Usage usage={shown} usageNow={NOW} limits={null} limitsNow={NOW} />
-  );
-
-  test("renders per-day rows in order and the partial marker", () => {
-    render(view(usage));
-    const days = within(screen.getByRole("region", { name: "Tokens per day" }));
-    expect(days.getAllByRole("listitem").map((li) => li.textContent)).toEqual([
-      "2025-12-301,000",
-      "2025-12-312,000",
-      "2026-01-013,000",
-    ]);
-    expect(screen.getByText("Cost (partial)").previousElementSibling?.textContent).toBe("$1.50+");
-  });
-
-  test("shortens large amounts and keeps the full token count within reach", () => {
-    const large = {
-      ...totals,
-      tokens: 32_377_823_359,
-      cost: 16_606.61,
-      perHarness: [
-        { harness: "claude", tokens: 24_283_367_519, cost: 12_406.4, costPartial: false },
-        { harness: "codex", tokens: 8_094_455_840, cost: 4200.21, costPartial: true },
-        { harness: "pi", tokens: 1000, cost: 0, costPartial: false },
-      ],
-    };
-    render(view({ ...usage, totals: ok(large) }));
-    const tokens = screen.getByTitle("32,377,823,359");
-    expect(within(tokens).getByText("32.4B")).toBeTruthy();
-    expect(within(tokens).getByText("32,377,823,359").className).toBe("ui-hidden");
-    expect(screen.getByText("Cost (partial)").previousElementSibling?.textContent).toBe(
-      "$16,606.61+",
-    );
-    const harnesses = within(screen.getByRole("region", { name: "Per harness" }));
-    expect(harnesses.getByText("75% of all tokens")).toBeTruthy();
-    expect(harnesses.getByText("<1% of all tokens")).toBeTruthy();
-    expect(harnesses.getByText("Partial cost").title).toBe(
-      "Some of this usage has no known price, so the real cost may be higher.",
-    );
-  });
-
-  test("shows an unknown cost as unknown", () => {
-    render(view({ ...usage, totals: ok({ ...totals, cost: null }) }));
-    expect(screen.getByText("Cost (partial)").previousElementSibling?.textContent).toBe(
-      "—Not known",
-    );
-  });
-
-  test("renders a stale note over the last totals", () => {
-    const stale = { source: "ringleader" as const, command: "rl usage", message: "timed out" };
-    render(view({ ...usage, totals: staleOk(totals, stale) }));
-    expect(screen.getByText(/stale since 1 min ago/)).toBeTruthy();
-    expect(screen.getByText("rl usage")).toBeTruthy();
-    expect(screen.getByText("6,000")).toBeTruthy();
   });
 });

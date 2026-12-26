@@ -2,10 +2,8 @@ import { describe, expect, test } from "vitest";
 import {
   clockCandidates,
   findGroup,
-  type HomeUsage,
   joinOtherSessions,
   joinStewards,
-  joinUsage,
   sortHealth,
   sortWakes,
   toChatMessages,
@@ -22,7 +20,6 @@ import {
   parseHistory,
 } from "../../src/server/sources/callboard";
 import { parseHlsDoctor, parseHlsSessions } from "../../src/server/sources/hooklinesinker";
-import { parseUsage } from "../../src/server/sources/ringleader";
 import { fixture } from "./fixture";
 
 const agents = parseBellhopAgents(fixture("bellhop-agents.json")).records;
@@ -318,72 +315,6 @@ describe("group and clock", () => {
         wake("gamma", "2026-12-08T10:00:00Z"),
       ]).map((w) => w.steward),
     ).toEqual(["beta", "alpha", "gamma"]);
-  });
-});
-
-describe("usage", () => {
-  const now = Date.parse("2026-12-10T15:00:00Z");
-  const defaultRun: HomeUsage = {
-    home: null,
-    usage: parseUsage(fixture("rl-usage.json")).usage,
-  };
-  const homeRun: HomeUsage = {
-    home: { harness: "claude", dir: "~/example/claude" },
-    usage: {
-      since: "2026-12-04",
-      totalTokens: 1000,
-      totalCost: 2,
-      costPartial: false,
-      perDay: { "2026-12-10": 600, "2026-12-08": 400 },
-      rows: [{ key: "claude", tokens: 1000, cost: 2, costPartial: false }],
-    },
-  };
-
-  test("sums runs by day and fills missing days with zero, ascending", () => {
-    const totals = joinUsage([defaultRun, homeRun], { now, days: 9 });
-    expect(totals.since).toBe("2026-12-02");
-    expect(totals.perDay).toEqual([
-      { day: "2026-12-02", tokens: 0 },
-      { day: "2026-12-03", tokens: 0 },
-      { day: "2026-12-04", tokens: 52088018 },
-      { day: "2026-12-05", tokens: 60140731 },
-      { day: "2026-12-06", tokens: 96987476 },
-      { day: "2026-12-07", tokens: 23737293 },
-      { day: "2026-12-08", tokens: 2312999 + 400 },
-      { day: "2026-12-09", tokens: 17482492 },
-      { day: "2026-12-10", tokens: 386508966 + 600 },
-    ]);
-    expect(totals.tokens).toBe(639257975 + 1000);
-    expect(totals.homes).toEqual([{ harness: "claude", dir: "~/example/claude" }]);
-  });
-
-  test("sums rows by harness and marks a harness without cost as partial", () => {
-    const totals = joinUsage([defaultRun, homeRun], { now, days: 7 });
-    expect(totals.perHarness[0]).toEqual({
-      harness: "claude",
-      tokens: 383409258 + 1000,
-      cost: 281.98 + 2,
-      costPartial: false,
-    });
-    expect(totals.perHarness.find((h) => h.harness === "codex")).toEqual({
-      harness: "codex",
-      tokens: 4085877,
-      cost: null,
-      costPartial: true,
-    });
-    expect(totals.cost).toBeCloseTo(615.44);
-  });
-
-  test("one row without cost makes the total partial", () => {
-    const run = (rows: HomeUsage["usage"]["rows"]): HomeUsage => ({
-      ...homeRun,
-      usage: { ...homeRun.usage, rows },
-    });
-    const priced = { key: "claude", tokens: 10, cost: 1, costPartial: false };
-    const unpriced = { key: "codex", tokens: 5, cost: null, costPartial: false };
-    const options = { now, days: 7 };
-    expect(joinUsage([run([priced, unpriced])], options).costPartial).toBe(true);
-    expect(joinUsage([run([priced])], options).costPartial).toBe(false);
   });
 });
 

@@ -11,11 +11,13 @@ import {
   parseStartCheck,
   parseStatus,
   parseTrace,
+  parseUsageReport,
   selfcheck,
   startCheck,
   status,
   trace,
 } from "../../../src/server/sources/slimemold";
+import { usageReportDocument } from "../../usage-report-document";
 import { failureOf, fakeRunner, fixture, fixtureText } from "../fixture";
 
 const homeDir = "/opt/example/home";
@@ -544,5 +546,30 @@ describe("invocations", () => {
       "unsupported schema_version 2",
       2,
     ]);
+  });
+});
+
+describe("usage report", () => {
+  const [row, ...rows] = usageReportDocument.rows;
+
+  test("ignores fields it does not know", () => {
+    const { report } = parseUsageReport({ ...usageReportDocument, later: { example: 1 } });
+    expect(report.rows).toHaveLength(usageReportDocument.rows.length);
+  });
+
+  test.each([
+    ["a negative count", { ...row, input: -1 }],
+    ["a missing count", { ...row, output: undefined }],
+    ["a day that is not a date", { ...row, day: "yesterday" }],
+  ])("%s in one row refuses the whole report", (_name, bad) => {
+    expect(() => parseUsageReport({ ...usageReportDocument, rows: [bad, ...rows] })).toThrow(
+      "unexpected slimemold output at rows.0",
+    );
+  });
+
+  test("an unknown status is refused", () => {
+    expect(() => parseUsageReport({ ...usageReportDocument, status: "example" })).toThrow(
+      "unexpected slimemold output at status",
+    );
   });
 });

@@ -80,6 +80,11 @@ describe.each(["light", "dark"] as const)("the %s theme meets AA", (theme) => {
     expect(failing(pairs)).toEqual([]);
   });
 
+  test("for chart series, as graphics", () => {
+    const ratios = [1, 2, 3, 4].map((n) => contrast(of(`series-${n}`), of("surface")));
+    expect(Math.min(...ratios)).toBeGreaterThanOrEqual(3);
+  });
+
   test("for the app bar and solid fills", () => {
     expect(
       failing([

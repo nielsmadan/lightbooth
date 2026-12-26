@@ -1,7 +1,6 @@
 import { join } from "node:path";
 import { parse as parseToml } from "smol-toml";
 import { z } from "zod";
-import { usageHomeSchema } from "./harness";
 import { expandHome } from "./paths";
 import { camelKeys, orNull } from "./schema";
 
@@ -31,18 +30,13 @@ function configSchema(homeDir: string) {
     usage: z
       .object({
         enabled: z.boolean().default(true),
-        days: z.number().int().min(1).max(90).default(7),
-        homes: z
-          .array(
-            usageHomeSchema.transform((home) => ({
-              ...home,
-              dir: expandHome(home.dir, homeDir),
-            })),
-          )
-          .default([]),
+        // Accepted and ignored, so a config that still sets them loads.
+        days: z.unknown().optional(),
+        homes: z.unknown().optional(),
       })
       .strict()
-      .prefault({}),
+      .prefault({})
+      .transform(({ enabled }) => ({ enabled })),
     limits: z
       .object({ enabled: z.boolean().default(false) })
       .strict()
@@ -99,7 +93,6 @@ function keyPath(path: readonly PropertyKey[]): string {
 const RENAMED_KEYS: Record<string, string> = {
   host: "bind",
   "commands.rl": "ringleader",
-  "usage.homes.source": "harness",
 };
 
 function unknownKey(path: readonly PropertyKey[]): string {

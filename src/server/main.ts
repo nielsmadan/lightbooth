@@ -1,11 +1,11 @@
-import { accessSync, constants, readFileSync, realpathSync, statSync } from "node:fs";
+import { accessSync, constants, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { serve } from "@hono/node-server";
 import { getConnInfo } from "@hono/node-server/conninfo";
 import { createApp } from "./app";
 import type { Config } from "./config";
 import { newPageToken } from "./controls";
-import { createSourceRunners, sourceSlots } from "./run";
+import { createSourceRunners, SOURCE_SLOTS } from "./run";
 import {
   authModeLine,
   listeningLine,
@@ -27,14 +27,6 @@ function fatal(message: string, code: number): never {
   process.exit(code);
 }
 
-function realDir(path: string): string | null {
-  try {
-    return statSync(path).isDirectory() ? realpathSync(path) : null;
-  } catch {
-    return null;
-  }
-}
-
 function isExecutableFile(path: string): boolean {
   try {
     accessSync(path, constants.X_OK);
@@ -49,12 +41,11 @@ function startupEnv(homeDir: string): StartupEnv {
     homeDir,
     env: process.env,
     readFile: (path) => readFileSync(path, "utf8"),
-    resolveDir: realDir,
   };
 }
 
 function serveApp(config: Config, homeDir: string): void {
-  const { runners, shutdown: stopRunners } = createSourceRunners(sourceSlots(config));
+  const { runners, shutdown: stopRunners } = createSourceRunners(SOURCE_SLOTS);
   const app = createApp({
     config,
     runners,

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { AppScreen, type View, viewOf } from "../App";
 import { fixtureClient, type LimitsState } from "./fixtures";
+import type { UsageState } from "./usageFixtures";
 
 type State = Parameters<typeof fixtureClient>[0];
 
@@ -11,10 +12,11 @@ interface ScreenProps {
   view: View;
   state: State;
   limits?: LimitsState;
+  usage?: UsageState;
 }
 
-function ScreenInstance({ view, state, limits }: ScreenProps) {
-  const client = useMemo(() => fixtureClient(state, limits), [state, limits]);
+function ScreenInstance({ view, state, limits, usage }: ScreenProps) {
+  const client = useMemo(() => fixtureClient(state, limits, usage), [state, limits, usage]);
   const [currentView, setCurrentView] = useState(view);
   useEffect(() => {
     window.history.replaceState(
@@ -30,5 +32,10 @@ function ScreenInstance({ view, state, limits }: ScreenProps) {
 }
 
 export function Screen(props: ScreenProps) {
-  return <ScreenInstance key={`${props.view}-${props.state}-${props.limits}`} {...props} />;
+  return (
+    <ScreenInstance
+      key={`${props.view}-${props.state}-${props.limits}-${props.usage}`}
+      {...props}
+    />
+  );
 }

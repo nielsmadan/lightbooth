@@ -24,9 +24,9 @@ import {
   pausePart,
   selfCheckPart,
   stewardsPart,
-  totalsPart,
   tracePart,
   triggersPart,
+  usageReportPart,
 } from "./parts";
 import { iso, sourced } from "./sourced";
 
@@ -72,9 +72,9 @@ export async function usageResponse(
   enabled: boolean,
   now: () => number,
 ): Promise<UsageResponse> {
-  if (!enabled) return { serverTime: iso(now()), paused: true };
+  if (!enabled) return { serverTime: iso(now()), off: true };
   const usage = await feeds.usage();
-  return { serverTime: iso(now()), totals: totalsPart(usage) };
+  return { serverTime: iso(now()), report: usageReportPart(usage) };
 }
 
 export async function limitsResponse(

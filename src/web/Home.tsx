@@ -28,7 +28,7 @@ import { PhasePill, passRail, phaseRail } from "./pills";
 import { SessionName } from "./SessionName";
 import { nowOf, useReportFreshness } from "./shell";
 import { ListGap, listItems, PullItem, TaskItem, TaskSource } from "./TodoView";
-import { unixMs } from "./time";
+import { dayText, unixMs } from "./time";
 import {
   knownText,
   listTally,
@@ -53,6 +53,7 @@ import {
   StatGroup,
   Unknown,
 } from "./ui";
+import { hasFigures, latestDay, periodUsage } from "./usageReport";
 import { type PollState, usePoll } from "./usePoll";
 import { When } from "./When";
 import type { WaitingControls } from "./waitingControls";
@@ -424,11 +425,24 @@ function PullsCard({
 }
 
 function tokenFooter(usage: UsageResponse | null): string | null {
-  if (usage === null || usage.paused) return null;
-  const { totals } = usage;
-  if (!totals.ok) return "Token totals unavailable";
-  const text = `${compact(totals.data.tokens)} tokens in ${totals.data.days} days`;
-  return totals.stale || totals.warnings.length > 0 ? `${text} · may be out of date` : text;
+  if (usage === null || usage.off) return null;
+  const { report } = usage;
+  if (!report.ok) return "Token report unavailable";
+  const { status } = report.data;
+  if (status === "paused" || status === "unconfigured") return null;
+  const day = latestDay(report.data);
+  if (day === null || !hasFigures(report.data)) return "Token report unavailable";
+  const { countedDays, tokens, agents, coverage } = periodUsage(report.data, 1);
+  const when = status === "ok" && !report.stale ? "Yesterday" : dayText(day);
+  if (countedDays === 0) return `${when}: no token figures`;
+  const top = agents.find(({ name }) => name !== null);
+  return [
+    `${when}: ${compact(tokens)} tokens${top ? `, top agent ${top.name}` : ""}`,
+    coverage.some(({ complete }) => !complete) ? "partly counted" : null,
+    report.stale ? "may be out of date" : null,
+  ]
+    .filter((text) => text !== null)
+    .join(" · ");
 }
 
 export function HomeView({

@@ -12,6 +12,8 @@ export { Meter } from "./Meter";
 export { PageHeader } from "./PageHeader";
 export { Pill } from "./Pill";
 export { Row, RowList } from "./Row";
+export { Segmented } from "./Segmented";
 export { SourceError } from "./SourceError";
+export { type Bar, StackedBars } from "./StackedBars";
 export { Stat, StatGroup, Unknown } from "./Stat";
 export type { Domain, Tone } from "./tone";

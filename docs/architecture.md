@@ -16,30 +16,30 @@ Lightbooth is one Node process that answers a few JSON routes under `/api` and s
 
 Data comes only from the `--json` output of the fleet's CLIs. Lightbooth never opens a SQLite file or a private state file, and it runs only the commands in this table and the two of [Controls](#controls):
 
-| Command                                                        | Feeds                                                                            |
-| -------------------------------------------------------------- | -------------------------------------------------------------------------------- |
-| `bellhop agents --json`                                        | stewards: name, harness, configured, binding state, cause, detail, session id    |
-| `bellhop sessions --json`                                      | session phase and title as a fallback, `reachable`, `pending`                    |
-| `hooklinesinker sessions --json`                               | session detail: event, model, effort, turns, subagents, repo, branch, start time |
-| `hooklinesinker doctor --json`                                 | health checks (exit codes 0 and 1 both carry a result)                           |
-| `callboard admin conversations --json`                         | group lookup, member list, DM list for wake-ups                                  |
-| `callboard admin history ID --limit 30 --json --messages-only` | group messages; newest clock message in a DM                                     |
-| `rl usage --since DAY --by source --json`                      | token and cost totals, per day and per harness                                   |
-| `rl usage limits --json`                                       | subscription allowances per account, from saved reports (offline)                |
-| `slimemold work --json`                                        | open work, source status, owner summaries and what waits for the maintainer      |
-| `slimemold pulls --json`                                       | pull request snapshot and repository read status                                 |
-| `slimemold health --json`                                      | clock jobs: health, last run and success, errors, missed and unobserved slots    |
-| `slimemold selfcheck --json`                                   | self-check results (exit codes 0 and 1 both carry a result, as for health)       |
-| `slimemold policy start-check --json`                          | the start decision: exit 0 allowed, 75 paused, 69 unavailable                    |
-| `slimemold status --json --limit 50`                           | agents with their last trigger, and the recent triggers                          |
-| `slimemold log --json --limit 200 [--before=CURSOR]`           | log pages, newest first, with the cursor of the next older page                  |
-| `slimemold trace --json -- ID`                                 | one trigger's actions, oldest first, and its linked session and message ids      |
+| Command                                                        | Feeds                                                                                   |
+| -------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| `bellhop agents --json`                                        | stewards: name, harness, configured, binding state, cause, detail, session id           |
+| `bellhop sessions --json`                                      | session phase and title as a fallback, `reachable`, `pending`                           |
+| `hooklinesinker sessions --json`                               | session detail: event, model, effort, turns, subagents, repo, branch, start time        |
+| `hooklinesinker doctor --json`                                 | health checks (exit codes 0 and 1 both carry a result)                                  |
+| `callboard admin conversations --json`                         | group lookup, member list, DM list for wake-ups                                         |
+| `callboard admin history ID --limit 30 --json --messages-only` | group messages; newest clock message in a DM                                            |
+| `rl usage limits --json`                                       | subscription allowances per account, from saved reports (offline)                       |
+| `slimemold work --json`                                        | open work, source status, owner summaries and what waits for the maintainer             |
+| `slimemold pulls --json`                                       | pull request snapshot and repository read status                                        |
+| `slimemold usage report --json`                                | saved daily token report: rows per day, agent, project, harness and model, and coverage |
+| `slimemold health --json`                                      | clock jobs: health, last run and success, errors, missed and unobserved slots           |
+| `slimemold selfcheck --json`                                   | self-check results (exit codes 0 and 1 both carry a result, as for health)              |
+| `slimemold policy start-check --json`                          | the start decision: exit 0 allowed, 75 paused, 69 unavailable                           |
+| `slimemold status --json --limit 50`                           | agents with their last trigger, and the recent triggers                                 |
+| `slimemold log --json --limit 200 [--before=CURSOR]`           | log pages, newest first, with the cursor of the next older page                         |
+| `slimemold trace --json -- ID`                                 | one trigger's actions, oldest first, and its linked session and message ids             |
 
-An envelope is refused as a source error unless its `schema_version` (bellhop, callboard, slimemold), `version` (rl usage) or `protocol` (hooklinesinker) is 1; for slimemold the error reads `unsupported schema_version N`. A hooklinesinker session record whose own `protocol` is not 1 is skipped. Records that fail validation are skipped and counted in a warning; CLI `warnings` and hooklinesinker `problems` are carried into the part's `warnings`. A hooklinesinker (hls) `sessions` result that is empty while `problems` is non-empty is an error.
+An envelope is refused as a source error unless its `schema_version` (bellhop, callboard, slimemold), `version` (rl usage limits) or `protocol` (hooklinesinker) is 1; for slimemold the error reads `unsupported schema_version N`. A hooklinesinker session record whose own `protocol` is not 1 is skipped. Records that fail validation are skipped and counted in a warning, except in the usage report: there one invalid row refuses the report, because skipping it would make the totals too low without saying so; CLI `warnings` and hooklinesinker `problems` are carried into the part's `warnings`. A hooklinesinker (hls) `sessions` result that is empty while `problems` is non-empty is an error.
 
 Each adapter in `src/server/sources/` describes each of its commands once, as an invocation (source, args, environment, accepted exit codes, parser); the command shown in errors and logs is derived from those args. Adapters return their own record types, shaped like the CLI output with keys in camelCase, and `src/server/model.ts` maps them to the response types.
 
-In this document and the code, a **source** is one of the five fleet CLIs, and a **harness** is `claude`, `codex` or `pi` (the agent a session runs in and the token counts of `rl usage` alike).
+In this document and the code, a **source** is one of the five fleet CLIs, and a **harness** is `claude`, `codex` or `pi` (the agent a session runs in); the usage report also names `antigravity`.
 
 A failed command's message is the JSON error's `error.message` if stdout parses as an error payload, otherwise the last non-empty stderr line cut to 200 characters. A slimemold error document (`status: "error"`, exit 2) fails the command with the message `<code>: <message>`, and its `error.code` is kept as `code` in the part's `SourceError`, so the UI can recognise `invalid_cursor`. The server user's home directory is replaced by `~`, and environment values are never included. A missing executable reports `command not found: <cmd>; set [commands] in the config or PATH in the LaunchAgent`.
 
@@ -49,22 +49,22 @@ A failed command's message is the JSON error's `error.message` if stdout parses 
 
 ## Server modules
 
-| Module                                         | Role                                                                                     |
-| ---------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| `main.ts`, `startup.ts`                        | arguments, config loading, preflight lines, the runner pools, listening and shutdown     |
-| `app.ts`                                       | `createApp`: wires the middleware, the routes, static files and the error handlers       |
-| `auth.ts`                                      | the access checks of both auth modes as middleware                                       |
-| `static.ts`                                    | serving the built UI from the web root; a path or symlink that leads outside it is 404   |
-| `controls.ts`, `morning.ts`                    | the two write routes with their request checks, and the time an item comes back          |
-| `feeds.ts`                                     | `createFeeds`: one cache per command, the keyed caches, the usage runs, known triggers   |
-| `routes.ts`                                    | one function per route: read the feeds it needs and assemble the response                |
-| `parts.ts`                                     | one builder per response part, from fetched feeds; group and clock take a history getter |
-| `sourced.ts`                                   | the rules for turning required and optional feeds into a `Sourced<T>` part               |
-| `model.ts`                                     | the join rules from CLI records to response types                                        |
-| `cache.ts`                                     | the refreshing and versioned caches                                                      |
-| `run.ts`, `child.ts`, `pool.ts`                | runner pools, child supervision and slots                                                |
-| `sources/*.ts`                                 | one adapter per CLI                                                                      |
-| `config.ts`, `harness.ts`, `schema.ts`, others | config schema, harness homes and helpers                                                 |
+| Module                           | Role                                                                                     |
+| -------------------------------- | ---------------------------------------------------------------------------------------- |
+| `main.ts`, `startup.ts`          | arguments, config loading, preflight lines, the runner pools, listening and shutdown     |
+| `app.ts`                         | `createApp`: wires the middleware, the routes, static files and the error handlers       |
+| `auth.ts`                        | the access checks of both auth modes as middleware                                       |
+| `static.ts`                      | serving the built UI from the web root; a path or symlink that leads outside it is 404   |
+| `controls.ts`, `morning.ts`      | the two write routes with their request checks, and the time an item comes back          |
+| `feeds.ts`                       | `createFeeds`: one cache per command, the keyed caches, known triggers                   |
+| `routes.ts`                      | one function per route: read the feeds it needs and assemble the response                |
+| `parts.ts`                       | one builder per response part, from fetched feeds; group and clock take a history getter |
+| `sourced.ts`                     | the rules for turning required and optional feeds into a `Sourced<T>` part               |
+| `model.ts`                       | the join rules from CLI records to response types                                        |
+| `cache.ts`                       | the refreshing and versioned caches                                                      |
+| `run.ts`, `child.ts`, `pool.ts`  | runner pools, child supervision and slots                                                |
+| `sources/*.ts`                   | one adapter per CLI                                                                      |
+| `config.ts`, `schema.ts`, others | config schema and helpers                                                                |
 
 The response types live in `src/shared/api.ts` and are shared with the UI. `src/shared/clock.ts` groups log entries into runs and pause holds; it is pure, so the UI can run it over every log page it has loaded.
 
@@ -79,7 +79,7 @@ Each response part is a `Sourced<T>`: either `ok: true` with `data`, `fetchedAt`
 | `/api/fleet`                   | `health`        | hls doctor                                                       | none                             |
 | `/api/recent`                  | `group`         | callboard conversations, history of the group                    | none                             |
 | `/api/recent`                  | `clockWakes`    | conversations and bellhop agents (`null` without `clock_handle`) | history of each DM               |
-| `/api/usage`                   | `totals`        | `rl usage` for the default homes and every extra home            | none                             |
+| `/api/usage`                   | `report`        | `slimemold usage report`                                         | none                             |
 | `/api/limits`                  | `limits`        | `rl usage limits`                                                | none                             |
 | `/api/work`                    | `work`          | `slimemold work`                                                 | none                             |
 | `/api/pulls`                   | `pulls`         | `slimemold pulls`                                                | none                             |
@@ -113,19 +113,19 @@ Join rules, in `src/server/model.ts` (which histories to read is decided in `par
 - **Health** checks are sorted failing first, then by name.
 - **Group** is the callboard group named by `[recent] group`; an unarchived one wins if several share the name. If it has no messages the view is empty without a history call.
 - **Clock wakes**: for every two-member DM between `clock_handle` and a known steward, if the last message was sent by the clock handle it is the wake-up (from the conversation's `last` preview); otherwise the history is read and the newest clock message is used. Wakes are sorted newest first.
-- **Usage totals** add the per-day tokens, tokens, cost and per-harness rows of all runs. Days with no data show as zero. `costPartial` is set when any run or row says so, or when some rows are priced and others are not. `homes` lists the extra homes counted besides the defaults, each as `{ harness, dir }` with the home directory shown as `~`.
+- **Usage report** is passed through without the cost fields; its `warnings` codes become `notes`, which the browser puts into words (`src/web/TokenReport.tsx`). The browser does the sums (`src/web/usageReport.ts`), so changing the period needs no request. A period is counted in calendar days back from the newest saved day; a day that is not in `days` shows as "no report", and a day without rows whose coverage is incomplete as "no figures". Only `ok` and `stale` reports show numbers. `excluded_sessions` is a count per day and a session can be left out on several days, so a longer period shows the largest daily count, not a sum.
 - **Subscription limits** are passed through per account: `account.label`, `provider`, `status`, `stale`, `fetched_at` and the windows. Account ids and result diagnostics are not sent to the browser. A top-level `diagnostic` makes the part an error naming only its code. The browser decides what is expired (`resets_at` in the past), sorts Home's rows and colours by used share (`src/web/limitRows.ts`).
 
 ## Caching and failure isolation
 
-When `[usage] enabled` is false, `/api/usage` reports a paused state without running usage commands; when `[limits] enabled` is false (the default), `/api/limits` answers `{ off: true }` without running `rl usage limits`. The two switches are independent. Data is fetched lazily: a route runs a CLI only when a request needs it and its cache is expired. The UI polls at 10 s (fleet, 30 s from Home), 30 s (recent and the clock routes), 60 s (limits) and 5 minutes (usage), and pauses while the tab is hidden, so an unwatched server runs no commands. The Fleet view polls `/api/fleet` and `/api/recent`, and the Clock view (`#clock`) polls `/api/clock`, `/api/clock/triggers` and an open trace while shown. `/api/usage` and `/api/limits` continue polling across views, so tab changes do not restart their intervals; their panels appear on Usage (`#usage`) and Home. Older log pages and traces are only fetched on demand.
+When `[usage] enabled` is false, `/api/usage` answers `{ off: true }` without running `slimemold usage report`; when `[limits] enabled` is false (the default), `/api/limits` answers `{ off: true }` without running `rl usage limits`. The two switches are independent. Data is fetched lazily: a route runs a CLI only when a request needs it and its cache is expired. The UI polls at 10 s (fleet, 30 s from Home), 30 s (recent and the clock routes), 60 s (limits) and 5 minutes (usage), and pauses while the tab is hidden, so an unwatched server runs no commands. The Fleet view polls `/api/fleet` and `/api/recent`, and the Clock view (`#clock`) polls `/api/clock`, `/api/clock/triggers` and an open trace while shown. `/api/usage` and `/api/limits` continue polling across views, so tab changes do not restart their intervals; their panels appear on Usage (`#usage`) and Home. Older log pages and traces are only fetched on demand.
 
 | Cache                                                | TTL                                                                 |
 | ---------------------------------------------------- | ------------------------------------------------------------------- |
 | bellhop agents and sessions, hls sessions and doctor | 15 s                                                                |
 | callboard conversations                              | 25 s                                                                |
 | callboard history                                    | 5 minutes, but a new `last.seq` in the conversation forces a reload |
-| `rl usage`                                           | 270 s                                                               |
+| `slimemold usage report`                             | 270 s                                                               |
 | `rl usage limits`                                    | 60 s                                                                |
 | `slimemold policy start-check`                       | 15 s                                                                |
 | `slimemold status` and the first log page            | 30 s                                                                |
@@ -166,11 +166,9 @@ The page with the token is sent with `no-store`, and with `frame-ancestors 'none
 
 **In the page,** a press marks its row as busy, shows the answer there until 1.2 s after the latest answer and then reads `/api/work`. The row moves only when the list says so, so counts are never guessed. A failed press leaves its note on the row for as long as the item stays in the list it was pressed in. Rows are keyed by item, so when one leaves, the focus goes to the page and never to the button of the next item. A 403 or a 404 means that the page is older than the running server, and it asks for a reload.
 
-## Usage windows
+## Environment of `rl`
 
-`rl usage` reports a window that ends on the last day that has data, not on today. Every run therefore passes one explicit `--since` computed from the current UTC day and `[usage] days`, and the server fills missing days with zero so all runs share the same days.
-
-Harness homes are chosen by environment variables of the harnesses. For each `rl` run the server removes `CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `PI_CODING_AGENT_DIR`, `SESSION_TRACKER_PROJECTS_DIR`, `CODEX_SESSIONS_DIR` and `PI_SESSIONS_DIR`, so the default run counts only the default homes. An extra home runs `rl usage ... --source <harness>` with exactly one of `CLAUDE_CONFIG_DIR`, `CODEX_HOME` or `PI_CODING_AGENT_DIR` set to its directory.
+For the `rl` run the server removes `CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `PI_CODING_AGENT_DIR`, `SESSION_TRACKER_PROJECTS_DIR`, `CODEX_SESSIONS_DIR` and `PI_SESSIONS_DIR`, so a variable inherited from the service cannot redirect it.
 
 ## Process limits
 
@@ -179,7 +177,7 @@ Every CLI runs through a runner from `src/server/run.ts`, one pool per source:
 - `spawn` with an argument array and no shell; stdin is ignored.
 - Each child is its own process group, and a timeout (15 s per command) or output overflow kills the whole group with `SIGKILL`, so a CLI's own children cannot linger.
 - Output is capped at 16 MiB per stream; exceeding it fails the command.
-- Each source has its own number of slots (`sourceSlots` in `run.ts`): 2 for bellhop and hooklinesinker, 3 for slimemold, 4 for callboard because `/api/recent` reads one history per clock DM, and for ringleader one per `rl` command of the usage routes (the default run, one per `[[usage.homes]]` entry and `rl usage limits`). Further requests for a source queue. The 15 s timeout (35 s for `slimemold work` and `slimemold waiting`) counts from when a command is requested, so time spent queued counts against it.
+- Each source has its own number of slots (`SOURCE_SLOTS` in `run.ts`): 2 for bellhop and hooklinesinker, 3 for slimemold, 4 for callboard because `/api/recent` reads one history per clock DM, and 1 for ringleader. Further requests for a source queue. The 15 s timeout (35 s for `slimemold work` and `slimemold waiting`) counts from when a command is requested, so time spent queued counts against it.
 - On `SIGTERM` or `SIGINT` every pool's live groups are killed, queued requests are refused, and the server closes, with a 5 s deadline. A group is killed even when its first process has already exited, so a grandchild that still holds the output pipes does not survive.
 
 ## Auth model
