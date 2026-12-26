@@ -207,6 +207,33 @@ describe("refreshingCache", () => {
     c.clock.t += 100;
     expect(await c.get()).toMatchObject({ ok: true, value: "a", staleError: new Error("sync") });
   });
+
+  test("a failed reload after invalidate clears outdated so later slow reads serve the previous value", async () => {
+    const slow = deferred<string>();
+    const c = setup([value("a"), failure("boom"), () => slow.promise]);
+    await c.get();
+    c.invalidate();
+    expect(await c.get()).toEqual({
+      ok: true,
+      value: "a",
+      loadedAt: 1_000,
+      staleError: new Error("boom"),
+    });
+    c.clock.t += 50;
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const read = c.get();
+    await vi.advanceTimersByTimeAsync(20);
+    expect(await read).toEqual({
+      ok: true,
+      value: "a",
+      loadedAt: 1_000,
+      staleError: new Error("boom"),
+    });
+    expect(c.calls()).toBe(3);
+    slow.resolve("b");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(await c.get()).toEqual({ ok: true, value: "b", loadedAt: 1_050, staleError: null });
+  });
 });
 
 function versioned(loads: Record<string, (() => Promise<string>)[]>) {

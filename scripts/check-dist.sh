@@ -59,7 +59,6 @@ write_stub callboard \
   "'admin history example-id-0009 '*) cat '$fixtures/cb-history-group.json' ;;" \
   "'admin history '*) cat '$fixtures/cb-history-clock.json' ;;"
 write_stub rl \
-  "'usage windows --json') cat '$fixtures/rl-windows.json' ;;" \
   "'usage --since '*) cat '$fixtures/rl-usage.json' ;;"
 write_stub slimemold \
   "'health --json') cat '$fixtures/sm-health.json' ;;" \

@@ -1,7 +1,7 @@
 {
   "name": "lightbooth",
   "version": "0.5.0",
-  "description": "Read-only web view of a Slime Mold fleet: alive, recently, tokens.",
+  "description": "Web view of a Slime Mold fleet; read-only apart from putting waiting items off or showing them again.",
   "license": "MIT",
   "private": true,
   "type": "module",
