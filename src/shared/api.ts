@@ -135,8 +135,11 @@ export interface UsageRow extends TokenParts {
   day: string;
   agent: string | null;
   project: string | null;
+  group?: string | null;
   harness: string;
   model: string | null;
+  cost?: number | null;
+  costPartial?: boolean;
 }
 
 export interface UsageCoverage {

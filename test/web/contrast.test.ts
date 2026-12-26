@@ -83,7 +83,9 @@ describe.each(["light", "dark"] as const)("the %s theme meets AA", (theme) => {
   });
 
   test("for chart series, as graphics", () => {
-    const ratios = [1, 2, 3, 4].map((n) => contrast(of(`series-${n}`), of("surface")));
+    const ratios = [1, 2, 3, 4, 5, 6, "muted"].map((n) =>
+      contrast(of(`series-${n}`), of("surface")),
+    );
     expect(Math.min(...ratios)).toBeGreaterThanOrEqual(3);
   });
 

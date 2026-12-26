@@ -9,7 +9,7 @@ import type {
   UsageResponse,
   WorkResponse,
 } from "../shared/api";
-import { compact } from "./amounts";
+import { compact, costText, sharePercent } from "./amounts";
 import { type Client, describeError } from "./api";
 import {
   blockedTasks,
@@ -434,12 +434,19 @@ function tokenFooter(usage: UsageResponse | null): string | null {
   if (status === "paused" || status === "unconfigured") return null;
   const day = latestDay(report.data);
   if (day === null || !hasFigures(report.data)) return "Token report unavailable";
-  const { countedDays, tokens, agents, coverage } = periodUsage(report.data, 1);
+  const { countedDays, tokens, cost, hasGroups, implementation, agents, coverage } = periodUsage(
+    report.data,
+    1,
+  );
   const when = status === "ok" && !report.stale ? "Yesterday" : dayText(day);
   if (countedDays === 0) return `${when}: no token figures`;
   const top = agents.find(({ name }) => name !== null);
+  const main =
+    cost.amount !== null && hasGroups && implementation.costShare !== null
+      ? `${when}: ${sharePercent(implementation.costShare)} on implementation · ${costText(cost.amount, cost.partial)}`
+      : `${when}: ${compact(tokens)} tokens${top ? `, top agent ${top.name}` : ""}`;
   return [
-    `${when}: ${compact(tokens)} tokens${top ? `, top agent ${top.name}` : ""}`,
+    main,
     coverage.some(({ complete }) => !complete) ? "partly counted" : null,
     report.stale ? "may be out of date" : null,
   ]

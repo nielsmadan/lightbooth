@@ -8,6 +8,9 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const Populated: Story = { args: { state: "populated" } };
+export const PartialCost: Story = { args: { state: "populated", usage: "partial-cost" } };
+export const GroupsMissing: Story = { args: { state: "populated", usage: "no-groups" } };
+export const NoCost: Story = { args: { state: "populated", usage: "no-cost" } };
 export const Loading: Story = { args: { state: "loading" } };
 export const SourceError: Story = { args: { state: "error" } };
 export const PartialCoverage: Story = { args: { state: "populated", usage: "partial" } };

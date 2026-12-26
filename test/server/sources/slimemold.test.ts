@@ -572,4 +572,24 @@ describe("usage report", () => {
       "unexpected slimemold output at status",
     );
   });
+
+  test("preserves group (string, null, or absent), cost, and cost_partial", () => {
+    const { report } = parseUsageReport({
+      ...usageReportDocument,
+      rows: [
+        { ...row, group: "spore", cost: 12.5, cost_partial: false, extra_field: "ignored" },
+        { ...row, group: null, cost: null, cost_partial: true },
+        { ...row },
+      ],
+    });
+    expect(report.rows[0]?.group).toBe("spore");
+    expect(report.rows[0]?.cost).toBe(12.5);
+    expect(report.rows[0]?.costPartial).toBe(false);
+    expect(report.rows[1]?.group).toBeNull();
+    expect(report.rows[1]?.cost).toBeNull();
+    expect(report.rows[1]?.costPartial).toBe(true);
+    expect("group" in (report.rows[2] ?? {})).toBe(false);
+    expect(report.rows[2]?.cost).toBeNull();
+    expect(report.rows[2]?.costPartial).toBe(false);
+  });
 });

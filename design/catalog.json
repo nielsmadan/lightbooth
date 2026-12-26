@@ -24,6 +24,8 @@
         "src/web/ui/Facts.tsx",
         "src/web/ui/Meter.tsx",
         "src/web/ui/Segmented.tsx",
+        "src/web/ui/ShareBar.tsx",
+        "src/web/ui/ShareTrend.tsx",
         "src/web/ui/StackedBars.tsx",
         "src/web/When.tsx",
         "src/web/time.ts"
@@ -46,6 +48,8 @@
         "design-system--facts",
         "design-system--meter",
         "design-system--segmented",
+        "design-system--share-bar",
+        "design-system--share-trend",
         "design-system--stacked-bars",
         "design-system--plan"
       ],
@@ -180,6 +184,9 @@
       ],
       "stories": [
         "views-usage--populated",
+        "views-usage--partial-cost",
+        "views-usage--groups-missing",
+        "views-usage--no-cost",
         "views-usage--loading",
         "views-usage--source-error",
         "views-usage--partial-coverage",

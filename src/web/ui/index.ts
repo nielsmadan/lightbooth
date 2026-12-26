@@ -23,6 +23,8 @@ export {
 } from "./Plan";
 export { Row, RowList } from "./Row";
 export { Segmented } from "./Segmented";
+export { ShareBar, type ShareSegment, type ShareSeries } from "./ShareBar";
+export { ShareTrend, type TrendPoint } from "./ShareTrend";
 export { SourceError } from "./SourceError";
 export { type Bar, StackedBars } from "./StackedBars";
 export { Stat, StatGroup, Unknown } from "./Stat";
