@@ -36,6 +36,11 @@
   --domain-prs: light-dark(#7a35cc, #c49bff);
   --domain-usage: light-dark(#9a1f9a, #f291f0);
 
+  --series-1: light-dark(#a8329f, #d95fd6);
+  --series-2: light-dark(#0f8f78, #17a08f);
+  --series-3: light-dark(#2a78d6, #4f8fea);
+  --series-4: light-dark(#d9660f, #d9752f);
+
   --tint: 14%;
   --shadow: 0 1px 3px light-dark(rgb(14 40 52 / 0.1), transparent);
 

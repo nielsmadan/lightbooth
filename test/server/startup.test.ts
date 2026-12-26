@@ -17,7 +17,7 @@ import {
 const homeDir = "/opt/example/home";
 const minimal = 'allowed_logins = ["you@example.com"]\n[recent]\ngroup = "crew"\n';
 
-function env(files: Record<string, string>, dirs: Record<string, string> = {}): StartupEnv {
+function env(files: Record<string, string>): StartupEnv {
   return {
     homeDir,
     env: {},
@@ -26,7 +26,6 @@ function env(files: Record<string, string>, dirs: Record<string, string> = {}): 
       if (text === undefined) throw Object.assign(new Error("no such file"), { code: "ENOENT" });
       return text;
     },
-    resolveDir: (path) => dirs[path] ?? null,
   };
 }
 
@@ -106,43 +105,9 @@ describe("startup", () => {
     );
   });
 
-  const withHomes = (homes: [string, string][]) =>
-    minimal +
-    homes.map(([h, dir]) => `[[usage.homes]]\nharness = "${h}"\ndir = "${dir}"\n`).join("");
-
-  test("a usage home that is not a directory exits 2", () => {
-    const files = { [defaultPath]: withHomes([["codex", "/opt/example/missing"]]) };
-    expect(startup([], env(files))).toEqual({
-      kind: "fail",
-      code: 2,
-      message: "config error: usage home is not a directory: /opt/example/missing",
-    });
-  });
-
-  test("two usage homes resolving to one directory exit 2", () => {
-    const files = {
-      [defaultPath]: withHomes([
-        ["codex", "/opt/example/a"],
-        ["claude", "/opt/example/b"],
-      ]),
-    };
-    const dirs = { "/opt/example/a": "/opt/example/real", "/opt/example/b": "/opt/example/real" };
-    expect(startup([], env(files, dirs))).toEqual({
-      kind: "fail",
-      code: 2,
-      message: "config error: usage homes resolve to the same directory: /opt/example/b",
-    });
-  });
-
-  test("a usage home equal to the default home exits 2", () => {
-    const files = { [defaultPath]: withHomes([["claude", "~/.claude"]]) };
-    const dirs = { [`${homeDir}/.claude`]: `${homeDir}/.claude` };
-    expect(startup([], env(files, dirs))).toEqual({
-      kind: "fail",
-      code: 2,
-      message:
-        "config error: usage home ~/.claude is the default claude home, which is already counted",
-    });
+  test("a config that still lists usage days and a missing usage home starts", () => {
+    const text = `${minimal}[usage]\ndays = 7\n[[usage.homes]]\nharness = "codex"\ndir = "/opt/example/missing"\n`;
+    expect(startup([], env({ [defaultPath]: text })).kind).toBe("run");
   });
 });
 

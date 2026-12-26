@@ -4,7 +4,7 @@ A web view of a Slime Mold fleet: is it alive and well, what happened recently, 
 
 ## Scope and goal
 
-Lightbooth opens on **Home**, one page with what waits for you and whether the fleet is healthy; each card links to the view behind it. The Fleet view shows a fleet of agents (the scheduler, or clock, is the callboard handle that wakes its agents): each **agent**'s binding and session, grouped as on the Status view, **other live sessions** on the machine, **health** checks, the last **clock wake** per steward and the latest **messages** in one callboard group chat. **Usage** shows how much of each subscription allowance is used and when it resets (when `[limits]` is on; Home shows it too), and token and cost totals for the last few days. The [Clock](#clock-view) view shows Slime Mold's own clock, and [PRs](#prs-view) shows fleet pull requests. It is served on a tailnet behind `tailscale serve`, or in [local mode](#local-mode) only to the machine itself. It may put an item off or show it again, and nothing else, and only when [`[controls]`](#putting-an-item-off) is on. It never approves, merges, starts, ends or sends anything.
+Lightbooth opens on **Home**, one page with what waits for you and whether the fleet is healthy; each card links to the view behind it. The Fleet view shows a fleet of agents (the scheduler, or clock, is the callboard handle that wakes its agents): each **agent**'s binding and session, grouped as on the Status view, **other live sessions** on the machine, **health** checks, the last **clock wake** per steward and the latest **messages** in one callboard group chat. **Usage** shows how much of each subscription allowance is used and when it resets (when `[limits]` is on; Home shows it too), and the tokens used per day, by agent and by model (unless `[usage]` is off), with what could not be counted. The [Clock](#clock-view) view shows Slime Mold's own clock, and [PRs](#prs-view) shows fleet pull requests. It is served on a tailnet behind `tailscale serve`, or in [local mode](#local-mode) only to the machine itself. It may put an item off or show it again, and nothing else, and only when [`[controls]`](#putting-an-item-off) is on. It never approves, merges, starts, ends or sends anything.
 
 All data comes from the `--json` output of the fleet's own CLIs: bellhop, hooklinesinker, callboard, ringleader and Slime Mold (`slimemold`). Lightbooth never opens their SQLite files or private state.
 
@@ -25,8 +25,8 @@ All data comes from the `--json` output of the fleet's own CLIs: bellhop, hookli
   - bellhop with `agents --json` and `sessions --json`. Note that bellhop does its own housekeeping on these calls; see [Side effects of reading](#side-effects-of-reading).
   - hooklinesinker with `sessions --json` and `doctor --json` (protocol 1).
   - callboard 0.3.0 or newer, for `admin conversations --json` and `admin history --json`.
-  - ringleader (`rl`) with `usage --json` and `usage limits --json`.
-  - Slime Mold 0.2.0 or newer, for `health`, `selfcheck`, `policy start-check`, `status`, `log` and `trace` with `--json`. Putting an item off also needs its `waiting snooze` and `waiting unsnooze`.
+  - ringleader (`rl`) with `usage limits --json`, when `[limits]` is on.
+  - Slime Mold 0.2.0 or newer, for `health`, `selfcheck`, `policy start-check`, `status`, `log` and `trace` with `--json`. Token usage also needs its `usage report --json` (schema version 1). Putting an item off also needs its `waiting snooze` and `waiting unsnooze`.
 - Tailscale on the machine, to serve the port to your tailnet (not needed in [local mode](#local-mode)).
 
 A source whose CLI is missing or fails only degrades its own part of the page; the other panels keep working. Each CLI has its own small pool of runner slots, so a hung CLI delays only its own commands. Once a part has loaded, a request for an expired value waits at most 2 seconds for the refresh and otherwise gets the previous value (only the read right after [putting an item off](#putting-an-item-off) waits for the new list), so a slow CLI does not hold up a page either.
@@ -45,7 +45,7 @@ The launcher follows symlinks to find `lib/server.mjs`. It runs `node` from `PAT
 
 ## Configure
 
-Copy `config.example.toml` to `$XDG_CONFIG_HOME/lightbooth/config.toml` (default `~/.config/lightbooth/config.toml`), or pass `--config FILE`. Restart Lightbooth after changing the config. A missing or invalid config is a fatal error with exit code 2; unknown keys are rejected. Three keys of 0.1.0 were renamed, and the error for an old one names its new name: `host` is now `bind`, `[commands] rl` is now `[commands] ringleader`, and `source` in `[[usage.homes]]` is now `harness`.
+Copy `config.example.toml` to `$XDG_CONFIG_HOME/lightbooth/config.toml` (default `~/.config/lightbooth/config.toml`), or pass `--config FILE`. Restart Lightbooth after changing the config. A missing or invalid config is a fatal error with exit code 2; unknown keys are rejected. Two keys of 0.1.0 were renamed, and the error for an old one names its new name: `host` is now `bind`, and `[commands] rl` is now `[commands] ringleader`. `[usage] days` and `[[usage.homes]]` are accepted and ignored: Slime Mold decides what its report covers.
 
 ```toml
 auth = "tailscale"
@@ -59,7 +59,7 @@ group = "crew"
 clock_handle = "example-clock"
 
 [usage]
-days = 7
+enabled = true
 
 [limits]
 enabled = true
@@ -80,18 +80,10 @@ bellhop = "bellhop"
 | `allowed_hosts`         | Host header patterns accepted besides loopback. `*.` matches any subdomain. Default `["*.ts.net"]`. Ignored in local mode.                                                                         |
 | `[recent] group`        | Required. Name of the callboard group chat shown in Fleet.                                                                                                                                         |
 | `[recent] clock_handle` | Optional. The scheduler's callboard handle; its latest wake-up per steward is listed. Omit to hide wake-ups (`/api/recent` then sends `clockWakes: null`).                                         |
-| `[usage] enabled`       | Set to `false` to pause token usage reads and show a paused state. Default `true`.                                                                                                                 |
-| `[usage] days`          | Days of usage to total, 1 to 90. Default 7.                                                                                                                                                        |
-| `[[usage.homes]]`       | Extra harness homes to count, each with `harness` (`claude`, `codex` or `pi`) and `dir`.                                                                                                           |
+| `[usage] enabled`       | Set to `false` to turn off the tokens used per day, by agent and by model, which come from the report that Slime Mold saves (`slimemold usage report`). Default `true`.                            |
 | `[limits] enabled`      | Set to `true` to show each subscription's used share, reset time and reading time, from `rl usage limits` (offline). Independent of `[usage]`. Default `false`.                                    |
 | `[controls] enabled`    | Set to `true` to offer **Not now** and **Undo** on what waits for you (see [Putting an item off](#putting-an-item-off)). While it is off, no request can change anything. Default `false`.         |
 | `[commands]`            | Paths of `bellhop`, `hooklinesinker`, `callboard`, `ringleader` (default `rl`) and `slimemold`. A bare name is looked up on `PATH`; anything with a `/` is used as is. A leading `~/` is expanded. |
-
-### Harness homes
-
-`rl usage` reads the default homes `~/.claude`, `~/.codex` and `~/.pi/agent` of the user running lightbooth. If other agents keep a harness home elsewhere (for example one per account), list each one in `[[usage.homes]]`; lightbooth runs `rl` once per extra home and adds the results. For `pi`, `dir` is the agent dir. A leading `~/` in `dir` is expanded, as it is in `--config FILE`.
-
-Lightbooth clears `CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `PI_CODING_AGENT_DIR`, `SESSION_TRACKER_PROJECTS_DIR`, `CODEX_SESSIONS_DIR` and `PI_SESSIONS_DIR` from every `rl` run, so a variable inherited from the LaunchAgent cannot redirect the default count. For an extra home it sets only the one variable for its harness. At startup, a `dir` that is not a directory, two homes that resolve to the same directory, or a home that is one of the defaults is a fatal config error, because it would be counted twice.
 
 ## Run on the tailnet
 

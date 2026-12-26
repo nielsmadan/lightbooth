@@ -14,6 +14,7 @@ import type {
 } from "../../shared/api";
 import { ApiError, type Client, type WaitingClient } from "../api";
 import type { SnoozedEntry, WaitingEntry } from "../todo";
+import { type UsageState, usageReportFor } from "./usageFixtures";
 
 export const time = "2026-01-01T12:00:00Z";
 const epoch = Date.parse(time) / 1000;
@@ -41,8 +42,6 @@ type State =
   | "error"
   | "partial"
   | "long"
-  | "paused"
-  | "tokens"
   | "unconfigured"
   | "todo"
   | "todo-empty"
@@ -416,33 +415,10 @@ const limitsFor = (state: LimitsState): LimitsResponse => {
   };
 };
 
-const tokenTotals = () => {
-  const perDay = [
-    3_820_000_000, 5_450_000_000, 2_610_000_000, 90_000, 8_380_000_000, 6_720_000_000,
-    5_397_823_359,
-  ].map((tokens, i) => ({
-    day: new Date(Date.parse(time) - (6 - i) * 86400000).toISOString().slice(0, 10),
-    tokens,
-  }));
-  return {
-    since: "2025-12-26T00:00:00Z",
-    days: 7,
-    homes: [],
-    tokens: perDay.reduce((sum, { tokens }) => sum + tokens, 0),
-    cost: 16_606.61,
-    costPartial: true,
-    perDay,
-    perHarness: [
-      { harness: "claude", tokens: 21_100_000_000, cost: 12_406.4, costPartial: false },
-      { harness: "codex", tokens: 9_310_000_000, cost: 4_200.21, costPartial: true },
-      { harness: "example-harness", tokens: 1_967_913_359, cost: null, costPartial: false },
-    ],
-  };
-};
-
 export function fixtureClient(
   state: State,
   limits: LimitsState = state === "error" ? "source-error" : "ok",
+  usage: UsageState = state === "error" ? "source-error" : state === "empty" ? "missing" : "ok",
 ): Client {
   const empty = state === "empty";
   const fleet: FleetResponse = {
@@ -531,29 +507,13 @@ export function fixtureClient(
           ],
     ),
   };
-  const usage: UsageResponse = {
-    serverTime: time,
-    totals:
-      state === "error"
-        ? failed
-        : state === "tokens"
-          ? ok(tokenTotals())
-          : ok({
-              since: "2025-12-26T00:00:00Z",
-              days: 7,
-              homes: [],
-              tokens: empty ? 0 : 12000,
-              cost: empty ? 0 : 1.25,
-              costPartial: state === "partial",
-              perDay: Array.from({ length: 7 }, (_, i) => ({
-                day: new Date(Date.parse(time) - (6 - i) * 86400000).toISOString().slice(0, 10),
-                tokens: !empty && i === 6 ? 12000 : 0,
-              })),
-              perHarness: empty
-                ? []
-                : [{ harness: "codex", tokens: 12000, cost: 1.25, costPartial: false }],
-            }),
-  };
+  const usageAnswer: UsageResponse =
+    usage === "off"
+      ? { serverTime: time, off: true }
+      : {
+          serverTime: time,
+          report: usage === "source-error" ? failed : ok(usageReportFor(usage)),
+        };
   const clock: ClockResponse = {
     serverTime: time,
     health:
@@ -862,7 +822,7 @@ export function fixtureClient(
       }),
     fleet: () => result(fleet),
     recent: () => result(recent),
-    usage: () => result(state === "paused" ? { serverTime: time, paused: true as const } : usage),
+    usage: () => result(usageAnswer),
     limits: () => result(limitsFor(limits)),
     clock: () => result(clock),
     clockTriggers: () => result(triggers),

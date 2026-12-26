@@ -22,6 +22,8 @@
         "src/web/ui/Freshness.tsx",
         "src/web/ui/Facts.tsx",
         "src/web/ui/Meter.tsx",
+        "src/web/ui/Segmented.tsx",
+        "src/web/ui/StackedBars.tsx",
         "src/web/When.tsx",
         "src/web/time.ts"
       ],
@@ -41,7 +43,9 @@
         "design-system--source-error",
         "design-system--freshness",
         "design-system--facts",
-        "design-system--meter"
+        "design-system--meter",
+        "design-system--segmented",
+        "design-system--stacked-bars"
       ],
       "gaps": []
     },
@@ -64,7 +68,7 @@
         "views-home--sources-failing",
         "views-home--partly-read",
         "views-home--first-load",
-        "views-home--usage-paused",
+        "views-home--usage-off",
         "views-home--limits-stale",
         "views-home--limits-expired",
         "views-home--limits-unknown",
@@ -165,6 +169,8 @@
       "sources": [
         "src/web/App.tsx",
         "src/web/Usage.tsx",
+        "src/web/TokenReport.tsx",
+        "src/web/usageReport.ts",
         "src/web/Limits.tsx",
         "src/web/limitRows.ts"
       ],
@@ -172,8 +178,17 @@
         "views-usage--populated",
         "views-usage--loading",
         "views-usage--source-error",
-        "views-usage--token-usage",
+        "views-usage--partial-coverage",
+        "views-usage--one-day",
+        "views-usage--no-figures",
+        "views-usage--thirty-days",
+        "views-usage--missed-day",
+        "views-usage--stale",
+        "views-usage--missing",
         "views-usage--paused",
+        "views-usage--unconfigured",
+        "views-usage--unreadable",
+        "views-usage--off",
         "views-usage--limits-stale",
         "views-usage--limits-expired",
         "views-usage--limits-unknown",

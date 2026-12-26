@@ -35,6 +35,9 @@ function elapsed(ms: number, now: number): string {
 const localDate = (ms: number, locale?: string, timeZone?: string) =>
   new Date(ms).toLocaleString(locale, { timeZone, month: "short", day: "numeric" });
 
+export const dayText = (day: string, locale?: string): string =>
+  localDate(Date.parse(day), locale, "UTC");
+
 const localDateTime = (ms: number, locale?: string, timeZone?: string) =>
   new Date(ms).toLocaleString(locale, {
     timeZone,

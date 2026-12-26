@@ -3,6 +3,8 @@ import { parseConfig } from "../../src/server/config";
 import { createFeeds } from "../../src/server/feeds";
 import type { RunRequest, RunResult } from "../../src/server/run";
 import type { SourceName } from "../../src/shared/api";
+import { limitsDocument } from "../limits-document";
+import { usageReportDocument } from "../usage-report-document";
 import { fakeRunner, fixtureText, ok } from "./fixture";
 
 const homeDir = "/opt/example/home";
@@ -31,7 +33,6 @@ const FIXTURES: Record<string, string> = {
   "doctor --json": "hls-doctor.json",
   "admin conversations --json": "cb-conversations.json",
   "admin history": "cb-history-group.json",
-  "usage --since": "rl-usage.json",
 };
 
 const SLIMEMOLD: Record<string, string> = {
@@ -45,6 +46,7 @@ const SLIMEMOLD: Record<string, string> = {
 
 function respondSlimemold(args: string): RunResult {
   if (args.startsWith("trace --json -- ")) return ok(fixtureText("sm-trace-slot.json"));
+  if (args === "usage report --json") return ok(JSON.stringify(usageReportDocument));
   const name = SLIMEMOLD[args];
   if (!name) throw new Error(`unexpected command: ${args}`);
   return ok(fixtureText(name));
@@ -56,6 +58,7 @@ function respond(source: SourceName, req: RunRequest): RunResult {
   if (source === "hooklinesinker" && args === "sessions --json") {
     return ok(fixtureText("hls-sessions.json"));
   }
+  if (args === "usage limits --json") return ok(JSON.stringify(limitsDocument));
   const name = Object.entries(FIXTURES).find(([prefix]) => args.startsWith(prefix))?.[1];
   if (!name) throw new Error(`unexpected command: ${args}`);
   return ok(fixtureText(name));
@@ -130,8 +133,9 @@ describe("createFeeds", () => {
       bellhop: ["/opt/example/bin/bellhop agents", "/opt/example/bin/bellhop sessions"],
       hooklinesinker: ["/opt/example/bin/hls sessions", "/opt/example/bin/hls doctor"],
       callboard: ["/opt/example/bin/cb admin", "/opt/example/bin/cb admin"],
-      ringleader: ["/opt/example/bin/rl usage", "/opt/example/bin/rl usage"],
+      ringleader: ["/opt/example/bin/rl usage"],
       slimemold: [
+        "/opt/example/bin/slimemold usage",
         "/opt/example/bin/slimemold health",
         "/opt/example/bin/slimemold selfcheck",
         "/opt/example/bin/slimemold policy",
@@ -167,15 +171,15 @@ describe("createFeeds", () => {
     ]);
   });
 
-  test("the usage feed is named after the default rl usage run of the current window", async () => {
+  test("the usage feed is named after the saved report and logs its failure and recovery", async () => {
     const { feeds, logs, failing, advance } = setup();
-    failing.add("ringleader");
+    failing.add("slimemold");
     await feeds.usage();
     failing.clear();
     advance(10_000);
     const usage = await feeds.usage();
-    const command = "/opt/example/bin/rl usage --since 2026-12-04 --by source --json";
-    expect(usage.feed).toEqual({ source: "ringleader", command });
+    const command = "/opt/example/bin/slimemold usage report --json";
+    expect(usage.feed).toEqual({ source: "slimemold", command });
     expect(logs).toEqual([
       `source failed: ${command} (exit 1): down`,
       `source recovered: ${command}`,

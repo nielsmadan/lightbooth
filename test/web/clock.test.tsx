@@ -228,20 +228,7 @@ const defaultRoute =
     if (url.startsWith("/api/clock/trace/")) return traceBody;
     if (url.startsWith("/api/clock/log")) return log(url);
     if (url === "/api/fleet") return fleetBody;
-    if (url === "/api/usage")
-      return {
-        serverTime: SERVER_TIME,
-        totals: ok({
-          since: SERVER_TIME,
-          days: 0,
-          homes: [],
-          tokens: 0,
-          cost: 0,
-          costPartial: false,
-          perDay: [],
-          perHarness: [],
-        }),
-      };
+    if (url === "/api/usage") return { serverTime: SERVER_TIME, off: true };
     return new Response(JSON.stringify({ error: "not found" }), { status: 404 });
   };
 

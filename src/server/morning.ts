@@ -1,4 +1,4 @@
-import { DAY_MS, dayKey } from "./usage-window";
+import { DAY_MS, dayKey } from "./days";
 
 const HOUR_MS = 3_600_000;
 // The item must also be off the list when a digest goes out at 08:00.

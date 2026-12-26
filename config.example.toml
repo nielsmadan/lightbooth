@@ -20,20 +20,8 @@ group = "crew"
 # clock_handle = "example-clock"
 
 [usage]
-# Set false to pause token usage reads.
+# Tokens per day, agent and model, from Slime Mold's saved report (`slimemold usage report`). Set false to turn it off.
 enabled = true
-# Days of token usage to total (1 to 90).
-days = 7
-
-# Extra harness homes counted besides the default ~/.claude, ~/.codex and ~/.pi/agent.
-# Each dir must exist, be distinct, and not be a default home. For pi, dir is the agent dir.
-# [[usage.homes]]
-# harness = "claude"
-# dir = "/opt/example/claude-work"
-#
-# [[usage.homes]]
-# harness = "pi"
-# dir = "/opt/example/pi-work/agent"
 
 [limits]
 # Set true to show each subscription's used share and reset time (`rl usage limits`).

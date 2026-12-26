@@ -973,34 +973,205 @@ a.ui-stat:hover .ui-stat-label {
   background: var(--fill, var(--accent));
 }
 
-.ui-bars {
+.ui-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8) var(--space-12);
+}
+
+.ui-segmented {
+  display: inline-flex;
+  margin: 0;
+  padding: 2px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface-2);
+}
+
+.ui-segmented button {
+  min-height: 32px;
+  padding: var(--space-4) var(--space-12);
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--text-muted);
+  font: 600 var(--size-12) / 1.5 var(--font);
+  cursor: pointer;
+}
+
+.ui-segmented button:hover {
+  color: var(--text);
+}
+
+.ui-segmented button[aria-pressed="true"] {
+  background: var(--accent);
+  color: var(--surface);
+}
+
+.ui-stacked {
   display: grid;
-  gap: var(--space-12);
+  gap: var(--space-8);
+}
+
+.ui-stacked [data-series="1"] {
+  --series: var(--series-1);
+}
+
+.ui-stacked [data-series="2"] {
+  --series: var(--series-2);
+}
+
+.ui-stacked [data-series="3"] {
+  --series: var(--series-3);
+}
+
+.ui-stacked [data-series="4"] {
+  --series: var(--series-4);
+}
+
+.ui-stacked-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4) var(--space-20);
   margin: 0;
   padding: 0;
+  color: var(--text-muted);
+  font-size: var(--size-12);
   list-style: none;
 }
 
-.ui-bars li {
-  display: grid;
-  grid-template-columns: 5rem minmax(0, 1fr) 3.5rem;
+.ui-stacked-legend li {
+  display: flex;
   align-items: center;
-  gap: var(--space-12);
+  gap: 6px;
 }
 
-.ui-bars li > :first-child {
+.ui-stacked-legend li::before {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  background: var(--series);
+  content: "";
+}
+
+.ui-stacked-legend strong {
+  color: var(--text);
+}
+
+.ui-stacked-readout {
+  margin: 0;
+  min-height: 1.5em;
+}
+
+.ui-stacked-peak {
+  padding-bottom: 2px;
+  border-bottom: 1px dashed var(--border);
   color: var(--text-muted);
   font-size: var(--size-12);
 }
 
-.ui-bars li > :last-child {
-  font-weight: 600;
-  text-align: right;
+.ui-stacked-plot {
+  display: flex;
+  height: 180px;
+  min-width: 0;
+  margin: calc(-1 * var(--space-8)) 0 0;
+  padding: 0;
+  border: 0;
+  border-bottom: 1px solid var(--border);
 }
 
-.ui-bars .ui-meter {
-  height: 18px;
-  border-radius: 5px;
+.ui-stacked-day {
+  display: flex;
+  flex: 1 1 0;
+  align-items: flex-end;
+  justify-content: center;
+  min-width: 0;
+  height: 100%;
+  padding: 0 1px;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.ui-stacked-day[data-active] {
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+}
+
+.ui-stacked-column {
+  display: flex;
+  flex-direction: column-reverse;
+  gap: 1px;
+  width: 100%;
+  max-width: 48px;
+  min-height: 2px;
+  border-radius: 4px 4px 0 0;
+  overflow: hidden;
+}
+
+.ui-stacked-column > span,
+.ui-stacked-single > span {
+  flex-basis: 0;
+  background: var(--series);
+}
+
+.ui-stacked-gap {
+  width: 100%;
+  max-width: 48px;
+  height: 100%;
+  background: repeating-linear-gradient(
+    135deg,
+    transparent 0 5px,
+    color-mix(in srgb, var(--text) 14%, transparent) 5px 6px
+  );
+}
+
+.ui-stacked-axis {
+  display: flex;
+  justify-content: space-between;
+  color: var(--text-muted);
+  font-size: var(--size-12);
+}
+
+.ui-stacked-axis[data-even] > span {
+  flex: 1 1 0;
+  text-align: center;
+}
+
+.ui-stacked-single {
+  display: flex;
+  gap: 1px;
+  height: 28px;
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.ui-table-scroll {
+  overflow-x: auto;
+}
+
+.ui-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--size-12);
+  font-variant-numeric: tabular-nums;
+}
+
+.ui-table :is(th, td) {
+  padding: var(--space-4) var(--space-8);
+  border-bottom: 1px solid var(--border);
+  text-align: right;
+  white-space: nowrap;
+}
+
+.ui-table :is(th, td):first-child {
+  padding-left: 0;
+  text-align: left;
+}
+
+.ui-table th {
+  color: var(--text-muted);
+  font-weight: 600;
 }
 
 .ui-scroll {

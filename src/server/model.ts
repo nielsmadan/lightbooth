@@ -12,15 +12,10 @@ import type {
   SessionView,
   StartCheck,
   StewardView,
-  UsageByHarness,
-  UsageDay,
-  UsageHomeView,
-  UsageTotals,
 } from "../shared/api";
 import type { BellhopAgent, BellhopSession } from "./sources/bellhop";
 import type { CallboardMessage, Conversation } from "./sources/callboard";
 import type { HlsCheck, HlsSession } from "./sources/hooklinesinker";
-import type { UsageRun } from "./sources/ringleader";
 import type {
   SmEntry,
   SmHealth,
@@ -31,7 +26,6 @@ import type {
   SmTrace,
   SmTrigger,
 } from "./sources/slimemold";
-import { DAY_MS, dayKey, usageSince } from "./usage-window";
 
 function byKey<T>(items: readonly T[], key: (item: T) => string): Map<string, T> {
   return new Map(items.map((item) => [key(item), item]));
@@ -200,68 +194,6 @@ export function sortWakes(wakes: readonly ClockWake[]): ClockWake[] {
   return wakes.toSorted(
     (a, b) => Date.parse(b.at) - Date.parse(a.at) || a.steward.localeCompare(b.steward),
   );
-}
-
-function daysBetween(since: string, today: string): string[] {
-  const start = Date.parse(`${since}T00:00:00Z`);
-  const end = Date.parse(`${today}T00:00:00Z`);
-  const count = Math.max(0, Math.round((end - start) / DAY_MS) + 1);
-  return Array.from({ length: count }, (_, i) => dayKey(start + i * DAY_MS));
-}
-
-function sumKnown(values: readonly (number | null)[]): number | null {
-  const known = values.filter((v): v is number => v !== null);
-  return known.length > 0 ? known.reduce((a, b) => a + b, 0) : null;
-}
-
-export interface HomeUsage {
-  home: UsageHomeView | null;
-  usage: UsageRun;
-}
-
-export function joinUsage(
-  runs: readonly HomeUsage[],
-  options: { now: number; days: number },
-): UsageTotals {
-  const today = dayKey(options.now);
-  const since = usageSince(options.now, options.days);
-  const dayTotals = new Map<string, number>(daysBetween(since, today).map((day) => [day, 0]));
-  for (const [day, tokens] of runs.flatMap((r) => Object.entries(r.usage.perDay))) {
-    dayTotals.set(day, (dayTotals.get(day) ?? 0) + tokens);
-  }
-  const perDay: UsageDay[] = [...dayTotals.entries()]
-    .map(([day, tokens]) => ({ day, tokens }))
-    .toSorted((a, b) => a.day.localeCompare(b.day));
-
-  const rows = runs.flatMap((r) => r.usage.rows);
-  const keys = [...new Set(rows.map((row) => row.key))];
-  const perHarness: UsageByHarness[] = keys
-    .map((harness) => {
-      const own = rows.filter((row) => row.key === harness);
-      return {
-        harness,
-        tokens: own.reduce((sum, row) => sum + row.tokens, 0),
-        cost: sumKnown(own.map((row) => row.cost)),
-        costPartial: own.some((row) => row.costPartial || row.cost === null),
-      };
-    })
-    .toSorted((a, b) => b.tokens - a.tokens || a.harness.localeCompare(b.harness));
-
-  const someRowPriced = rows.some((row) => row.cost !== null);
-  const someRowUnpriced = rows.some((row) => row.cost === null);
-  return {
-    since,
-    days: options.days,
-    homes: runs.flatMap((r) => (r.home ? [r.home] : [])),
-    tokens: runs.reduce((sum, r) => sum + r.usage.totalTokens, 0),
-    cost: sumKnown(runs.map((r) => r.usage.totalCost)),
-    costPartial:
-      runs.some((r) => r.usage.costPartial) ||
-      rows.some((row) => row.costPartial) ||
-      (someRowPriced && someRowUnpriced),
-    perDay,
-    perHarness,
-  };
 }
 
 export function toClockHealth(health: SmHealth): ClockHealth {

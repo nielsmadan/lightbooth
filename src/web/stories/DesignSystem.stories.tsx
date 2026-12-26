@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { type ReactNode, useState } from "react";
 import {
   AppBar as Bar,
+  StackedBars as Bars,
   Card as CardBox,
   CardGrid,
   Chip as ChipLabel,
@@ -19,6 +20,7 @@ import {
   Pill as PillLabel,
   Row as RowItem,
   RowList,
+  Segmented as SegmentedControl,
   SourceError as SourceErrorBox,
   StatGroup,
   Stat as StatValue,
@@ -376,6 +378,67 @@ export const Meter: Story = {
         <MeterBar fraction={0.45} label="Example quota used" tone="ok" />
         <MeterBar fraction={0.8} label="Example quota nearly used" tone="warn" />
         <MeterBar fraction={0.95} label="Example quota almost gone" tone="bad" />
+      </CardBox>
+    </Page>
+  ),
+};
+
+function PeriodExample() {
+  const [period, setPeriod] = useState(7);
+  return (
+    <SegmentedControl
+      label="Example period"
+      options={[
+        { value: 1, label: "Last day" },
+        { value: 7, label: "7 days" },
+        { value: 30, label: "30 days" },
+      ]}
+      value={period}
+      onChange={setPeriod}
+    />
+  );
+}
+
+export const Segmented: Story = {
+  render: () => (
+    <Page>
+      <CardBox title="Period" icon="timer" domain="usage">
+        <PeriodExample />
+      </CardBox>
+    </Page>
+  ),
+};
+
+const bar = (label: string, values: number[] | null) => ({
+  id: label,
+  label,
+  values,
+  readout: `${label}: ${values ? "example figures" : "no report"}`,
+  description: label,
+});
+const exampleSeries = ["First", "Second", "Third", "Fourth"].map((label, index) => ({
+  label,
+  total: `${index + 1}K`,
+}));
+
+export const StackedBars: Story = {
+  render: () => (
+    <Page>
+      <CardBox title="Several bars" icon="tokens">
+        <Bars
+          label="Example amounts"
+          series={exampleSeries}
+          bars={[bar("Dec 30", [6, 2, 1, 1]), bar("Dec 31", null), bar("Jan 1", [3, 1, 2, 1])]}
+          peakLabel="10K"
+        />
+      </CardBox>
+      <CardBox title="One bar" icon="tokens">
+        <Bars
+          label="Example amounts"
+          series={exampleSeries}
+          bars={[bar("Jan 1", [6, 2, 1, 1])]}
+          peakLabel="10K"
+        />
       </CardBox>
     </Page>
   ),

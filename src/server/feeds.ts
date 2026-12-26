@@ -1,9 +1,7 @@
-import type { AccountLimits, SourceName, UsageTotals, WaitingAnswer } from "../shared/api";
+import type { AccountLimits, SourceName, WaitingAnswer } from "../shared/api";
 import { type CacheResult, recencySet, refreshingCache, versionedCache } from "./cache";
 import type { Config } from "./config";
 import { SourceFailure } from "./errors";
-import { usageHomeView } from "./harness";
-import { joinUsage } from "./model";
 import type { Runner } from "./run";
 import { type Feed, type Fetched, toSourceError, type WithWarnings } from "./sourced";
 import * as bellhop from "./sources/bellhop";
@@ -18,7 +16,6 @@ import {
 import * as hooklinesinker from "./sources/hooklinesinker";
 import * as ringleader from "./sources/ringleader";
 import * as slimemold from "./sources/slimemold";
-import { usageSince } from "./usage-window";
 
 const FLEET_TTL_MS = 15_000;
 const RECENT_TTL_MS = 25_000;
@@ -44,10 +41,6 @@ export interface HistoryFeed {
   retain(conversationIds: readonly string[]): void;
 }
 
-export interface UsageFeed extends WithWarnings {
-  data: UsageTotals;
-}
-
 export interface WaitingCommands {
   list(): Promise<slimemold.SmWaiting | null>;
   snooze(key: string, until: string): Promise<WaitingAnswer>;
@@ -61,7 +54,7 @@ export interface Feeds {
   hlsDoctor: Get<Parsed<hooklinesinker.HlsCheck>>;
   conversations: Get<Parsed<callboard.Conversation>>;
   history: HistoryFeed;
-  usage: Get<UsageFeed>;
+  usage: Get<slimemold.SmUsageReport>;
   limits: Get<Parsed<AccountLimits>>;
   pulls: Get<slimemold.SmPulls>;
   work: Get<slimemold.SmWork>;
@@ -229,20 +222,6 @@ export function createFeeds(config: Config, deps: FeedDeps): Feeds & { waiting: 
     }
   };
 
-  const since = (at: number): string => usageSince(at, config.usage.days);
-  const loadUsage = async (): Promise<UsageFeed> => {
-    const at = now();
-    const runs = await Promise.all(ringleader.usageRuns(since(at), config.usage.homes).map(run));
-    const homes = runs.map((r) => ({
-      home: r.home && usageHomeView(r.home, homeDir),
-      usage: r.usage,
-    }));
-    return {
-      data: joinUsage(homes, { now: at, days: config.usage.days }),
-      warnings: runs.flatMap((r) => r.warnings),
-    };
-  };
-
   return {
     agents: cachedRun(bellhop.agents, FLEET_TTL_MS),
     bellhopSessions: cachedRun(bellhop.sessions, FLEET_TTL_MS),
@@ -256,7 +235,7 @@ export function createFeeds(config: Config, deps: FeedDeps): Feeds & { waiting: 
       }),
       retain: histories.retain,
     },
-    usage: cached(() => feedOf(ringleader.usage(since(now()), null)), USAGE_TTL_MS, loadUsage),
+    usage: cachedRun(slimemold.usageReport, USAGE_TTL_MS),
     limits: cachedRun(ringleader.limits, LIMITS_TTL_MS),
     pulls: cachedRun(slimemold.pulls, CLOCK_TTL_MS),
     work: work.get,

@@ -57,15 +57,14 @@ const recent: RecentResponse = {
 
 const usage: UsageResponse = {
   serverTime: "2026-01-01T12:00:00Z",
-  totals: ok({
-    since: "2025-12-01T00:00:00Z",
-    days: 7,
-    homes: [],
-    tokens: 0,
-    cost: 0,
-    costPartial: false,
-    perDay: [],
-    perHarness: [],
+  report: ok({
+    status: "missing" as const,
+    generatedAt: null,
+    zone: "Europe/Berlin",
+    days: [],
+    notes: ["snapshot_missing"],
+    rows: [],
+    coverage: [],
   }),
 };
 
@@ -110,11 +109,11 @@ describe("Usage view", () => {
     expect(screen.queryByRole("region", { name: "Agents" })).toBeNull();
   });
 
-  test("shows paused usage without an error banner", async () => {
+  test("shows switched-off usage without an error banner", async () => {
     window.history.replaceState(null, "", "/#usage");
-    stubFetch(() => json({ serverTime: "2026-01-01T12:00:00Z", paused: true }));
+    stubFetch(() => json({ serverTime: "2026-01-01T12:00:00Z", off: true }));
     render(<App />);
-    expect(await screen.findByText("Token usage is paused")).toBeTruthy();
+    expect(await screen.findByText("Token usage is off")).toBeTruthy();
     expect(screen.queryByRole("alert")).toBeNull();
   });
 

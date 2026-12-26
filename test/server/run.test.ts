@@ -2,9 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:f
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, test } from "vitest";
-import { parseConfig } from "../../src/server/config";
-import { createSourceRunners, MAX_OUTPUT_BYTES, sourceSlots } from "../../src/server/run";
-import { usageRuns } from "../../src/server/sources/ringleader";
+import { createSourceRunners, MAX_OUTPUT_BYTES } from "../../src/server/run";
 import { processExists, script, waitFor, withGrandchild } from "./processes";
 
 const scratch = mkdtempSync(join(tmpdir(), "lightbooth-run-"));
@@ -187,26 +185,4 @@ describe("createSourceRunners", () => {
     expect([(await alpha).exitCode, (await beta).exitCode]).toEqual([137, 137]);
     expect(await queued).toMatchObject({ code: "ECLOSED" });
   }, 15_000);
-});
-
-describe("sourceSlots", () => {
-  const homeDir = "/opt/example/home";
-  const configWith = (homes: string) =>
-    parseConfig(
-      `allowed_logins = ["you@example.com"]\n[recent]\ngroup = "crew"\n${homes}`,
-      homeDir,
-    );
-
-  test.each([
-    { name: "no extra homes", homes: "" },
-    {
-      name: "two extra homes",
-      homes:
-        '[[usage.homes]]\nharness = "codex"\ndir = "/opt/example/a"\n[[usage.homes]]\nharness = "pi"\ndir = "/opt/example/b"\n',
-    },
-  ])("ringleader can run every rl command of one usage request at once with $name", ({ homes }) => {
-    const config = configWith(homes);
-    const perRequest = usageRuns("2026-12-04", config.usage.homes).length + 1;
-    expect(sourceSlots(config).ringleader).toBe(perRequest);
-  });
 });

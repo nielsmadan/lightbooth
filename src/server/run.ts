@@ -6,7 +6,6 @@ import {
   type SupervisedChild,
   superviseChild,
 } from "./child";
-import type { Config } from "./config";
 import { createSlotPool, type SlotPool } from "./pool";
 
 export { RunError, type RunErrorCode, type RunRequest, type RunResult } from "./child";
@@ -14,17 +13,14 @@ export { RunError, type RunErrorCode, type RunRequest, type RunResult } from "./
 export const MAX_OUTPUT_BYTES = 16 * 1024 * 1024;
 export const COMMAND_TIMEOUT_MS = 15_000;
 
-export function sourceSlots(config: Config): Record<SourceName, number> {
-  return {
-    bellhop: 2,
-    hooklinesinker: 2,
-    // one history per clock DM
-    callboard: 4,
-    // one rl usage for the default homes, one per extra home, and rl usage limits
-    ringleader: config.usage.homes.length + 2,
-    slimemold: 3,
-  };
-}
+export const SOURCE_SLOTS: Record<SourceName, number> = {
+  bellhop: 2,
+  hooklinesinker: 2,
+  // one history per clock DM
+  callboard: 4,
+  ringleader: 1,
+  slimemold: 3,
+};
 
 export type Runner = (req: RunRequest) => Promise<RunResult>;
 
