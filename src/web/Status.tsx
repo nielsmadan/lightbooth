@@ -21,9 +21,12 @@ import {
   Chip,
   ChipList,
   EmptyState,
+  hasPlanData,
   type IconName,
   PageHeader,
   Pill,
+  Plan,
+  type PlanTask,
   Row,
   RowList,
   Stat,
@@ -260,6 +263,19 @@ const countChips = (items: CountItem[]) =>
     </Chip>
   ));
 
+const toPlanTasks = (tasks: readonly Task[], snoozed: ReadonlySet<string>): PlanTask[] =>
+  tasks.map((task) => ({
+    key: task.key,
+    title: task.title,
+    state: task.state,
+    phase: task.phase,
+    step: task.step,
+    project: task.project,
+    waitsFor: task.waitsFor,
+    forMaintainer: task.forMaintainer,
+    snoozed: task.forMaintainer && snoozed.has(task.key),
+  }));
+
 function OwnerDetails({
   owner,
   maintainer,
@@ -268,6 +284,7 @@ function OwnerDetails({
   taskStatus,
   itemCount,
   snoozed,
+  plansAvailable,
 }: {
   owner: Owner;
   maintainer: string | null;
@@ -276,13 +293,24 @@ function OwnerDetails({
   taskStatus: string;
   itemCount: number;
   snoozed: ReadonlySet<string>;
+  plansAvailable: boolean;
 }) {
   const complete = taskStatus === "ok" && itemCount === 0;
   const empty = owner.tasks.length + owner.pulls.length + owner.workers.length === 0;
+  const planTasks = toPlanTasks(owner.tasks, snoozed);
   return (
     <>
       {owner.session?.title ? <span>{owner.session.title}</span> : null}
-      {owner.tasks.length ? (
+      {taskStatus === "ok" && (owner.tasks.length > 0 || !plansAvailable) ? (
+        <Subsection
+          title="Plan"
+          icon="todo"
+          count={plansAvailable ? owner.tasks.length : undefined}
+        >
+          <Plan tasks={planTasks} available={plansAvailable} showProject />
+        </Subsection>
+      ) : null}
+      {!plansAvailable && owner.tasks.length ? (
         <Subsection title="Tasks" icon="task" count={owner.tasks.length}>
           <Tasks tasks={owner.tasks} now={now} threshold={threshold} snoozed={snoozed} />
         </Subsection>
@@ -341,6 +369,7 @@ function OwnerRow({
   waiting,
   onHold,
   snoozed,
+  plansAvailable,
 }: {
   owner: Owner;
   maintainer: string | null;
@@ -350,9 +379,11 @@ function OwnerRow({
   waiting: Tally;
   onHold: number;
   snoozed: ReadonlySet<string>;
+  plansAvailable: boolean;
 }) {
   const { session, counts } = owner;
   const items = countItems(counts, taskStatus, waiting, onHold);
+  const planTasks = toPlanTasks(owner.tasks, snoozed);
   return (
     <Row
       icon="fleet"
@@ -367,6 +398,11 @@ function OwnerRow({
           : null
       }
       meta={items.length ? countChips(items) : ["no open work"]}
+      extra={
+        taskStatus === "ok" && plansAvailable && planTasks.length > 0 ? (
+          <Plan tasks={planTasks} available compact />
+        ) : null
+      }
       details={
         <OwnerDetails
           owner={owner}
@@ -376,6 +412,7 @@ function OwnerRow({
           taskStatus={taskStatus}
           itemCount={items.length}
           snoozed={snoozed}
+          plansAvailable={plansAvailable}
         />
       }
     />
@@ -482,6 +519,7 @@ export function Status({
     : selectTodo(pulls, workResponse).tasks.onHold.length;
   const blocked = total(work, "blocked");
   const taskStatus = work.sources.tasks?.status ?? "unreadable";
+  const plansAvailable = hasPlanData(work);
   const unowned = unownedWaiting(work, list, todo);
   const byOwner = new Map(
     work.owners.map((owner) => [owner.name, ownerWaiting(owner, list, todo)]),
@@ -547,6 +585,7 @@ export function Status({
                         waiting={ownerCounts.waiting}
                         onHold={ownerCounts.onHold}
                         snoozed={snoozed}
+                        plansAvailable={plansAvailable}
                       />
                     );
                   })}

@@ -10,6 +10,7 @@
         "src/web/ui/Card.tsx",
         "src/web/ui/Stat.tsx",
         "src/web/ui/Pill.tsx",
+        "src/web/ui/Plan.tsx",
         "src/web/ui/Chip.tsx",
         "src/web/ui/Icon.tsx",
         "src/web/ui/IconTile.tsx",
@@ -45,7 +46,8 @@
         "design-system--facts",
         "design-system--meter",
         "design-system--segmented",
-        "design-system--stacked-bars"
+        "design-system--stacked-bars",
+        "design-system--plan"
       ],
       "gaps": []
     },
@@ -205,6 +207,7 @@
       "sources": ["src/web/Status.tsx", "src/web/pills.tsx", "src/web/groups.ts"],
       "stories": [
         "views-status--populated",
+        "views-status--with-plans",
         "views-status--named-groups",
         "views-status--empty-owner",
         "views-status--loading",

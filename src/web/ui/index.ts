@@ -11,6 +11,16 @@ export { ICON_NAMES, Icon, type IconName } from "./Icon";
 export { Meter } from "./Meter";
 export { PageHeader } from "./PageHeader";
 export { Pill } from "./Pill";
+export {
+  groupPlan,
+  hasPlanData,
+  Plan,
+  type PlanGroups,
+  type PlanPrereq,
+  type PlanProps,
+  type PlanStepGroup,
+  type PlanTask,
+} from "./Plan";
 export { Row, RowList } from "./Row";
 export { Segmented } from "./Segmented";
 export { SourceError } from "./SourceError";

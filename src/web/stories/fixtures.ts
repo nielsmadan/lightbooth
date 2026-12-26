@@ -37,6 +37,7 @@ type WaitingState = (typeof WAITING_STATES)[number];
 
 type State =
   | "populated"
+  | "plans"
   | "roster"
   | "empty"
   | "loading"
@@ -661,6 +662,7 @@ export function fixtureClient(
   };
   const work: WorkSnapshot = {
     waitingForMaintainer: null,
+    projects: null,
     generatedAt: epoch,
     staleAfterDays: 5,
     sources: {
@@ -810,6 +812,141 @@ export function fixtureClient(
       group: "monitors",
       session: { state: "not running", since: null, title: null },
     });
+  }
+  if (state === "plans") {
+    const base = work.owners[0];
+    if (!base) throw new Error("missing owner fixture");
+    const empty = {
+      ...base,
+      tasks: [],
+      pulls: [],
+      workers: [],
+      counts: { inProgress: 0, blocked: 0, forMaintainer: 0, pulls: 0, workers: 0, stale: 0 },
+    };
+    const planTask = (
+      key: string,
+      title: string,
+      overrides: Partial<(typeof base.tasks)[number]> = {},
+    ) => ({
+      ...task,
+      key,
+      title,
+      state: "ready",
+      phase: "ready",
+      holdReason: null,
+      forMaintainer: false,
+      stale: false,
+      step: null,
+      project: "alpha",
+      waitsFor: null,
+      ...overrides,
+    });
+    work.projects = [
+      { name: "alpha", owner: "example-lead-a", repos: ["example-org/alpha"] },
+      { name: "beta", owner: "example-lead-b", repos: ["example-org/beta"] },
+      { name: "gamma", owner: "example-lead-c", repos: null },
+    ];
+    work.owners = [
+      {
+        ...base,
+        name: "alpha",
+        group: "stewards",
+        counts: { ...empty.counts, inProgress: 1, pulls: 1, workers: 1 },
+        tasks: [
+          planTask("ST-1", "Keep fleet health checks green", {
+            state: "doing",
+            phase: "in_progress",
+            step: 2,
+            project: "alpha",
+          }),
+          planTask("ST-2", "Review overnight dispatch metrics", {
+            state: "ready",
+            phase: "ready",
+            step: 1,
+            project: "alpha",
+            waitsFor: [{ key: "AL-1", title: "Ship parser extension", state: "doing" }],
+          }),
+        ],
+      },
+      {
+        ...empty,
+        name: "example-lead-a",
+        group: "leads",
+        session: { state: "working", since: epoch - 1200, title: "Building lead plans" },
+        counts: { ...empty.counts, inProgress: 1, blocked: 1, pulls: 1, workers: 1 },
+        pulls: base.pulls,
+        workers: base.workers,
+        tasks: [
+          planTask("AL-1", "Ship parser extension", {
+            state: "doing",
+            phase: "in_progress",
+            step: 1,
+            project: "alpha",
+          }),
+          planTask("AL-2", "Add parallel step layout", {
+            state: "ready",
+            phase: "ready",
+            step: 2,
+            project: "alpha",
+          }),
+          planTask("AL-3", "Render prerequisite badges", {
+            state: "ready",
+            phase: "ready",
+            step: 2,
+            project: "alpha",
+            waitsFor: [{ key: "AL-1", title: "Ship parser extension", state: "doing" }],
+          }),
+          planTask("AL-4", "Add Projects overview tab", {
+            state: "blocked",
+            phase: "blocked",
+            step: 3,
+            project: "alpha",
+            waitsFor: [
+              { key: "AL-2", title: "Add parallel step layout", state: "ready" },
+              { key: "AL-3", title: "Render prerequisite badges", state: "ready" },
+            ],
+          }),
+          planTask("AL-5", "Backfill older fixture notes", {
+            state: "inbox",
+            phase: "ready",
+            step: null,
+            project: "alpha",
+          }),
+        ],
+      },
+      {
+        ...empty,
+        name: "example-lead-b",
+        group: "leads",
+        session: { state: "idle", since: epoch - 3600, title: "Triaging backlog" },
+        counts: { ...empty.counts, blocked: 1 },
+        tasks: [
+          planTask("BT-1", "Investigate timeout on retry", {
+            state: "ready",
+            phase: "ready",
+            step: null,
+            project: "beta",
+          }),
+          planTask("BT-2", "Clarify config migration path", {
+            state: "blocked",
+            phase: "blocked",
+            step: null,
+            project: "beta",
+          }),
+        ],
+      },
+      {
+        ...empty,
+        name: "example-lead-c",
+        group: "leads",
+        session: { state: "idle", since: epoch - 7200, title: null },
+      },
+    ];
+    work.unowned = {
+      count: 0,
+      counts: { inProgress: 0, blocked: 0, forMaintainer: 0, pulls: null, workers: null, stale: 0 },
+      tasks: [],
+    };
   }
   const snapshots = { pulls, work };
   const shown = state.startsWith("todo-list")

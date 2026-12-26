@@ -18,6 +18,8 @@ import {
   Icon as IconGlyph,
   Meter as MeterBar,
   Pill as PillLabel,
+  type PlanTask,
+  Plan as PlanView,
   Row as RowItem,
   RowList,
   Segmented as SegmentedControl,
@@ -452,6 +454,97 @@ export const Freshness: Story = {
       </CardBox>
       <CardBox title="Late" icon="timer">
         <Fresh receivedAt={now - 300_000} intervalMs={30_000} now={now} />
+      </CardBox>
+    </Page>
+  ),
+};
+
+const samplePlanTasks: PlanTask[] = [
+  {
+    key: "AL-1",
+    title: "Ship parser extension",
+    state: "doing",
+    phase: "in_progress",
+    step: 1,
+    project: "alpha",
+    waitsFor: null,
+  },
+  {
+    key: "AL-2",
+    title: "Add parallel step layout",
+    state: "ready",
+    phase: "ready",
+    step: 2,
+    project: "alpha",
+    waitsFor: null,
+  },
+  {
+    key: "AL-3",
+    title: "Render prerequisite badges",
+    state: "ready",
+    phase: "ready",
+    step: 2,
+    project: "alpha",
+    waitsFor: [{ key: "AL-1", title: "Ship parser extension", state: "doing" }],
+  },
+  {
+    key: "AL-4",
+    title: "Add Projects overview tab",
+    state: "blocked",
+    phase: "blocked",
+    step: 3,
+    project: "alpha",
+    waitsFor: [
+      { key: "AL-2", title: "Add parallel step layout", state: "ready" },
+      { key: "AL-3", title: "Render prerequisite badges", state: "ready" },
+    ],
+  },
+  {
+    key: "AL-5",
+    title: "Backfill older fixture notes",
+    state: "inbox",
+    phase: "ready",
+    step: null,
+    project: "alpha",
+    waitsFor: null,
+  },
+];
+
+const noPlanTasks: PlanTask[] = [
+  {
+    key: "BT-1",
+    title: "Investigate timeout on retry",
+    state: "ready",
+    phase: "ready",
+    step: null,
+    project: "beta",
+    waitsFor: null,
+  },
+  {
+    key: "BT-2",
+    title: "Clarify config migration path",
+    state: "blocked",
+    phase: "blocked",
+    step: null,
+    project: "beta",
+    waitsFor: null,
+  },
+];
+
+export const Plan: Story = {
+  render: () => (
+    <Page>
+      <CardBox title="Plan with parallel steps and waits for" icon="todo" domain="tasks">
+        <PlanView tasks={samplePlanTasks} available showProject />
+      </CardBox>
+      <CardBox title="Compact plan (Status row)" icon="todo" domain="tasks">
+        <PlanView tasks={samplePlanTasks} available compact />
+      </CardBox>
+      <CardBox title="No plan" icon="todo" domain="tasks">
+        <PlanView tasks={noPlanTasks} available />
+      </CardBox>
+      <CardBox title="Not available" icon="todo" domain="tasks">
+        <PlanView tasks={[]} available={false} />
       </CardBox>
     </Page>
   ),
