@@ -518,6 +518,8 @@ describe("/api/usage", () => {
       output: 20,
       cacheRead: 300,
       cacheWrite: 40,
+      cost: null,
+      costPartial: false,
     });
     expect(calls).toEqual([USAGE_REPORT]);
   });

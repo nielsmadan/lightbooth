@@ -1,5 +1,5 @@
 import type { UsageReport } from "../shared/api";
-import { compact, Tokens, whole } from "./amounts";
+import { Cost, compact, sharePercent, Tokens, whole } from "./amounts";
 import { plural } from "./pills";
 import { dayText, unixMs } from "./time";
 import {
@@ -12,11 +12,20 @@ import {
   Row,
   RowList,
   Segmented,
+  ShareBar,
+  type ShareSegment,
+  type ShareSeries,
+  ShareTrend,
   StackedBars,
+  type TrendPoint,
 } from "./ui";
 import {
   type AgentUsage,
+  type CostSummary,
+  type DayImplementation,
   type DayUsage,
+  type GroupUsage,
+  groupLabel,
   type HarnessCoverage,
   latestDay,
   offeredPeriods,
@@ -189,7 +198,97 @@ function DayTable({ days }: { days: DayUsage[] }) {
   );
 }
 
-export function DailyTokens({
+const GROUP_SERIES = [1, 2, 3, 4, 5, 6] as const;
+
+function groupSeries(group: string | null, index: number): ShareSeries {
+  if (group === null) return "muted";
+  return GROUP_SERIES[index % GROUP_SERIES.length] ?? 1;
+}
+
+function unpricedNote(cost: CostSummary) {
+  if (cost.amount === null || !cost.partial) return null;
+  if (cost.unpricedTokens > 0) {
+    return (
+      <>
+        {cost.partialRows ? "At least " : ""}
+        <Tokens value={cost.unpricedTokens} /> tokens have no price.
+      </>
+    );
+  }
+  return "Some tokens have no price.";
+}
+
+function trendTitle(byDay: readonly DayImplementation[]): string {
+  const bases = new Set(byDay.flatMap(({ basis }) => (basis === null ? [] : [basis])));
+  if (bases.has("cost") && bases.has("tokens")) {
+    return "Implementation share by day (cost; tokens where unpriced)";
+  }
+  if (bases.has("cost")) return "Implementation share by day (cost)";
+  if (bases.has("tokens")) return "Implementation share by day (tokens)";
+  return "Implementation share by day";
+}
+
+function isMixedTrend(byDay: readonly DayImplementation[]): boolean {
+  const bases = new Set(byDay.flatMap(({ basis }) => (basis === null ? [] : [basis])));
+  return bases.has("cost") && bases.has("tokens");
+}
+
+function toTrendPoint(
+  { day, state, basis, share, partial }: DayImplementation,
+  mixed: boolean,
+): TrendPoint {
+  const label = dayText(day);
+  if (state !== "counted") {
+    const text = `${label}: ${GAP_TEXTS[state]}`;
+    return { id: day, label, fraction: null, readout: text, description: text };
+  }
+  if (share === null || basis === null) {
+    const text = `${label}: no usage`;
+    return { id: day, label, fraction: null, readout: text, description: text };
+  }
+  const fallback = mixed && basis === "tokens";
+  const pct = sharePercent(share);
+  const unit = basis === "cost" ? "of spend" : "of tokens";
+  const qualifier = fallback ? " (tokens — no prices)" : partial ? " (at least)" : "";
+  const description = `${label}: ${pct} ${unit}${qualifier}`;
+  return {
+    id: day,
+    label,
+    fraction: share,
+    fallback,
+    readout: (
+      <>
+        {label}: <strong>{pct}</strong> {unit}
+        {qualifier}
+      </>
+    ),
+    description,
+  };
+}
+
+function groupSegments(groups: readonly GroupUsage[], usage: PeriodUsage): ShareSegment[] {
+  const byCost = usage.cost.amount !== null && usage.cost.amount > 0;
+  const total = byCost ? (usage.cost.amount ?? 0) : usage.tokens;
+  return groups.map((entry, index) => {
+    const raw = byCost ? (entry.cost.amount ?? 0) : entry.tokens;
+    const detail = byCost
+      ? entry.cost.amount === null
+        ? "no price"
+        : sharePercent(entry.cost.amount / total)
+      : total > 0
+        ? sharePercent(entry.tokens / total)
+        : "—";
+    return {
+      id: entry.group ?? "__unattributed__",
+      label: groupLabel(entry.group),
+      value: raw,
+      detail,
+      series: groupSeries(entry.group, index),
+    };
+  });
+}
+
+export function ImplementationCard({
   report,
   usage,
   period,
@@ -203,9 +302,21 @@ export function DailyTokens({
   now: number;
 }) {
   const last = latestDay(report);
-  const peak = Math.max(...usage.days.map(({ parts }) => totalOf(parts)));
+  const { cost, implementation, hasGroups, groups } = usage;
+  const hasCost = cost.amount !== null;
+  const note = unpricedNote(cost);
+  const segments = hasGroups ? groupSegments(groups, usage) : [];
+  const barLabel = segments.map(({ label, detail }) => `${label} ${String(detail)}`).join(", ");
+  const sporeCostAmount =
+    implementation.cost.amount === null && implementation.tokens === 0
+      ? 0
+      : implementation.cost.amount;
+  const hasDayTrend =
+    hasGroups && usage.days.length > 1 && implementation.byDay.some(({ share }) => share !== null);
+  const mixedTrend = isMixedTrend(implementation.byDay);
+
   return (
-    <>
+    <Card title="Implementation" icon="usage" domain="usage">
       <div className="ui-toolbar">
         <Segmented
           label="Period"
@@ -228,6 +339,188 @@ export function DailyTokens({
           {noteText(code, last)}
         </EmptyState>
       ))}
+      {usage.countedDays === 0 || usage.tokens === 0 ? (
+        <NothingListed usage={usage} />
+      ) : !hasGroups ? (
+        <div className="ui-headline">
+          <div className="ui-headline-figures">
+            <div className="ui-headline-primary">
+              <span className="ui-headline-number">
+                <Tokens value={usage.tokens} />
+              </span>
+              <span className="ui-headline-label">
+                tokens {periodText(period, usage.countedDays)}
+              </span>
+            </div>
+            <div className="ui-headline-secondary">
+              {hasCost ? (
+                <span>
+                  Spend:{" "}
+                  <strong>
+                    <Cost amount={cost.amount} partial={cost.partial} />
+                  </strong>{" "}
+                  (estimate at list prices)
+                </span>
+              ) : (
+                <span>Cost: no prices yet</span>
+              )}
+            </div>
+          </div>
+          {note ? <p className="ui-muted">{note}</p> : null}
+          <EmptyState tick={false}>Group split not available yet.</EmptyState>
+        </div>
+      ) : (
+        <div className="ui-headline">
+          <div className="ui-headline-figures">
+            {hasCost ? (
+              <>
+                <div className="ui-headline-primary">
+                  <span className="ui-headline-number">
+                    {implementation.costShare !== null
+                      ? sharePercent(implementation.costShare)
+                      : "—"}
+                  </span>
+                  <span className="ui-headline-label">
+                    {implementation.costShare !== null
+                      ? `of spend on implementation ${periodText(period, usage.countedDays)} · estimate at list prices`
+                      : `implementation spend has no price · estimate at list prices`}
+                  </span>
+                </div>
+                <div className="ui-headline-secondary">
+                  <span>
+                    Spend:{" "}
+                    <strong>
+                      <Cost amount={sporeCostAmount} partial={implementation.cost.partial} />
+                    </strong>{" "}
+                    of{" "}
+                    <strong>
+                      <Cost amount={cost.amount} partial={cost.partial} />
+                    </strong>
+                  </span>
+                  <span>
+                    Tokens:{" "}
+                    <strong>
+                      {implementation.tokenShare !== null
+                        ? sharePercent(implementation.tokenShare)
+                        : "—"}
+                    </strong>{" "}
+                    (<Tokens value={implementation.tokens} /> of <Tokens value={usage.tokens} />)
+                  </span>
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="ui-headline-primary">
+                  <span className="ui-headline-number">
+                    {implementation.tokenShare !== null
+                      ? sharePercent(implementation.tokenShare)
+                      : "—"}
+                  </span>
+                  <span className="ui-headline-label">
+                    of tokens on implementation {periodText(period, usage.countedDays)}
+                  </span>
+                </div>
+                <div className="ui-headline-secondary">
+                  <span>
+                    Tokens:{" "}
+                    <strong>
+                      <Tokens value={implementation.tokens} />
+                    </strong>{" "}
+                    of{" "}
+                    <strong>
+                      <Tokens value={usage.tokens} />
+                    </strong>
+                  </span>
+                  <span>Cost: no prices yet</span>
+                </div>
+              </>
+            )}
+          </div>
+          {note ? <p className="ui-muted">{note}</p> : null}
+          {segments.length > 0 ? <ShareBar label={barLabel} segments={segments} /> : null}
+          {hasDayTrend ? (
+            <ShareTrend
+              title={trendTitle(implementation.byDay)}
+              label="Implementation share per day"
+              points={implementation.byDay.map((entry) => toTrendPoint(entry, mixedTrend))}
+              note={
+                mixedTrend ? "Outlined bars show token share on days without prices." : undefined
+              }
+            />
+          ) : null}
+        </div>
+      )}
+    </Card>
+  );
+}
+
+export function GroupsCard({ usage }: { usage: PeriodUsage }) {
+  const { groups, hasGroups, cost, tokens: allTokens } = usage;
+  const hasCost = cost.amount !== null && cost.amount > 0;
+  return (
+    <Card
+      title="By group"
+      icon="fleet"
+      domain="usage"
+      count={hasGroups && usage.countedDays > 0 ? groups.length : null}
+      footer={
+        hasGroups && groups.length > 0
+          ? cost.amount !== null
+            ? "Estimate at list prices."
+            : "No prices yet."
+          : undefined
+      }
+    >
+      {usage.countedDays === 0 || usage.tokens === 0 ? (
+        <NothingListed usage={usage} />
+      ) : !hasGroups ? (
+        <EmptyState tick={false}>Group split not available yet.</EmptyState>
+      ) : (
+        <div className="ui-table-scroll">
+          <table className="ui-table">
+            <thead>
+              <tr>
+                <th scope="col">Group</th>
+                <th scope="col">Cost</th>
+                <th scope="col">Share of cost</th>
+                <th scope="col">Tokens</th>
+                <th scope="col">Share of tokens</th>
+              </tr>
+            </thead>
+            <tbody>
+              {groups.map((entry, index) => (
+                <tr key={entry.group ?? "__unattributed__"}>
+                  <th scope="row">
+                    <span className="ui-swatch" data-series={groupSeries(entry.group, index)}>
+                      {groupLabel(entry.group)}
+                    </span>
+                  </th>
+                  <td>
+                    <Cost amount={entry.cost.amount} partial={entry.cost.partial} />
+                  </td>
+                  <td>
+                    {hasCost && entry.cost.amount !== null && cost.amount !== null
+                      ? sharePercent(entry.cost.amount / cost.amount)
+                      : "—"}
+                  </td>
+                  <td>
+                    <Tokens value={entry.tokens} />
+                  </td>
+                  <td>{allTokens > 0 ? sharePercent(entry.tokens / allTokens) : "—"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </Card>
+  );
+}
+
+export function DailyTokens({ usage }: { usage: PeriodUsage }) {
+  const peak = Math.max(0, ...usage.days.map(({ parts }) => totalOf(parts)));
+  return (
+    <>
       {usage.countedDays === 0 ? (
         <NothingListed usage={usage} />
       ) : (
@@ -251,9 +544,8 @@ export function DailyTokens({
   );
 }
 
-const percent = new Intl.NumberFormat("en-US", { style: "percent" });
-const shareText = (share: number) =>
-  `${share > 0 && share < 0.01 ? "<1%" : percent.format(share)} of tokens`;
+const shareText = (share: number) => `${sharePercent(share)} of tokens`;
+const spendShareText = (share: number) => `${sharePercent(share)} of spend`;
 
 const NOBODY =
   "Sessions that Slime Mold matches to no single agent, such as sub-agents and sessions started by hand.";
@@ -262,13 +554,27 @@ function Share({ tokens, all, name }: { tokens: number; all: number; name: strin
   return all > 0 ? <Meter fraction={tokens / all} label={`${name}: share of tokens`} /> : null;
 }
 
-const figure = (tokens: number) => (
-  <span className="ui-figure">
-    <Tokens value={tokens} />
-  </span>
-);
+const figure = (tokens: number, cost: CostSummary, showCost: boolean) =>
+  showCost ? (
+    <span className="ui-figures">
+      <span className="ui-figure">
+        <Cost amount={cost.amount} partial={cost.partial} />
+      </span>
+      <span className="ui-muted">
+        <Tokens value={tokens} />
+      </span>
+    </span>
+  ) : (
+    <span className="ui-figure">
+      <Tokens value={tokens} />
+    </span>
+  );
 
 const share = (tokens: number, all: number) => (all > 0 ? shareText(tokens / all) : null);
+const spendShare = (cost: CostSummary, allCost: CostSummary) =>
+  allCost.amount !== null && allCost.amount > 0 && cost.amount !== null
+    ? spendShareText(cost.amount / allCost.amount)
+    : null;
 
 function projectTexts({ projects }: AgentUsage): string[] {
   const listed = projects
@@ -279,14 +585,18 @@ function projectTexts({ projects }: AgentUsage): string[] {
 }
 
 export function AgentsCard({ usage }: { usage: PeriodUsage }) {
-  const { agents, tokens: all } = usage;
+  const { agents, tokens: all, cost: allCost } = usage;
+  const showCost = allCost.amount !== null;
+  const footer = showCost
+    ? "Work of dispatched workers counts for the agent that sent them; their projects are named. Estimate at list prices."
+    : "Work of dispatched workers counts for the agent that sent them; their projects are named.";
   return (
     <Card
       title="By agent"
       icon="user"
       domain="usage"
       count={usage.countedDays === 0 ? null : agents.filter(({ name }) => name !== null).length}
-      footer="Work of dispatched workers counts for the agent that sent them; their projects are named."
+      footer={footer}
     >
       {agents.length === 0 ? (
         <NothingListed usage={usage} />
@@ -299,8 +609,9 @@ export function AgentsCard({ usage }: { usage: PeriodUsage }) {
                 key={agent.name ?? ""}
                 icon={agent.name === null ? "info" : "user"}
                 title={name}
-                pill={figure(agent.tokens)}
+                pill={figure(agent.tokens, agent.cost, showCost)}
                 meta={[
+                  showCost ? spendShare(agent.cost, allCost) : null,
                   share(agent.tokens, all),
                   ...(agent.name === null ? [NOBODY] : projectTexts(agent)),
                 ]}
@@ -315,9 +626,15 @@ export function AgentsCard({ usage }: { usage: PeriodUsage }) {
 }
 
 export function ModelsCard({ usage }: { usage: PeriodUsage }) {
-  const { models, tokens: all } = usage;
+  const { models, tokens: all, cost: allCost } = usage;
+  const showCost = allCost.amount !== null;
   return (
-    <Card title="By model" icon="tokens" domain="usage">
+    <Card
+      title="By model"
+      icon="tokens"
+      domain="usage"
+      footer={showCost && models.length > 0 ? "Estimate at list prices." : undefined}
+    >
       {models.length === 0 ? (
         <NothingListed usage={usage} />
       ) : (
@@ -329,8 +646,12 @@ export function ModelsCard({ usage }: { usage: PeriodUsage }) {
                 key={model.name ?? ""}
                 icon="tokens"
                 title={name}
-                pill={figure(model.tokens)}
-                meta={[...model.harnesses.map(harnessLabel), share(model.tokens, all)]}
+                pill={figure(model.tokens, model.cost, showCost)}
+                meta={[
+                  ...model.harnesses.map(harnessLabel),
+                  showCost ? spendShare(model.cost, allCost) : null,
+                  share(model.tokens, all),
+                ]}
                 extra={<Share tokens={model.tokens} all={all} name={name} />}
               />
             );

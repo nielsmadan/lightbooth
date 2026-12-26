@@ -68,7 +68,10 @@ describe.each([
 
 describe("usage stories", () => {
   test.each([
-    [UsageStories.Populated, "Not attributed"],
+    [UsageStories.Populated, "Spores (implementation)"],
+    [UsageStories.PartialCost, "tokens have no price."],
+    [UsageStories.GroupsMissing, "Group split not available yet."],
+    [UsageStories.NoCost, "Cost: no prices yet"],
     [UsageStories.Loading, "Loading..."],
     [UsageStories.SourceError, "Example source unavailable"],
     [UsageStories.PartialCoverage, "Format not readable yet"],

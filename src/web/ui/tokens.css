@@ -41,6 +41,9 @@
   --series-2: light-dark(#0f8f78, #17a08f);
   --series-3: light-dark(#2a78d6, #4f8fea);
   --series-4: light-dark(#d9660f, #d9752f);
+  --series-5: light-dark(#6d54c7, #9b87f5);
+  --series-6: light-dark(#b8425e, #e66e89);
+  --series-muted: light-dark(#6b7c8a, #7d90a0);
 
   --tint: 14%;
   --shadow: 0 1px 3px light-dark(rgb(14 40 52 / 0.1), transparent);

@@ -90,19 +90,32 @@ describe("Home cards", () => {
   const footer = async (usage: UsageState) => {
     render(<Screen view="home" state="populated" usage={usage} />);
     await screen.findByText("Claude Code · Weekly");
-    return card("Subscriptions").queryByText(/token/i)?.textContent ?? null;
+    return (
+      screen.getByRole("region", { name: "Subscriptions" }).querySelector(".ui-card-foot")
+        ?.textContent ?? null
+    );
   };
 
-  test("puts yesterday's tokens and top agent under the subscriptions", async () => {
-    expect(await footer("ok")).toMatch(/^Yesterday: [\d.]+B tokens, top agent alpha$/);
+  test("puts yesterday's implementation share and spend under the subscriptions when cost exists", async () => {
+    expect(await footer("ok")).toMatch(/^Yesterday: \d+% on implementation · \$[\d.,]+$/);
+  });
+
+  test("marks partial spend as at least under the subscriptions", async () => {
+    expect(await footer("partial-cost")).toMatch(
+      /^Yesterday: \d+% on implementation · at least \$[\d.,]+$/,
+    );
+  });
+
+  test("keeps yesterday's tokens and top agent when cost is missing", async () => {
+    expect(await footer("no-cost")).toMatch(/^Yesterday: [\d.]+B tokens, top agent alpha$/);
   });
 
   test("dates the last day of a stale report", async () => {
-    expect(await footer("stale")).toMatch(/^Dec 29: [\d.]+[BM] tokens, top agent alpha$/);
+    expect(await footer("stale")).toMatch(/^Dec 29: \d+% on implementation · \$[\d.,]+$/);
   });
 
   test("says when the last day is only partly counted", async () => {
-    expect(await footer("one-day")).toMatch(/top agent alpha · partly counted$/);
+    expect(await footer("one-day")).toMatch(/on implementation · \$[\d.,]+ · partly counted$/);
   });
 
   test.each([

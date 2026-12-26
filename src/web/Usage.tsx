@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { LimitsResponse, UsageResponse } from "../shared/api";
-import { Tokens } from "./amounts";
+import { Cost, Tokens } from "./amounts";
 import { Limits } from "./Limits";
 import { usedTone, windowState, worstFirst } from "./limitRows";
 import { Part } from "./Part";
@@ -8,6 +8,8 @@ import {
   AgentsCard,
   CoverageCard,
   DailyTokens,
+  GroupsCard,
+  ImplementationCard,
   ModelsCard,
   NoFigures,
   periodText,
@@ -62,17 +64,7 @@ export function Usage({ usage, usageNow, limits, limitsNow }: UsageProps) {
       {part ? (
         <Part part={part} now={usageNow}>
           {(data) =>
-            report && shown ? (
-              <DailyTokens
-                report={report}
-                usage={shown}
-                period={period}
-                onPeriod={setWanted}
-                now={usageNow}
-              />
-            ) : (
-              <NoFigures status={data.status} />
-            )
+            report && shown ? <DailyTokens usage={shown} /> : <NoFigures status={data.status} />
           }
         </Part>
       ) : usage?.off ? (
@@ -88,10 +80,17 @@ export function Usage({ usage, usageNow, limits, limitsNow }: UsageProps) {
         title="Usage"
         icon="usage"
         domain="usage"
-        summary="Subscription limits and tokens per day, agent and model"
+        summary="Subscription limits, implementation share, and tokens per day, agent and model"
         stats={
           <>
             <FullestWindow limits={limits} now={limitsNow} />
+            {shown && shown.countedDays > 0 && shown.cost.amount !== null ? (
+              <Stat
+                icon="usage"
+                value={<Cost amount={shown.cost.amount} partial={shown.cost.partial} />}
+                label={`Spend ${periodText(period, shown.countedDays)}`}
+              />
+            ) : null}
             {usage?.off ? null : (
               <Stat
                 icon="tokens"
@@ -102,8 +101,16 @@ export function Usage({ usage, usageNow, limits, limitsNow }: UsageProps) {
           </>
         }
       />
-      {shown ? (
+      {report && shown ? (
         <CardGrid>
+          <ImplementationCard
+            report={report}
+            usage={shown}
+            period={period}
+            onPeriod={setWanted}
+            now={usageNow}
+          />
+          <GroupsCard usage={shown} />
           {tokensCard}
           <CardColumn span={7}>
             <AgentsCard usage={shown} />

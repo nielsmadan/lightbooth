@@ -47,17 +47,48 @@ export interface DayUsage {
   parts: TokenParts;
 }
 
+export interface CostSummary {
+  amount: number | null;
+  partial: boolean;
+  unpricedTokens: number;
+  partialRows: boolean;
+}
+
 export interface NamedUsage {
   name: string | null;
   tokens: number;
 }
 
 export interface AgentUsage extends NamedUsage {
+  cost: CostSummary;
   projects: NamedUsage[];
 }
 
 export interface ModelUsage extends NamedUsage {
+  cost: CostSummary;
   harnesses: string[];
+}
+
+export interface GroupUsage {
+  group: string | null;
+  tokens: number;
+  cost: CostSummary;
+}
+
+export interface DayImplementation {
+  day: string;
+  state: DayUsage["state"];
+  basis: "cost" | "tokens" | null;
+  share: number | null;
+  partial: boolean;
+}
+
+export interface ImplementationSummary {
+  tokens: number;
+  tokenShare: number | null;
+  cost: CostSummary;
+  costShare: number | null;
+  byDay: DayImplementation[];
 }
 
 export interface HarnessCoverage {
@@ -74,9 +105,21 @@ export interface PeriodUsage {
   countedDays: number;
   parts: TokenParts;
   tokens: number;
+  cost: CostSummary;
+  hasGroups: boolean;
+  groups: GroupUsage[];
+  implementation: ImplementationSummary;
   agents: AgentUsage[];
   models: ModelUsage[];
   coverage: HarnessCoverage[];
+}
+
+export const SPORE_GROUP = "spore";
+
+export function groupLabel(group: string | null): string {
+  if (group === null) return "Not attributed";
+  if (group === SPORE_GROUP) return "Spores (implementation)";
+  return group.charAt(0).toUpperCase() + group.slice(1);
 }
 
 function groupBy<T>(items: readonly T[], key: (item: T) => string | null): [string | null, T[]][] {
@@ -92,6 +135,74 @@ const biggestFirst = (a: NamedUsage, b: NamedUsage): number =>
   b.tokens - a.tokens || (a.name ?? "").localeCompare(b.name ?? "");
 
 const tokensOf = (rows: readonly UsageRow[]): number => totalOf(sumParts(rows));
+
+const EMPTY_COST: CostSummary = {
+  amount: null,
+  partial: false,
+  unpricedTokens: 0,
+  partialRows: false,
+};
+
+export function summarizeCost(rows: readonly UsageRow[]): CostSummary {
+  const priced = rows.filter((row) => (row.cost ?? null) !== null);
+  const unpriced = rows.filter((row) => (row.cost ?? null) === null);
+  const unpricedTokens = tokensOf(unpriced);
+  const partialRows = rows.some((row) => row.costPartial === true);
+  if (priced.length === 0) {
+    return { amount: null, partial: rows.length > 0, unpricedTokens, partialRows };
+  }
+  const amount = priced.reduce((sum, row) => sum + (row.cost ?? 0), 0);
+  return { amount, partial: unpriced.length > 0 || partialRows, unpricedTokens, partialRows };
+}
+
+function groupOrder(a: GroupUsage, b: GroupUsage, byCost: boolean): number {
+  if (a.group === SPORE_GROUP && b.group !== SPORE_GROUP) return -1;
+  if (b.group === SPORE_GROUP && a.group !== SPORE_GROUP) return 1;
+  if (a.group === null && b.group !== null) return 1;
+  if (b.group === null && a.group !== null) return -1;
+  if (byCost) {
+    const diff = (b.cost.amount ?? -1) - (a.cost.amount ?? -1);
+    if (diff !== 0) return diff;
+  }
+  return b.tokens - a.tokens || (a.group ?? "").localeCompare(b.group ?? "");
+}
+
+function dayImplementation(
+  day: DayUsage,
+  dayRows: readonly UsageRow[],
+  hasGroups: boolean,
+): DayImplementation {
+  if (day.state !== "counted" || !hasGroups) {
+    return { day: day.day, state: day.state, basis: null, share: null, partial: false };
+  }
+  const totalTokens = tokensOf(dayRows);
+  if (totalTokens === 0) {
+    return { day: day.day, state: day.state, basis: null, share: null, partial: false };
+  }
+  const sporeRows = dayRows.filter((row) => row.group === SPORE_GROUP);
+  const totalCost = summarizeCost(dayRows);
+  const sporeCost = summarizeCost(sporeRows);
+  if (
+    totalCost.amount !== null &&
+    totalCost.amount > 0 &&
+    (sporeRows.length === 0 || sporeCost.amount !== null)
+  ) {
+    return {
+      day: day.day,
+      state: day.state,
+      basis: "cost",
+      share: (sporeCost.amount ?? 0) / totalCost.amount,
+      partial: totalCost.partial,
+    };
+  }
+  return {
+    day: day.day,
+    state: day.state,
+    basis: "tokens",
+    share: tokensOf(sporeRows) / totalTokens,
+    partial: false,
+  };
+}
 
 function dayUsage(report: UsageReport, day: string): DayUsage {
   const rows = report.rows.filter((row) => row.day === day);
@@ -146,7 +257,25 @@ export function periodUsage(report: UsageReport, period: Period): PeriodUsage {
   const first = report.days.toSorted()[0];
   if (last === null || first === undefined) {
     const parts = sumParts([]);
-    return { days: [], countedDays: 0, parts, tokens: 0, agents: [], models: [], coverage: [] };
+    return {
+      days: [],
+      countedDays: 0,
+      parts,
+      tokens: 0,
+      cost: EMPTY_COST,
+      hasGroups: false,
+      groups: [],
+      implementation: {
+        tokens: 0,
+        tokenShare: null,
+        cost: EMPTY_COST,
+        costShare: null,
+        byDay: [],
+      },
+      agents: [],
+      models: [],
+      coverage: [],
+    };
   }
   const days = Array.from({ length: period }, (_, i) => shiftDay(last, i - period + 1)).filter(
     (day) => day >= first,
@@ -154,16 +283,58 @@ export function periodUsage(report: UsageReport, period: Period): PeriodUsage {
   const inPeriod = ({ day }: { day: string }) => days.includes(day);
   const rows = report.rows.filter(inPeriod);
   const parts = sumParts(rows);
+  const tokens = totalOf(parts);
+  const cost = summarizeCost(rows);
   const shown = days.map((day) => dayUsage(report, day));
+  const hasGroups = rows.some((row) => row.group !== undefined);
+  const groups = hasGroups
+    ? groupBy(rows, (row) => row.group ?? null)
+        .map(([group, own]) => ({
+          group,
+          tokens: tokensOf(own),
+          cost: summarizeCost(own),
+        }))
+        .toSorted((a, b) => groupOrder(a, b, cost.amount !== null))
+    : [];
+  const sporeRows = hasGroups ? rows.filter((row) => row.group === SPORE_GROUP) : [];
+  const sporeTokens = tokensOf(sporeRows);
+  const sporeCost = summarizeCost(sporeRows);
+  const costShare =
+    hasGroups && cost.amount !== null && cost.amount > 0
+      ? sporeRows.length === 0
+        ? 0
+        : sporeCost.amount === null
+          ? null
+          : sporeCost.amount / cost.amount
+      : null;
+  const tokenShare = hasGroups && tokens > 0 ? sporeTokens / tokens : null;
+  const byDay = shown.map((day) =>
+    dayImplementation(
+      day,
+      rows.filter((row) => row.day === day.day),
+      hasGroups,
+    ),
+  );
   return {
     days: shown,
     countedDays: shown.filter(({ state }) => state === "counted").length,
     parts,
-    tokens: totalOf(parts),
+    tokens,
+    cost,
+    hasGroups,
+    groups,
+    implementation: {
+      tokens: sporeTokens,
+      tokenShare,
+      cost: sporeCost,
+      costShare,
+      byDay,
+    },
     agents: groupBy(rows, (row) => row.agent)
       .map(([name, own]) => ({
         name,
         tokens: tokensOf(own),
+        cost: summarizeCost(own),
         projects: groupBy(
           own.filter((row) => row.project !== null),
           (row) => row.project,
@@ -176,6 +347,7 @@ export function periodUsage(report: UsageReport, period: Period): PeriodUsage {
       .map(([name, own]) => ({
         name,
         tokens: tokensOf(own),
+        cost: summarizeCost(own),
         harnesses: [...new Set(own.map((row) => row.harness))].toSorted(),
       }))
       .toSorted(biggestFirst),

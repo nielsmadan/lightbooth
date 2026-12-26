@@ -23,6 +23,8 @@ import {
   Row as RowItem,
   RowList,
   Segmented as SegmentedControl,
+  ShareBar as ShareBarView,
+  ShareTrend as ShareTrendView,
   SourceError as SourceErrorBox,
   StatGroup,
   Stat as StatValue,
@@ -406,6 +408,59 @@ export const Segmented: Story = {
     <Page>
       <CardBox title="Period" icon="timer" domain="usage">
         <PeriodExample />
+      </CardBox>
+    </Page>
+  ),
+};
+
+export const ShareBar: Story = {
+  render: () => (
+    <Page>
+      <CardBox title="Share bar" icon="usage" domain="usage">
+        <ShareBarView
+          label="Spores 45%, Example-group 35%, Not attributed 20%"
+          segments={[
+            { id: "spore", label: "Spores (implementation)", value: 45, detail: "45%", series: 1 },
+            { id: "example-group", label: "Example-group", value: 35, detail: "35%", series: 2 },
+            { id: "none", label: "Not attributed", value: 20, detail: "20%", series: "muted" },
+          ]}
+        />
+      </CardBox>
+    </Page>
+  ),
+};
+
+export const ShareTrend: Story = {
+  render: () => (
+    <Page>
+      <CardBox title="Share trend" icon="usage" domain="usage">
+        <ShareTrendView
+          title="Implementation share by day (cost)"
+          label="Implementation share per day"
+          points={[
+            {
+              id: "1",
+              label: "Dec 29",
+              fraction: 0.42,
+              readout: "Dec 29: 42% of spend",
+              description: "Dec 29: 42% of spend",
+            },
+            {
+              id: "2",
+              label: "Dec 30",
+              fraction: null,
+              readout: "Dec 30: no report",
+              description: "Dec 30: no report",
+            },
+            {
+              id: "3",
+              label: "Dec 31",
+              fraction: 0.58,
+              readout: "Dec 31: 58% of spend",
+              description: "Dec 31: 58% of spend",
+            },
+          ]}
+        />
       </CardBox>
     </Page>
   ),
