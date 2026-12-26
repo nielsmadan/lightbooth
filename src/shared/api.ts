@@ -387,3 +387,50 @@ export type WaitingAnswer =
   | { status: "snoozed"; until: string }
   | { status: "unsnoozed" | "not-snoozed" }
   | { status: "refused"; reason: string };
+
+export const STANDARD_STATUSES = [
+  "follows",
+  "differs",
+  "exception",
+  "not_applicable",
+  "unchecked",
+] as const;
+
+export type StandardStatus = (typeof STANDARD_STATUSES)[number];
+
+export interface StandardDef {
+  id: string;
+  title: string;
+  kinds: string[];
+  description: string;
+  judged: boolean;
+}
+
+export interface StandardResult {
+  standard: string;
+  status: Open<StandardStatus>;
+  checkedAt: number | null;
+  detail: string | null;
+  reason: string | null;
+}
+
+export interface StandardProject {
+  name: string;
+  repo: string | null;
+  owner: string | null;
+  kinds: string[];
+  results: StandardResult[];
+}
+
+export interface StandardsSnapshot {
+  generatedAt: number;
+  staleAfterDays: number;
+  checkedAt: number | null;
+  standards: StandardDef[];
+  projects: StandardProject[];
+  problems: string[];
+}
+
+export type StandardsResponse =
+  | { serverTime: string; off: true }
+  | { serverTime: string; off?: false; standards: Sourced<StandardsSnapshot> };

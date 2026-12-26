@@ -257,6 +257,7 @@ describe("viewOf", () => {
   test("maps supported hashes and falls back to Home", () => {
     expect(viewOf("#clock")).toBe("clock");
     expect(viewOf("#usage")).toBe("usage");
+    expect(viewOf("#standards")).toBe("standards");
     expect(viewOf("#fleet")).toBe("fleet");
     expect(viewOf("#home")).toBe("home");
     expect(viewOf("")).toBe("home");
@@ -274,6 +275,7 @@ describe("Clock view navigation", () => {
       "/api/clock/triggers",
       "/api/limits",
       "/api/pulls",
+      "/api/standards",
       "/api/usage",
       "/api/work",
     ]);

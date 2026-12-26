@@ -38,6 +38,7 @@ function feeds(overrides: Partial<Feeds>): Feeds & { retained: string[][] } {
   return {
     pulls: unused("pulls"),
     work: unused("work"),
+    standards: unused("standards"),
     agents: unused("agents"),
     bellhopSessions: unused("bellhopSessions"),
     hlsSessions: unused("hlsSessions"),

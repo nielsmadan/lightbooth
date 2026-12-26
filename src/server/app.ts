@@ -13,6 +13,7 @@ import {
   limitsResponse,
   pullsResponse,
   recentResponse,
+  standardsResponse,
   usageResponse,
   workResponse,
 } from "./routes";
@@ -36,6 +37,9 @@ export function createApp(deps: AppDeps): Hono {
   app.get("/api/usage", async (c) => c.json(await usageResponse(feeds, config.usage.enabled, now)));
   app.get("/api/limits", async (c) =>
     c.json(await limitsResponse(feeds, config.limits.enabled, now)),
+  );
+  app.get("/api/standards", async (c) =>
+    c.json(await standardsResponse(feeds, config.standards.enabled, now)),
   );
   app.get("/api/work", async (c) => c.json(await workResponse(feeds, now)));
   app.get("/api/pulls", async (c) => c.json(await pullsResponse(feeds, now)));

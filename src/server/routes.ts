@@ -7,6 +7,7 @@ import type {
   LimitsResponse,
   PullsResponse,
   RecentResponse,
+  StandardsResponse,
   UsageResponse,
   WorkResponse,
 } from "../shared/api";
@@ -23,6 +24,7 @@ import {
   otherSessionsPart,
   pausePart,
   selfCheckPart,
+  standardsPart,
   stewardsPart,
   tracePart,
   triggersPart,
@@ -85,6 +87,16 @@ export async function limitsResponse(
   if (!enabled) return { serverTime: iso(now()), off: true };
   const limits = await feeds.limits();
   return { serverTime: iso(now()), limits: limitsPart(limits) };
+}
+
+export async function standardsResponse(
+  feeds: Feeds,
+  enabled: boolean,
+  now: () => number,
+): Promise<StandardsResponse> {
+  if (!enabled) return { serverTime: iso(now()), off: true };
+  const standards = await feeds.standards();
+  return { serverTime: iso(now()), standards: standardsPart(standards) };
 }
 
 export async function clockResponse(feeds: Feeds, now: () => number): Promise<ClockResponse> {

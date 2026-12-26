@@ -1,5 +1,10 @@
 import { z } from "zod";
-import { USAGE_STATUSES, type UsageReport, type WaitingAnswer } from "../../shared/api";
+import {
+  type StandardsSnapshot,
+  USAGE_STATUSES,
+  type UsageReport,
+  type WaitingAnswer,
+} from "../../shared/api";
 import { camelKeys, orNull } from "../schema";
 import { cliWarnings, type Invocation, parseEnvelope, parseRecords } from "./common";
 
@@ -690,3 +695,75 @@ export function snooze(key: string, until: string): Invocation<SmWaitingAnswer> 
 export function unsnooze(key: string): Invocation<SmWaitingAnswer> {
   return waitingCommand(["unsnooze", key], unsnoozeAnswer);
 }
+
+const standardDefSchema = z.object({
+  id: z.string(),
+  title: z.string(),
+  kinds: z.array(z.string()),
+  description: z.string().default(""),
+  judged: z.boolean(),
+});
+
+const standardResultSchema = camelKeys(
+  z.object({
+    standard: z.string(),
+    status: z.string(),
+    checked_at: optionalNumber,
+    detail: optionalString,
+    reason: optionalString,
+  }),
+);
+
+const standardProjectSchema = z.object({
+  name: z.string(),
+  repo: optionalString,
+  owner: optionalString,
+  kinds: z.array(z.string()),
+  results: z.array(z.unknown()),
+});
+
+const standardsEnvelope = z.object({
+  generated_at: z.number(),
+  stale_after_days: z.number(),
+  checked_at: optionalNumber,
+  standards: z.array(z.unknown()),
+  projects: z.array(z.unknown()),
+  problems: orNull(z.array(z.string())),
+  warnings: cliWarnings,
+});
+
+export interface SmStandards {
+  snapshot: StandardsSnapshot;
+  warnings: string[];
+}
+
+export function parseStandards(json: unknown): SmStandards {
+  const env = document(standardsEnvelope, json);
+  const standards = parseRecords("slimemold", standardDefSchema, env.standards);
+  const projects = parseRecords("slimemold", standardProjectSchema, env.projects);
+  const warnings = [...env.warnings, ...standards.warnings, ...projects.warnings];
+  const parsedProjects = projects.records.map((project) => {
+    const results = parseRecords("slimemold", standardResultSchema, project.results);
+    warnings.push(...results.warnings.map((w) => `${project.name}: ${w}`));
+    return { ...project, results: results.records };
+  });
+  return {
+    snapshot: {
+      generatedAt: env.generated_at,
+      staleAfterDays: env.stale_after_days,
+      checkedAt: env.checked_at,
+      standards: standards.records,
+      projects: parsedProjects,
+      problems: env.problems ?? [],
+    },
+    warnings,
+  };
+}
+
+export const standards: Invocation<SmStandards> = {
+  source: "slimemold",
+  args: ["standards", "--json"],
+  codedErrors: true,
+  checkVersion: checkSchemaVersion,
+  parse: parseStandards,
+};

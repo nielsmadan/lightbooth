@@ -10,6 +10,7 @@ import {
   PAGE_TOKEN_META,
   type PullsResponse,
   type RecentResponse,
+  type StandardsResponse,
   type UsageResponse,
   type WaitingActionName,
   type WaitingAnswer,
@@ -43,6 +44,7 @@ export interface Client {
   recent(signal: AbortSignal): Promise<RecentResponse>;
   usage(signal: AbortSignal): Promise<UsageResponse>;
   limits(signal: AbortSignal): Promise<LimitsResponse>;
+  standards(signal: AbortSignal): Promise<StandardsResponse>;
   clock(signal: AbortSignal): Promise<ClockResponse>;
   clockLog(before: string, signal: AbortSignal): Promise<ClockLogResponse>;
   clockTriggers(signal: AbortSignal): Promise<ClockTriggersResponse>;
@@ -101,6 +103,7 @@ export function createClient(
     recent: (signal) => get("/api/recent", signal),
     usage: (signal) => get("/api/usage", signal),
     limits: (signal) => get("/api/limits", signal),
+    standards: (signal) => get("/api/standards", signal),
     clock: (signal) => get("/api/clock", signal),
     clockLog: (before, signal) => get(`/api/clock/log?${new URLSearchParams({ before })}`, signal),
     clockTriggers: (signal) => get("/api/clock/triggers", signal),

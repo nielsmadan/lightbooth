@@ -31,6 +31,7 @@ describe("parseConfig", () => {
       recent: { group: "crew", clockHandle: null },
       usage: { enabled: true },
       limits: { enabled: false },
+      standards: { enabled: false },
       controls: { enabled: false },
       commands: {
         bellhop: "bellhop",
@@ -72,6 +73,9 @@ enabled = true
 [limits]
 enabled = true
 
+[standards]
+enabled = true
+
 [controls]
 enabled = true
 
@@ -90,6 +94,7 @@ ringleader = "/opt/example/bin/rl"
       recent: { group: "crew", clockHandle: "example-clock" },
       usage: { enabled: true },
       limits: { enabled: true },
+      standards: { enabled: true },
       controls: { enabled: true },
       commands: {
         bellhop: "/opt/example/home/example/bin/bellhop",
@@ -137,6 +142,7 @@ ringleader = "/opt/example/bin/rl"
       recent: { group: "crew", clockHandle: null },
       usage: { enabled: true },
       limits: { enabled: false },
+      standards: { enabled: false },
       controls: { enabled: false },
       commands: {
         bellhop: "bellhop",
@@ -158,6 +164,7 @@ ringleader = "/opt/example/bin/rl"
       "recent",
       "usage",
       "limits",
+      "standards",
       "controls",
       "commands",
     ]);

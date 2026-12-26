@@ -250,6 +250,7 @@ test.each(["todo-list", "todo-empty"] as const)(
       "Fleet",
       "Subscriptions",
       "Pull requests",
+      "Standards",
     ]);
   },
 );
