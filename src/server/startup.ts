@@ -49,6 +49,7 @@ export interface StartupEnv {
   homeDir: string;
   env: Record<string, string | undefined>;
   readFile: (path: string) => string;
+  allowDevPort?: boolean;
 }
 
 export type Startup =
@@ -76,6 +77,17 @@ export function loadConfig(configArg: string | null, io: StartupEnv): Startup {
     if (error instanceof ConfigError)
       return configFailure(`config error in ${shown}: ${error.message}`);
     throw error;
+  }
+  const devPort = io.allowDevPort ? io.env.LIGHTBOOTH_DEV_PORT : undefined;
+  if (devPort !== undefined && devPort !== "") {
+    if (!/^\d+$/.test(devPort)) {
+      return configFailure("LIGHTBOOTH_DEV_PORT must be an integer between 0 and 65535");
+    }
+    const port = Number(devPort);
+    if (!Number.isInteger(port) || port < 0 || port > 65535) {
+      return configFailure("LIGHTBOOTH_DEV_PORT must be an integer between 0 and 65535");
+    }
+    return { kind: "run", config: { ...config, port } };
   }
   return { kind: "run", config };
 }

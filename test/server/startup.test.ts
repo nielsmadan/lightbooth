@@ -109,6 +109,35 @@ describe("startup", () => {
     const text = `${minimal}[usage]\ndays = 7\n[[usage.homes]]\nharness = "codex"\ndir = "/opt/example/missing"\n`;
     expect(startup([], env({ [defaultPath]: text })).kind).toBe("run");
   });
+
+  test("LIGHTBOOTH_DEV_PORT overrides the configured port when allowed", () => {
+    const io = {
+      ...env({ [defaultPath]: minimal }),
+      env: { LIGHTBOOTH_DEV_PORT: "7491" },
+      allowDevPort: true,
+    };
+    const outcome = startup([], io);
+    expect(outcome.kind === "run" && outcome.config.port).toBe(7491);
+  });
+
+  test("LIGHTBOOTH_DEV_PORT is ignored when not allowed", () => {
+    const io = { ...env({ [defaultPath]: minimal }), env: { LIGHTBOOTH_DEV_PORT: "7491" } };
+    const outcome = startup([], io);
+    expect(outcome.kind === "run" && outcome.config.port).toBe(7480);
+  });
+
+  test("an invalid LIGHTBOOTH_DEV_PORT exits 2 when allowed", () => {
+    const io = {
+      ...env({ [defaultPath]: minimal }),
+      env: { LIGHTBOOTH_DEV_PORT: "70000" },
+      allowDevPort: true,
+    };
+    expect(startup([], io)).toEqual({
+      kind: "fail",
+      code: 2,
+      message: "LIGHTBOOTH_DEV_PORT must be an integer between 0 and 65535",
+    });
+  });
 });
 
 describe("preflight", () => {

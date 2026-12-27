@@ -58,8 +58,6 @@ write_stub callboard \
   "'admin conversations --json') cat '$fixtures/cb-conversations.json' ;;" \
   "'admin history example-id-0009 '*) cat '$fixtures/cb-history-group.json' ;;" \
   "'admin history '*) cat '$fixtures/cb-history-clock.json' ;;"
-write_stub rl \
-  "'usage --since '*) cat '$fixtures/rl-usage.json' ;;"
 write_stub slimemold \
   "'health --json') cat '$fixtures/sm-health.json' ;;" \
   "'selfcheck --json') cat '$fixtures/sm-selfcheck.json' ;;" \
@@ -79,7 +77,6 @@ clock_handle = "example-clock"
 bellhop = "$tmp/stubs/bellhop"
 hooklinesinker = "$tmp/stubs/hooklinesinker"
 callboard = "$tmp/stubs/callboard"
-ringleader = "$tmp/stubs/rl"
 slimemold = "$tmp/stubs/slimemold"
 TOML
 

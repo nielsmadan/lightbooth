@@ -1,0 +1,16 @@
+[project]
+workspace = "single"
+loader = "none"
+
+[apps.main]
+path = "."
+profile = "vite"
+resources = ["PORT", "LIGHTBOOTH_DEV_PORT"]
+
+[resources.PORT]
+type = "port"
+range = [5173, 5200]
+
+[resources.LIGHTBOOTH_DEV_PORT]
+type = "port"
+range = [7481, 7500]
