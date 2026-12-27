@@ -6,6 +6,23 @@ User-facing changes to lightbooth. While it is on `0.x`, a minor release may bre
 Don't edit this file by hand or add an `Unreleased` section; `curtains` refuses to release while
 one is present.
 
+## 0.6.0 - 2026-12-27
+
+### Features
+
+- Show daily token usage by agent and model (#32)
+- Show which projects follow the standards (#33)
+- Show each lead's plan on Status (#34)
+- Show how much goes into implementation on Usage (#35)
+- Add a Projects tab with each project's plan (#38)
+- Show each subscription's weekly pace on Home and Usage (#40)
+
+### Fixes
+
+- Stop waiting on every read after a failed reload (#31)
+- Sort usage by cost when costs are known (#36)
+- Open a project's page at its top (#39)
+
 ## 0.5.0 - 2026-12-26
 
 ### Features

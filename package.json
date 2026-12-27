@@ -1,6 +1,6 @@
 {
   "name": "lightbooth",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "Web view of a Slime Mold fleet; read-only apart from putting waiting items off or showing them again.",
   "license": "MIT",
   "private": true,
