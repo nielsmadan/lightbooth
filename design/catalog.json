@@ -241,6 +241,20 @@
         "views-standards--phone"
       ],
       "gaps": []
+    },
+    {
+      "id": "projects",
+      "sources": ["src/web/App.tsx", "src/web/Projects.tsx", "src/web/projectsData.ts"],
+      "stories": [
+        "views-projects--populated",
+        "views-projects--project-page",
+        "views-projects--empty-project",
+        "views-projects--repos-unavailable",
+        "views-projects--not-available",
+        "views-projects--loading",
+        "views-projects--command-unavailable"
+      ],
+      "gaps": []
     }
   ]
 }

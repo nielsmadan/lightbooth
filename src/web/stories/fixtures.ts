@@ -842,9 +842,10 @@ export function fixtureClient(
       ...overrides,
     });
     work.projects = [
-      { name: "alpha", owner: "example-lead-a", repos: ["example-org/alpha"] },
+      { name: "alpha", owner: "example-lead-a", repos: ["example-owner/example-repo"] },
       { name: "beta", owner: "example-lead-b", repos: ["example-org/beta"] },
       { name: "gamma", owner: "example-lead-c", repos: null },
+      { name: "delta", owner: "example-lead-c", repos: ["example-org/delta"] },
     ];
     work.owners = [
       {
