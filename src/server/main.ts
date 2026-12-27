@@ -41,6 +41,7 @@ function startupEnv(homeDir: string): StartupEnv {
     homeDir,
     env: process.env,
     readFile: (path) => readFileSync(path, "utf8"),
+    allowDevPort: webRootOf(import.meta.url) === null,
   };
 }
 

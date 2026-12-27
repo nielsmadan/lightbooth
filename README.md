@@ -149,7 +149,7 @@ Apart from the two commands of [`[controls]`](#putting-an-item-off), Lightbooth 
 ```sh
 just setup      # npm ci and lefthook hooks
 just dev        # server on :7480 and Vite dev server, proxying /api
-just check      # typecheck, Biome, Vitest and Storybook build
+just check      # type-check, Biome, Vitest and Storybook build
 just build      # lib/ and dist/lightbooth-<version>.tar.gz
 just storybook  # local UI catalog on 127.0.0.1:6006
 just check-dist # unpack the tarball and smoke-test it with stub CLIs
@@ -158,7 +158,7 @@ just release    # cut a signed release tag with curtains; GitHub Actions publish
 
 Agent configuration lives in `loadout/` and is rendered by [Loadout](https://github.com/nielsmadan/loadout): the project instructions in `loadout/instructions/main.md` and the vendored `react-web` and `typescript` kits in `loadout/kits/`. `AGENTS.md`, `CLAUDE.md` and the harness folders it writes are generated and ignored by Git, so run `loadout sync` in a fresh checkout before starting an agent, and edit `loadout/`, not the generated files.
 
-`just dev` needs a config like any run. The Vite dev server adds the identity header to proxied `/api` requests from `LIGHTBOOTH_DEV_LOGIN`, which must be one of `allowed_logins` (local mode needs none); `LIGHTBOOTH_DEV_PORT` changes the server port it proxies to.
+`just dev` needs a config like any run. The Vite dev server adds the identity header to proxied `/api` requests from `LIGHTBOOTH_DEV_LOGIN`, which must be one of `allowed_logins` (local mode needs none); `LIGHTBOOTH_DEV_PORT` overrides the server port and proxy target, and `PORT` overrides the Vite dev server port.
 
 The [design workbench](docs/design/workbench.md) documents the local UI catalog and its coverage.
 

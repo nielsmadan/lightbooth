@@ -9,11 +9,12 @@
     "node": ">=24"
   },
   "scripts": {
-    "typecheck": "tsc --noEmit",
+    "type-check": "tsc --noEmit",
     "lint": "biome ci .",
     "format": "biome format --write .",
     "test": "vitest run",
-    "check": "npm run typecheck && npm run lint && npm run test && npm run storybook:build",
+    "check-all": "npm run type-check && npm run lint",
+    "check": "npm run check-all && npm run test && npm run storybook:build",
     "dev:server": "tsx src/server/main.ts",
     "dev:web": "vite",
     "build:web": "vite build",
