@@ -54,6 +54,9 @@ type State =
   | "todo-list"
   | "todo-list-partial"
   | "todo-list-empty"
+  | "todo-list-no-marks"
+  | "todo-list-parked"
+  | "todo-list-unknown"
   | WaitingState;
 
 const session = {
@@ -244,12 +247,13 @@ function todoSnapshots(state: State, { pulls, work }: Snapshots): Snapshots {
 
 function waitingList(state: State): NonNullable<WorkSnapshot["waitingForMaintainer"]> {
   const partial = state === "todo-list-partial";
+  const noMarks = state === "todo-list-no-marks";
   const item = (
     kind: string,
     key: string,
     title: string,
     seconds: number | null,
-    rest: { url?: string; owner?: string; reason?: string } = {},
+    rest: { url?: string; owner?: string; reason?: string; needs?: string | null } = {},
   ) => ({
     kind,
     key,
@@ -257,8 +261,10 @@ function waitingList(state: State): NonNullable<WorkSnapshot["waitingForMaintain
     url: null,
     owner: null,
     reason: null,
+    needs: null,
     since: seconds === null ? null : new Date((epoch - seconds) * 1000).toISOString(),
     ...rest,
+    ...(noMarks ? { needs: null } : {}),
   });
   const repo = "example-owner/example-repo";
   const pull = (number: number, title: string, seconds: number) =>
@@ -266,38 +272,60 @@ function waitingList(state: State): NonNullable<WorkSnapshot["waitingForMaintain
       url: `https://github.com/${repo}/pull/${number}`,
       reason: "Review requested",
     });
+  const parkedTask = item("task", "EX-18", "Example task on hold", 9 * 86400, {
+    owner: "alpha",
+    reason: "Example answer: wait for now, look again later",
+    needs: "parked",
+  });
+  const parkedItems = [
+    parkedTask,
+    item("wait", "EX-19", "Example wait on hold", 4 * 86400, {
+      owner: "beta",
+      reason: "Example wait: paused until next week",
+      needs: "parked",
+    }),
+  ];
   const items = [
     item("wait", "EX-52", "Example task blocked on an answer", 12 * 86400, {
       owner: "alpha",
       reason: "Example wait: maintainer to answer proposals/example-answer.md",
+      needs: "decision",
     }),
-    item("task", "EX-18", "Example task on hold", 9 * 86400, {
-      owner: "alpha",
-      reason: "Example answer: wait for now, look again later",
-    }),
+    parkedTask,
     pull(7, "Example pull request from another author", 5 * 86400),
     item("task", "EX-31", "Example decision with a proposal", 3 * 86400, {
       url: "proposals/example-decision.md",
       owner: "alpha",
       reason: "Example question: choose option one or option two",
+      needs: "decision",
     }),
     pull(1, "Example pull request 1", 86400),
     item("task", "EX-40", "Example task with a web link", 5400, {
       url: "https://example.com/item",
+      needs: "action",
     }),
-    ...(partial ? [item("example-kind", "EX-90", "Example item of a new kind", 900)] : []),
-    item("task", "EX-41", "Example task with an unknown age", null),
+    ...(partial || state === "todo-list-unknown"
+      ? [
+          item("example-kind", "EX-90", "Example item of a new kind", 900, {
+            owner: "alpha",
+            reason: "Example note: unknown mark falls into Actions",
+            needs: "example-mark",
+          }),
+        ]
+      : []),
+    item("task", "EX-41", "Example task with an unknown age", null, { needs: "action" }),
   ];
   return {
     complete: !partial,
     problems: partial ? ["Example search failed: review requests"] : [],
-    items: state === "todo-list-empty" ? [] : items,
+    items: state === "todo-list-empty" ? [] : state === "todo-list-parked" ? parkedItems : items,
     snoozed: isWaitingState(state)
       ? [
           snoozedEntry(pull(3, "Example pull request that can wait", 6 * 86400)),
           snoozedEntry(
             item("task", "EX-60", "Example decision that can wait", 2 * 86400, {
               reason: "Example question: choose a name",
+              needs: "decision",
             }),
           ),
         ]

@@ -32,7 +32,7 @@ test("lists pull requests and tasks, and gives the header and badge one total", 
   const pulls = await card(/Pull requests/);
   expect(pulls.getByText("Ready to merge")).toBeTruthy();
   expect(pulls.getByText("Your review")).toBeTruthy();
-  expect(screen.getByText("2 pull requests and 4 decisions wait for you, 1 on hold.")).toBeTruthy();
+  expect(screen.getByText("2 pull requests and 4 tasks wait for you, 1 on hold.")).toBeTruthy();
   expect(tab().textContent).toBe("Todo6 waiting for you");
   expect(document.querySelector(".ui-stat-value")?.textContent).toBe("6");
 });

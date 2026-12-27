@@ -67,16 +67,16 @@ describe("Not now", () => {
   test("is offered on every waiting row, tasks and pulls alike", async () => {
     await show("todo-list-snooze");
     expect(notNow()).toHaveLength(7);
-    expect(card(/^Pull requests/).getAllByRole("button", { name: /^Not now: / })).toHaveLength(2);
+    expect(card(/^PRs/).getAllByRole("button", { name: /^Not now: / })).toHaveLength(2);
   });
 
   test("moves the item from the list to Snoozed and lowers the counts", async () => {
     await show("todo-list-snooze");
-    expect(tab()).toBe("Todo7 waiting for you");
+    expect(tab()).toBe("Todo6 waiting for you");
     await press(`Not now: ${PULL}`);
     await reread();
-    expect(tab()).toBe("Todo6 waiting for you");
-    expect(card(/^Pull requests/).queryByText(PULL)).toBeNull();
+    expect(tab()).toBe("Todo5 waiting for you");
+    expect(card(/^PRs/).queryByText(PULL)).toBeNull();
     expect(card("Snoozed").getByText(PULL)).toBeTruthy();
     expect(undo()).toHaveLength(3);
     expect(announced()).toBe(`${PULL}: Snoozed, back ${RETURN}`);
@@ -88,7 +88,7 @@ describe("Not now", () => {
     expect(box.getAllByRole("button", { name: /^Not now: / })).toHaveLength(5);
     await press(`Not now: ${PULL}`);
     await reread();
-    expect(tab()).toBe("Todo6 waiting for you");
+    expect(tab()).toBe("Todo5 waiting for you");
     expect(box.getByText("Example task with an unknown age")).toBeTruthy();
   });
 
@@ -137,8 +137,9 @@ describe("Not now", () => {
   test("keeps the focus on the page when the last row of a card leaves", async () => {
     await show("todo-list-snooze");
     await press("Not now: Example task blocked on an answer");
+    await press("Not now: Example decision with a proposal");
     await reread();
-    expect(card(/^Blocked on you/).getByText("Nothing waiting for you")).toBeTruthy();
+    expect(card(/^Decisions/).getByText("Nothing waiting for you")).toBeTruthy();
     expect(document.activeElement).toBe(screen.getByRole("main"));
   });
 
@@ -148,10 +149,10 @@ describe("Not now", () => {
     await act(() => vi.advanceTimersByTimeAsync(ANSWER_SHOWN_MS - 200));
     const second = await press(`Not now: ${PULL}`);
     await act(() => vi.advanceTimersByTimeAsync(ANSWER_SHOWN_MS - 200));
-    expect(card(/^Pull requests/).getByText(PULL)).toBeTruthy();
+    expect(card(/^PRs/).getByText(PULL)).toBeTruthy();
     expect(second.textContent).toBe(`Snoozed, back ${RETURN}`);
     await reread();
-    expect(tab()).toBe("Todo5 waiting for you");
+    expect(tab()).toBe("Todo4 waiting for you");
   });
 
   test("a focused row keeps its own button when a row above it leaves", async () => {
@@ -160,7 +161,7 @@ describe("Not now", () => {
     const other = screen.getByRole("button", { name: `Not now: ${PULL}` });
     other.focus();
     await reread();
-    expect(card(/^Pull requests/).queryByText(OTHER_PULL)).toBeNull();
+    expect(card(/^PRs/).queryByText(OTHER_PULL)).toBeNull();
     expect(document.activeElement).toBe(other);
     expect(other.getAttribute("aria-label")).toBe(`Not now: ${PULL}`);
   });
@@ -192,9 +193,7 @@ describe("Not now", () => {
     await reread();
     work.mockImplementation(async () => structuredClone(before));
     await act(() => vi.advanceTimersByTimeAsync(30_000));
-    const row = card(/^Pull requests/)
-      .getByText(PULL)
-      .closest("li");
+    const row = card(/^PRs/).getByText(PULL).closest("li");
     expect(row?.textContent).toContain("Not now");
     expect(row?.textContent).not.toContain("can't be read");
   });
@@ -203,11 +202,9 @@ describe("Not now", () => {
     await show("todo-list-refused");
     await press(`Not now: ${PULL}`);
     await reread();
-    const row = card(/^Pull requests/)
-      .getByText(PULL)
-      .closest("li");
+    const row = card(/^PRs/).getByText(PULL).closest("li");
     expect(row?.textContent).toContain("This is no longer on the list.");
-    expect(tab()).toBe("Todo7 waiting for you");
+    expect(tab()).toBe("Todo6 waiting for you");
     expect(notNow()).toHaveLength(7);
   });
 
@@ -215,9 +212,7 @@ describe("Not now", () => {
     await show("todo-list-fault");
     await press(`Not now: ${PULL}`);
     await reread();
-    const row = card(/^Pull requests/)
-      .getByText(PULL)
-      .closest("li") as HTMLElement;
+    const row = card(/^PRs/).getByText(PULL).closest("li") as HTMLElement;
     expect(within(row).getByText("Could not put this off.")).toBeTruthy();
     const raw = within(row).getByText("502: Example snooze file is not writable");
     expect(raw.closest("details")?.open).toBe(false);
@@ -244,7 +239,7 @@ describe("Snoozed", () => {
       });
     }
     await reread();
-    expect(tab()).toBe("Todo9 waiting for you");
+    expect(tab()).toBe("Todo8 waiting for you");
     expect(screen.queryByRole("region", { name: "Snoozed" })).toBeNull();
   });
 });
@@ -275,9 +270,7 @@ describe("without the feature", () => {
     "an older Slime Mold gets no button and no group on %s",
     async (view) => {
       await show("todo-list", view);
-      expect(
-        card(view === "home" ? /^Waiting for you/ : /^Pull requests/).getByText(PULL),
-      ).toBeTruthy();
+      expect(card(view === "home" ? /^Waiting for you/ : /^PRs/).getByText(PULL)).toBeTruthy();
       expect(notNow()).toEqual([]);
       expect(screen.queryByRole("region", { name: "Snoozed" })).toBeNull();
     },

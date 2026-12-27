@@ -117,6 +117,7 @@ const waitingItem = {
   owner: "lead-a",
   since: "2026-01-01T12:00:00Z",
   reason: "waits for you",
+  needs: null,
 };
 const waiting = (items: unknown[], rest: object = {}) => ({
   ...input(),
@@ -143,6 +144,7 @@ test("keeps the order, unknown kinds and missing values of the waiting list", ()
         owner: null,
         since: null,
         reason: null,
+        needs: null,
       },
     ],
     snoozed: null,
@@ -179,6 +181,39 @@ test("reads the snoozed items beside the waiting ones", () => {
     items: [waitingItem],
     snoozed: [rest],
   });
+});
+
+test("preserves needs on waiting and snoozed items and normalises missing needs to null", () => {
+  const { needs: _omitted, ...withoutNeeds } = waitingItem;
+  const parsed = parseWork(
+    waiting(
+      [
+        { ...waitingItem, key: "P-1", needs: "decision" },
+        { ...waitingItem, key: "P-2", needs: "action" },
+        { ...waitingItem, key: "P-3", needs: "parked" },
+        { ...waitingItem, key: "P-4", needs: "future-mark" },
+        { ...withoutNeeds, key: "P-5" },
+      ],
+      {
+        snoozed: [
+          { ...snoozedItem, key: "P-6", needs: "decision" },
+          { ...snoozedItem, key: "P-7", needs: "parked" },
+        ],
+      },
+    ),
+  );
+  expect(parsed.waitingForMaintainer?.items.map(({ key, needs }) => [key, needs])).toEqual([
+    ["P-1", "decision"],
+    ["P-2", "action"],
+    ["P-3", "parked"],
+    ["P-4", "future-mark"],
+    ["P-5", null],
+  ]);
+  expect(parsed.waitingForMaintainer?.snoozed?.map(({ key, needs }) => [key, needs])).toEqual([
+    ["P-6", "decision"],
+    ["P-7", "parked"],
+  ]);
+  expect(parsed.warnings).toEqual([]);
 });
 
 test("an empty snoozed list differs from a missing one", () => {

@@ -23,6 +23,7 @@ import {
   taskWord,
   todoSummary,
   type WaitingEntry,
+  type WaitingGroupKey,
   type WaitingList,
 } from "./todo";
 import {
@@ -276,6 +277,25 @@ export function ListGap({ list }: { list: WaitingList }) {
   );
 }
 
+function OnHoldCard({
+  items,
+  now,
+  controls,
+}: {
+  items: ListedItem[];
+  now: number;
+  controls: WaitingControls | null;
+}) {
+  if (items.length === 0) return null;
+  return (
+    <Card title="On hold" icon="pause" domain="tasks" count={items.length}>
+      <Disclosure summary="Parked for now">
+        <RowList>{listItems(items, now, controls)}</RowList>
+      </Disclosure>
+    </Card>
+  );
+}
+
 function GroupList({
   items,
   complete,
@@ -293,23 +313,7 @@ function GroupList({
     ) : (
       <EmptyState tick={false}>None found in what could be read</EmptyState>
     );
-  const open = items.filter(({ onHold }) => !onHold);
-  const held = items.filter(({ onHold }) => onHold);
-  return (
-    <>
-      {open.length === 0 ? <EmptyState>Nothing to decide now</EmptyState> : null}
-      <RowList>
-        {listItems(open, now, controls)}
-        {held.length > 0 ? (
-          <Row
-            icon="pause"
-            title={`On hold (${held.length})`}
-            details={<RowList>{listItems(held, now, controls)}</RowList>}
-          />
-        ) : null}
-      </RowList>
-    </>
-  );
+  return <RowList>{listItems(items, now, controls)}</RowList>;
 }
 
 const taskItems = (items: TodoTask[], now: number) =>
@@ -363,10 +367,10 @@ function WaitingStat({ total, unknownHint }: { total: Tally; unknownHint: string
   );
 }
 
-const GROUP_LOOKS: Partial<Record<string, readonly [IconName, Domain]>> = {
-  "Pull requests": ["pull", "prs"],
-  Tasks: ["task", "tasks"],
-  "Blocked on you": ["wait", "clock"],
+const GROUP_LOOKS: Record<WaitingGroupKey, readonly [IconName, Domain]> = {
+  prs: ["pull", "prs"],
+  decisions: ["hand", "tasks"],
+  actions: ["task", "tasks"],
 };
 
 function ListView({
@@ -395,11 +399,11 @@ function ListView({
         stats={
           <>
             <WaitingStat total={list.total} unknownHint="Sources unreadable" />
-            {groups.map(({ title, tally }) => (
+            {groups.map(({ key, title, tally }) => (
               <Stat
-                key={title}
-                icon={GROUP_LOOKS[title]?.[0] ?? "unknown"}
-                domain={GROUP_LOOKS[title]?.[1]}
+                key={key}
+                icon={GROUP_LOOKS[key][0]}
+                domain={GROUP_LOOKS[key][1]}
                 value={knownText(tally)}
                 label={title}
               />
@@ -416,10 +420,10 @@ function ListView({
       <CardGrid>
         {groups.map((group) => (
           <Card
-            key={group.title}
+            key={group.key}
             title={group.title}
-            icon={GROUP_LOOKS[group.title]?.[0] ?? "unknown"}
-            domain={GROUP_LOOKS[group.title]?.[1] ?? "tasks"}
+            icon={GROUP_LOOKS[group.key][0]}
+            domain={GROUP_LOOKS[group.key][1]}
             count={knownText(group.tally)}
           >
             <GroupList
@@ -430,6 +434,7 @@ function ListView({
             />
           </Card>
         ))}
+        <OnHoldCard items={list.onHold} now={now} controls={controls} />
         <SnoozedCard items={list.snoozed ?? []} now={now} controls={controls} />
       </CardGrid>
     </>

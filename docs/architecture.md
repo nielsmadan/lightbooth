@@ -239,12 +239,12 @@ The Todo view (`#todo`) lists what waits for the maintainer. When `slimemold wor
 ```
 waiting_for_maintainer: {
   complete: boolean, problems: string[],
-  items: [{ kind, key, title, url, owner, since, reason }],  // oldest first
-  snoozed?: [{ ...item, until }]                             // put off, not in items
+  items: [{ kind, key, title, url, owner, since, reason, needs }],  // oldest first
+  snoozed?: [{ ...item, until }]                                    // put off, not in items
 }
 ```
 
-`kind` is `pull`, `task` or `wait`; Todo groups by it and puts any other value under "Other". `since` is an ISO time, shown as "waiting 3 d", with no age when it is null. A `url` becomes a link only when it starts with `https://`, and a `proposals/` path in `url` or `reason` gets a copy button. The items carry no phase, so a `task` item is folded under "On hold" when every task with its key in the same document is blocked. `complete: false` makes every count a lower bound and folds `problems` into a note. A malformed item is skipped with a warning and also makes the list incomplete. A malformed list is ignored with a warning, and the view falls back as for an older Slime Mold.
+Each item carries `needs`: `"decision"`, `"action"`, `"parked"` or `null` (an older Slime Mold that omits `needs` is treated as `null`). `kind: "pull"` always goes to **PRs**, whatever `needs` says. Everything else — including an unknown `kind` — goes by `needs`: `"decision"` to **Decisions**, `"parked"` to one folded **On hold** group after the active groups, and `"action"`, `null`, omitted or an unknown value to **Actions**; no item is dropped. When `needs` is set, only `"parked"` is on hold (a blocked task marked `"decision"` or `"action"` stays active); when `needs` is `null` or omitted, a `task` whose tasks in the same document are all blocked is folded under **On hold**. On-hold items are excluded from the three group counts, the Todo total, the badge, Home's number and Status's waiting total, and named apart in the summary. When no item in `items` or `snoozed` carries a non-null `needs`, the **Decisions** group and its count are omitted. `since` is an ISO time, shown as "waiting 3 d", with no age when it is null. A `url` becomes a link only when it starts with `https://`, and a `proposals/` path in `url` or `reason` gets a copy button. `complete: false` makes every count a lower bound and folds `problems` into a note. A malformed item is skipped with a warning and also makes the list incomplete. A malformed list is ignored with a warning, and the view falls back as for an older Slime Mold.
 
 `snoozed` holds the items that are put off. They do not count in Todo, its badge, Home or Status, and appear in the closed Snoozed group at the end of Todo with the time they come back. On Status a snoozed task keeps its row with a "Snoozed" pill. The PRs view shows the review state of every pull request, so a snoozed one still says there whom it waits for. A Slime Mold without the feature omits it, and then no row has a button. A malformed entry is skipped with a warning and makes the list incomplete.
 

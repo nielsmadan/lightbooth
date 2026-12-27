@@ -14,6 +14,7 @@ export const ENUM_KEYS = new Set([
   "outcome",
   "outcome_class",
   "decision",
+  "needs",
   "job",
   "issues",
 ]);
@@ -172,6 +173,7 @@ export const KNOWN_KEYS = new Set([
   "outcome",
   "outcome_class",
   "decision",
+  "needs",
   "job",
   "duration_ms",
   "next_before",

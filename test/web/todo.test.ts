@@ -3,7 +3,11 @@ import type { Pull, PullsSnapshot, WorkSnapshot } from "../../src/shared/api";
 import { fixtureClient } from "../../src/web/stories/fixtures";
 import {
   badgeText,
+  listGroups,
+  listSummary,
+  listTally,
   pullWord,
+  selectList,
   selectTodo,
   tallyText,
   taskLink,
@@ -11,6 +15,7 @@ import {
   todoPulls,
   todoSummary,
   todoTasks,
+  type WaitingEntry,
   type WorkTask,
 } from "../../src/web/todo";
 
@@ -170,9 +175,9 @@ describe("totals", () => {
   });
 
   test.each([
-    [3, true, 5, true, 1, "3 pull requests and 5 decisions wait for you, 1 on hold."],
+    [3, true, 5, true, 1, "3 pull requests and 5 tasks wait for you, 1 on hold."],
     [1, true, 0, true, 0, "1 pull request waits for you."],
-    [0, true, 1, true, 0, "1 decision waits for you."],
+    [0, true, 1, true, 0, "1 task waits for you."],
     [0, true, 0, true, 0, "Nothing waits for you."],
     [0, false, 0, true, 0, "Some sources can't be read."],
     [2, true, 0, false, 0, "2 pull requests wait for you. Some sources can't be read."],
@@ -219,4 +224,149 @@ test.each([
   ["https://", { kind: "text", value: "https://" }],
 ])("link %s is %o", (link, expected) => {
   expect(taskLink(link)).toEqual(expected);
+});
+
+describe("selectList grouping and counts", () => {
+  const entry = (
+    overrides: Partial<WaitingEntry> & Pick<WaitingEntry, "kind" | "key">,
+  ): WaitingEntry => ({
+    title: overrides.key,
+    url: null,
+    owner: "alpha",
+    since: null,
+    reason: null,
+    needs: null,
+    ...overrides,
+  });
+
+  async function listWith(
+    items: WaitingEntry[],
+    {
+      blockedKeys = [],
+      snoozed = null,
+      complete = true,
+    }: {
+      blockedKeys?: string[];
+      snoozed?: (WaitingEntry & { until: string })[] | null;
+      complete?: boolean;
+    } = {},
+  ) {
+    const work = await workWith({
+      owned: blockedKeys.map((key) => ({ key, phase: "blocked" })),
+    });
+    const list = selectList({
+      serverTime: time,
+      work: ok({
+        ...work,
+        waitingForMaintainer: { complete, problems: [], items, snoozed },
+      }),
+    });
+    if (!list) throw new Error("expected waiting list");
+    return list;
+  }
+
+  test.each([
+    ["pull", null, false, "prs", false],
+    ["pull", "decision", false, "prs", false],
+    ["pull", "action", false, "prs", false],
+    ["pull", "parked", false, "prs", false],
+    ["pull", "unknown-mark", false, "prs", false],
+    ["task", "decision", false, "decisions", false],
+    ["task", "decision", true, "decisions", false],
+    ["task", "action", false, "actions", false],
+    ["task", "action", true, "actions", false],
+    ["task", "parked", false, null, true],
+    ["task", "parked", true, null, true],
+    ["task", null, false, "actions", false],
+    ["task", null, true, null, true],
+    ["task", "unknown-mark", false, "actions", false],
+    ["task", "unknown-mark", true, "actions", false],
+    ["wait", "decision", true, "decisions", false],
+    ["wait", "action", true, "actions", false],
+    ["wait", "parked", false, null, true],
+    ["wait", null, true, "actions", false],
+    ["wait", "unknown-mark", true, "actions", false],
+    ["example-kind", "decision", false, "decisions", false],
+    ["example-kind", "parked", false, null, true],
+    ["example-kind", "action", false, "actions", false],
+    ["example-kind", null, true, "actions", false],
+    ["example-kind", "unknown-mark", false, "actions", false],
+  ] as const)(
+    "kind=%s needs=%j blocked=%s -> group=%s onHold=%s",
+    async (kind, needs, isBlocked, expectedGroup, expectedOnHold) => {
+      const list = await listWith([entry({ kind, key: "EX-1", needs })], {
+        blockedKeys: isBlocked ? ["EX-1"] : [],
+      });
+      expect(list.items).toHaveLength(1);
+      expect(list.items[0]?.group).toBe(expectedGroup);
+      expect(list.items[0]?.onHold).toBe(expectedOnHold);
+      expect(list.total.count).toBe(expectedOnHold ? 0 : 1);
+      expect(list.onHold).toHaveLength(expectedOnHold ? 1 : 0);
+    },
+  );
+
+  test("omits Decisions when no item or snoozed entry has a mark", async () => {
+    const list = await listWith(
+      [
+        entry({ kind: "pull", key: "example-org/example-repo#1", needs: null }),
+        entry({ kind: "task", key: "EX-1", needs: null }),
+        entry({ kind: "task", key: "EX-2", needs: null }),
+      ],
+      { blockedKeys: ["EX-2"] },
+    );
+    expect(list.hasMarks).toBe(false);
+    expect(listGroups(list).map(({ title, tally }) => [title, tally.count])).toEqual([
+      ["PRs", 1],
+      ["Actions", 1],
+    ]);
+    expect(list.total).toEqual({ count: 2, complete: true });
+    expect(list.onHold.map(({ item }) => item.key)).toEqual(["EX-2"]);
+  });
+
+  test("keeps empty Decisions when marks are present anywhere in the list or snoozed", async () => {
+    const fromAction = await listWith([
+      entry({ kind: "pull", key: "example-org/example-repo#1", needs: null }),
+      entry({ kind: "task", key: "EX-1", needs: "action" }),
+    ]);
+    expect(fromAction.hasMarks).toBe(true);
+    expect(listGroups(fromAction).map(({ title, tally }) => [title, tally.count])).toEqual([
+      ["PRs", 1],
+      ["Decisions", 0],
+      ["Actions", 1],
+    ]);
+
+    const fromSnoozed = await listWith(
+      [entry({ kind: "pull", key: "example-org/example-repo#1", needs: null })],
+      {
+        snoozed: [
+          {
+            ...entry({ kind: "task", key: "EX-9", needs: "decision" }),
+            until: "2026-01-02T09:00:00Z",
+          },
+        ],
+      },
+    );
+    expect(fromSnoozed.hasMarks).toBe(true);
+    expect(listGroups(fromSnoozed).map(({ title }) => title)).toEqual([
+      "PRs",
+      "Decisions",
+      "Actions",
+    ]);
+    expect(listTally(fromSnoozed, "prs")).toEqual({ count: 1, complete: true });
+  });
+
+  test("summarises parked-only and incomplete lists accurately", async () => {
+    const parkedOnly = await listWith([
+      entry({ kind: "task", key: "EX-1", needs: "parked" }),
+      entry({ kind: "wait", key: "EX-2", needs: "parked" }),
+    ]);
+    expect(parkedOnly.total).toEqual({ count: 0, complete: true });
+    expect(listSummary(parkedOnly)).toBe("Nothing waits for you, 2 on hold.");
+
+    const incompleteParkedOnly = await listWith(
+      [entry({ kind: "task", key: "EX-1", needs: "parked" })],
+      { complete: false },
+    );
+    expect(listSummary(incompleteParkedOnly)).toBe("1 on hold. Part of the list can't be read.");
+  });
 });
