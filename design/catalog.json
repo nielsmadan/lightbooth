@@ -82,6 +82,8 @@
         "views-home--limits-unknown",
         "views-home--limits-no-data",
         "views-home--limits-off",
+        "views-home--pace-states",
+        "views-home--pace-work-failed",
         "views-home--long-content",
         "views-home--single-list",
         "views-home--single-list-partial",
@@ -205,7 +207,10 @@
         "views-usage--limits-unknown",
         "views-usage--limits-no-data",
         "views-usage--limits-source-error",
-        "views-usage--limits-off"
+        "views-usage--limits-off",
+        "views-usage--pace-states",
+        "views-usage--pace-work-failed",
+        "views-usage--phone"
       ],
       "gaps": ["All quota combinations"]
     },

@@ -68,6 +68,7 @@ const work = (
     staleAfterDays: 5,
     waitingForMaintainer: null,
     projects: null,
+    subscriptions: null,
     sources: { tasks: { status, readAt: epoch } },
     owners: blocked.owners.map((value, index) => ({
       name: `example-${index}`,

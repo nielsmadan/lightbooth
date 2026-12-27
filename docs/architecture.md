@@ -16,25 +16,25 @@ Lightbooth is one Node process that answers a few JSON routes under `/api` and s
 
 Data comes only from the `--json` output of the fleet's CLIs. Lightbooth never opens a SQLite file or a private state file, and it runs only the commands in this table and the two of [Controls](#controls):
 
-| Command                                                        | Feeds                                                                                         |
-| -------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
-| `bellhop agents --json`                                        | stewards: name, harness, configured, binding state, cause, detail, session id                 |
-| `bellhop sessions --json`                                      | session phase and title as a fallback, `reachable`, `pending`                                 |
-| `hooklinesinker sessions --json`                               | session detail: event, model, effort, turns, subagents, repo, branch, start time              |
-| `hooklinesinker doctor --json`                                 | health checks (exit codes 0 and 1 both carry a result)                                        |
-| `callboard admin conversations --json`                         | group lookup, member list, DM list for wake-ups                                               |
-| `callboard admin history ID --limit 30 --json --messages-only` | group messages; newest clock message in a DM                                                  |
-| `rl usage limits --json`                                       | subscription allowances per account, from saved reports (offline)                             |
-| `slimemold work --json`                                        | open work, source status, owner summaries and what waits for the maintainer                   |
-| `slimemold pulls --json`                                       | pull request snapshot and repository read status                                              |
-| `slimemold usage report --json`                                | saved daily token report: rows per day, agent, project, harness and model, and coverage       |
-| `slimemold standards --json`                                   | standards matrix: standards, projects, per-standard results, staleness threshold and problems |
-| `slimemold health --json`                                      | clock jobs: health, last run and success, errors, missed and unobserved slots                 |
-| `slimemold selfcheck --json`                                   | self-check results (exit codes 0 and 1 both carry a result, as for health)                    |
-| `slimemold policy start-check --json`                          | the start decision: exit 0 allowed, 75 paused, 69 unavailable                                 |
-| `slimemold status --json --limit 50`                           | agents with their last trigger, and the recent triggers                                       |
-| `slimemold log --json --limit 200 [--before=CURSOR]`           | log pages, newest first, with the cursor of the next older page                               |
-| `slimemold trace --json -- ID`                                 | one trigger's actions, oldest first, and its linked session and message ids                   |
+| Command                                                        | Feeds                                                                                                 |
+| -------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| `bellhop agents --json`                                        | stewards: name, harness, configured, binding state, cause, detail, session id                         |
+| `bellhop sessions --json`                                      | session phase and title as a fallback, `reachable`, `pending`                                         |
+| `hooklinesinker sessions --json`                               | session detail: event, model, effort, turns, subagents, repo, branch, start time                      |
+| `hooklinesinker doctor --json`                                 | health checks (exit codes 0 and 1 both carry a result)                                                |
+| `callboard admin conversations --json`                         | group lookup, member list, DM list for wake-ups                                                       |
+| `callboard admin history ID --limit 30 --json --messages-only` | group messages; newest clock message in a DM                                                          |
+| `rl usage limits --json`                                       | subscription allowances per account, from saved reports (offline)                                     |
+| `slimemold work --json`                                        | open work, source status, owner summaries, subscription weekly pace and what waits for the maintainer |
+| `slimemold pulls --json`                                       | pull request snapshot and repository read status                                                      |
+| `slimemold usage report --json`                                | saved daily token report: rows per day, agent, project, harness and model, and coverage               |
+| `slimemold standards --json`                                   | standards matrix: standards, projects, per-standard results, staleness threshold and problems         |
+| `slimemold health --json`                                      | clock jobs: health, last run and success, errors, missed and unobserved slots                         |
+| `slimemold selfcheck --json`                                   | self-check results (exit codes 0 and 1 both carry a result, as for health)                            |
+| `slimemold policy start-check --json`                          | the start decision: exit 0 allowed, 75 paused, 69 unavailable                                         |
+| `slimemold status --json --limit 50`                           | agents with their last trigger, and the recent triggers                                               |
+| `slimemold log --json --limit 200 [--before=CURSOR]`           | log pages, newest first, with the cursor of the next older page                                       |
+| `slimemold trace --json -- ID`                                 | one trigger's actions, oldest first, and its linked session and message ids                           |
 
 An envelope is refused as a source error unless its `schema_version` (bellhop, callboard, slimemold), `version` (rl usage limits) or `protocol` (hooklinesinker) is 1; for slimemold the error reads `unsupported schema_version N`. A hooklinesinker session record whose own `protocol` is not 1 is skipped. Records that fail validation are skipped and counted in a warning, except in the usage report: there one invalid row refuses the report, because skipping it would make the totals too low without saying so; CLI `warnings` and hooklinesinker `problems` are carried into the part's `warnings`. A hooklinesinker (hls) `sessions` result that is empty while `problems` is non-empty is an error.
 
@@ -117,6 +117,7 @@ Join rules, in `src/server/model.ts` (which histories to read is decided in `par
 - **Clock wakes**: for every two-member DM between `clock_handle` and a known steward, if the last message was sent by the clock handle it is the wake-up (from the conversation's `last` preview); otherwise the history is read and the newest clock message is used. Wakes are sorted newest first.
 - **Usage report** is passed through without the cost fields; its `warnings` codes become `notes`, which the browser puts into words (`src/web/TokenReport.tsx`). The browser does the sums (`src/web/usageReport.ts`), so changing the period needs no request. A period is counted in calendar days back from the newest saved day; a day that is not in `days` shows as "no report", and a day without rows whose coverage is incomplete as "no figures". Only `ok` and `stale` reports show numbers. `excluded_sessions` is a count per day and a session can be left out on several days, so a longer period shows the largest daily count, not a sum.
 - **Subscription limits** are passed through per account: `account.label`, `provider`, `status`, `stale`, `fetched_at` and the windows. Account ids and result diagnostics are not sent to the browser. A top-level `diagnostic` makes the part an error naming only its code. The browser decides what is expired (`resets_at` in the past), sorts Home's rows and colours by used share (`src/web/limitRows.ts`).
+- **Subscription weekly pace** comes from the optional top-level `subscriptions` array in `slimemold work --json` (`subscription`, `level`, `known`, `used`, `room`, `resets_at`, `fetched_at`, `full_until`, `pinned_until`). It is shown as its own "Weekly pace" subsection in Home's Subscriptions card and Usage's Subscription limits card without guessing a name match against `rl usage limits`. Room is shown in words (`N pts under share` for positive room, `N pts over share` for negative, `on share` for zero after rounding). `full_until` and `pinned_until` chips appear only while their timestamp is in the future; `pinned_until` names the pinned level even when `known` is `false`. It stays independent of `[limits]`: pace still renders when limits are off or failed, and limits still render when `/api/work` fails. An older Slime Mold that omits `subscriptions` shows nothing for it; an unreadable record is skipped with a warning. `known: false` always renders as Unknown, and unknown `level` values render as plain text with neutral styling.
 
 ## Caching and failure isolation
 

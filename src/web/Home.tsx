@@ -23,7 +23,7 @@ import {
   type SessionCounts,
   sessionCounts,
 } from "./homeData";
-import { LimitsSummary } from "./Limits";
+import { LimitsSummary, WeeklyPace } from "./Limits";
 import { Part } from "./Part";
 import { PhasePill, passRail, phaseRail } from "./pills";
 import { SessionName } from "./SessionName";
@@ -559,6 +559,7 @@ export function HomeView({
             <Polled poll={limits} path="/api/limits" localNow={localNow}>
               {(data) => <LimitsSummary limits={data} now={nowOf(limits, localNow)} />}
             </Polled>
+            <WeeklyPace work={work.data} now={nowOf(work, localNow)} />
           </Card>
           <PullsCard
             poll={pulls}

@@ -30,3 +30,14 @@ export const LimitsUnknown: Story = { args: { state: "populated", limits: "unkno
 export const LimitsNoData: Story = { args: { state: "populated", limits: "no-data" } };
 export const LimitsSourceError: Story = { args: { state: "populated", limits: "source-error" } };
 export const LimitsOff: Story = { args: { state: "populated", limits: "off" } };
+export const PaceStates: Story = { args: { state: "populated", pace: "edge" } };
+export const PaceWorkFailed: Story = { args: { state: "populated", pace: "source-error" } };
+export const Phone: Story = {
+  args: { state: "populated" },
+  parameters: {
+    viewport: {
+      options: { phone: { name: "Phone 390", styles: { width: "390px", height: "844px" } } },
+    },
+  },
+  globals: { viewport: { value: "phone" } },
+};

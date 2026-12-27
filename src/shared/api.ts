@@ -379,6 +379,8 @@ export interface PullsResponse {
   pulls: Sourced<PullsSnapshot>;
 }
 
+export type PaceLevel = "ok" | "slow" | "stop";
+export type SubscriptionPace = NonNullable<WorkSnapshot["subscriptions"]>[number];
 export type WorkSnapshot = Omit<import("../server/sources/slimemold").SmWork, "warnings">;
 export interface WorkResponse {
   serverTime: string;
