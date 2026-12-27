@@ -18,7 +18,7 @@ Web view of a Slime Mold fleet: a Hono server on Node 24 that reads the fleet CL
 
 ## Layout
 
-- `src/server/`: config, CLI runner (`run.ts`), caches, per-CLI parsers in `sources/`, joins in `model.ts`, read routes in `app.ts`, the three write routes and their request checks in `controls.ts`.
+- `src/server/`: config, CLI runner (`run.ts`), caches, per-CLI parsers in `sources/`, joins in `model.ts`, read routes in `app.ts`, the four write routes and their request checks in `controls.ts`.
 - `src/web/`: the React UI. `src/shared/api.ts` holds the response types both sides check against and the names of the page token.
 - `test/server/`, `test/web/`: Vitest suites. `test/fixtures/`: scrubbed real CLI output; `hand-*` files are written by hand.
 - `scripts/`: `build.mjs` (esbuild + Vite + pack), `check-dist.sh`, `scrub-fixture.mjs`, and the curtains policy `release.json`.
@@ -28,7 +28,7 @@ Web view of a Slime Mold fleet: a Hono server on Node 24 that reads the fleet CL
 ## Gotchas
 
 - The repository is public. Fixtures, docs and examples use only the placeholder names (`alpha`, `example-*`, `you@example.com`, `crew`, ...). Capture new fixtures outside the repo and pass them through `scripts/scrub-fixture.mjs`; `test/fixtures.guard.test.ts` fails on any other string.
-- Lightbooth may put an item off, show it again or answer an item marked for confirmation. Slime Mold records the answer and closes the task or hands it back and notifies the agent. Its only write commands are the three in `docs/architecture.md`; never add another without the maintainer's decision, and update that table when a command changes.
+- Lightbooth may put an item off, show it again, answer an item marked for confirmation or refresh the waiting list. Slime Mold records the answer and closes the task or hands it back and notifies the agent. Its only write commands are the four in `docs/architecture.md`; never add another without the maintainer's decision, and update that table when a command changes.
 - Every source is optional for the parts that do not require it: a failing CLI must only turn its own parts into errors. Keep new sources inside the shared runner and cache.
 - `scripts/check-dist.sh` treats the working directory as the project root, so the release job can run the workflow checkout's recipe against the tagged `release-source` tree.
 - Dependencies are pinned to exact versions.

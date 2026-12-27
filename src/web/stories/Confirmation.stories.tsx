@@ -42,7 +42,6 @@ function Example({
   const [text, change] = useState(state && state.kind !== "done" ? "The list stays open." : "");
   const controls: WaitingControls | null = enabled
     ? {
-        announcement: "",
         canSnooze: true,
         notices: new Map(),
         dismiss: () => {},

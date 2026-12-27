@@ -137,6 +137,7 @@ describe("pull_state from parsed work to rendered rows", () => {
         })}
         localNow={NOW}
         controls={null}
+        refresh={null}
       />,
     );
 

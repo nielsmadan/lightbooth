@@ -18,6 +18,7 @@ import {
   type WaitingActionName,
   type WaitingAnswer,
   type WaitingOutcome,
+  type WaitingRefreshAnswer,
   type WorkResponse,
 } from "../shared/api";
 
@@ -43,6 +44,7 @@ export class ApiError extends Error {
 export interface WaitingClient
   extends Record<WaitingActionName, (key: string) => Promise<WaitingAnswer>> {
   answer(key: string, outcome: WaitingOutcome, text: string): Promise<ConfirmationResult>;
+  refresh(): Promise<WaitingRefreshAnswer>;
 }
 
 export interface Client {
@@ -104,6 +106,12 @@ export function createClient(
       body: JSON.stringify(body),
       signal: AbortSignal.timeout(action === "answer" ? ANSWER_TIMEOUT_MS : CHANGE_TIMEOUT_MS),
     });
+  const refresh = (token: string) =>
+    send<WaitingRefreshAnswer>("/api/waiting/refresh", {
+      method: "POST",
+      headers: { [PAGE_TOKEN_HEADER]: token },
+      signal: AbortSignal.timeout(CHANGE_TIMEOUT_MS),
+    });
   return {
     waiting:
       pageToken === null
@@ -112,6 +120,7 @@ export function createClient(
             snooze: (key) => change("snooze", { key }, pageToken),
             unsnooze: (key) => change("unsnooze", { key }, pageToken),
             answer: (key, outcome, text) => change("answer", { key, outcome, text }, pageToken),
+            refresh: () => refresh(pageToken),
           },
     work: (signal) => get("/api/work", signal),
     pulls: (signal) => get("/api/pulls", signal),

@@ -1,6 +1,6 @@
 # Architecture
 
-Lightbooth is one Node process that answers a few JSON routes under `/api` and serves a static React page. It holds no state of its own: every value is read from a fleet CLI, cached for seconds or minutes, and joined in memory. The optional [controls](#controls) let you put an item off, show it again or answer a request for confirmation. Slime Mold records the answer, closes the task on Confirm and hands it back and notifies the agent on Error.
+Lightbooth is one Node process that answers a few JSON routes under `/api` and serves a static React page. It holds no state of its own: every value is read from a fleet CLI, cached for seconds or minutes, and joined in memory. The optional [controls](#controls) let you put an item off, show it again, answer a request for confirmation or refresh the waiting list. Slime Mold records the answer, closes the task on Confirm and hands it back and notifies the agent on Error.
 
 ## Stack
 
@@ -14,7 +14,7 @@ Lightbooth is one Node process that answers a few JSON routes under `/api` and s
 
 ## Data sources
 
-Data comes only from the `--json` output of the fleet's CLIs. Lightbooth never opens a SQLite file or a private state file, and it runs only the commands in this table and the three of [Controls](#controls):
+Data comes only from the `--json` output of the fleet's CLIs. Lightbooth never opens a SQLite file or a private state file, and it runs only the commands in this table and the four of [Controls](#controls):
 
 | Command                                                        | Feeds                                                                                                 |
 | -------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
@@ -47,7 +47,7 @@ A failed command's message is the JSON error's `error.message` if stdout parses 
 
 ### Side effects of reading
 
-`bellhop agents` and `bellhop sessions` do bellhop's own housekeeping on every call by any caller: they may start its delivery drainer when work is due, and `agents` may persist refreshed bindings. This is accepted for now. Lightbooth limits how often it happens (fleet TTL 15 s, nothing runs while no browser polls) and a side-effect-free read mode has been requested from bellhop. Only the three commands in [Controls](#controls) request changes to fleet state.
+`bellhop agents` and `bellhop sessions` do bellhop's own housekeeping on every call by any caller: they may start its delivery drainer when work is due, and `agents` may persist refreshed bindings. This is accepted for now. Lightbooth limits how often it happens (fleet TTL 15 s, nothing runs while no browser polls) and a side-effect-free read mode has been requested from bellhop. Only the four commands in [Controls](#controls) request changes to fleet state.
 
 ## Server modules
 
@@ -57,7 +57,7 @@ A failed command's message is the JSON error's `error.message` if stdout parses 
 | `app.ts`                         | `createApp`: wires the middleware, the routes, static files and the error handlers       |
 | `auth.ts`                        | the access checks of both auth modes as middleware                                       |
 | `static.ts`                      | serving the built UI from the web root; a path or symlink that leads outside it is 404   |
-| `controls.ts`, `morning.ts`      | the three write routes with their request checks, and the time an item comes back        |
+| `controls.ts`, `morning.ts`      | the four write routes with their request checks, and the time an item comes back         |
 | `feeds.ts`                       | `createFeeds`: one cache per command, the keyed caches, known triggers                   |
 | `routes.ts`                      | one function per route: read the feeds it needs and assemble the response                |
 | `parts.ts`                       | one builder per response part, from fetched feeds; group and clock take a history getter |
@@ -147,17 +147,18 @@ When `[usage] enabled` is false, `/api/usage` answers `{ off: true }` without ru
 - **One load at a time** per cache: concurrent requests share the same child process.
 - **History versioned on `last.seq`.** The conversation list is cheap and refreshed often; the history of a conversation is re-read when its newest sequence number changes, or after the TTL. A new `last.seq` makes the request wait for the reload without the 2 s limit, but the cache keeps the last good history: if that reload fails, the old messages are served marked `stale`. If `last.seq` changes while a load for the old one is still running, the reload for the new one starts when that load ends, and the request waits for the new one; the old load's result, or its failure, never counts as current. A conversation that leaves the list drops its cached history. Both caches live in `src/server/cache.ts` (`refreshingCache` and `versionedCache`), so stale-on-error is implemented once.
 - **Isolation.** A route fetches its sources in parallel and builds each part separately, so one failing CLI turns only the parts that require it into errors. Each source has its own runner pool (see [Process limits](#process-limits)), so a CLI that hangs while holding all of its slots delays only its own commands, which then fail with a "waiting for a runner slot" timeout.
-- **Logging.** One stderr line per event: listening, each source's ok-to-failed and failed-to-ok transition (command, exit code, message), a `found` or `missing` preflight line per configured command, a `request failed` line for each 500, and one line per [control](#controls) command with its key and outcome. There is no request log.
+- **Logging.** One stderr line per event: listening, each source's ok-to-failed and failed-to-ok transition (command, exit code, message), a `found` or `missing` preflight line per configured command, a `request failed` line for each 500, and one line per [control](#controls) command with its key, if it takes one, and outcome. There is no request log.
 
 ## Controls
 
-`[controls] enabled` (default false) adds the three write routes. While it is off they do not exist (404), the page carries no token and shows no button, and `slimemold waiting` is never run.
+`[controls] enabled` (default false) adds the four write routes. While it is off they do not exist (404), the page carries no token and shows no button, and `slimemold waiting` is never run.
 
 | Route                        | Body                   | Command                                                                     |
 | ---------------------------- | ---------------------- | --------------------------------------------------------------------------- |
 | `POST /api/waiting/snooze`   | `{key}`                | `slimemold waiting snooze KEY --until TIME`                                 |
 | `POST /api/waiting/unsnooze` | `{key}`                | `slimemold waiting unsnooze KEY`                                            |
 | `POST /api/waiting/answer`   | `{key, outcome, text}` | `slimemold waiting answer KEY --confirm --as-clock` or `--error --as-clock` |
+| `POST /api/waiting/refresh`  | empty                  | `slimemold waiting refresh`                                                 |
 
 **Request checks.** After the access check of the auth mode, which covers `Host`, a request is refused with 403 before anything is read or run unless:
 
@@ -173,11 +174,13 @@ The page with the token is sent with `no-store`, and with `frame-ancestors 'none
 
 The `waiting-answer` event reports `answered` on exit 0 and `refused` or `error` on exit 1. Lightbooth returns the outcome and any `notification` for recorded answers. On Error, `sent` means the agent was told, `no-recipient` leaves a notice on Todo until dismissed or the page is reloaded and the remaining known values mean delivery will follow. All three clear the note. A command error gives 502 with its `error` code and any `id`. The page keeps the note and allows a retry with either button and edited text.
 
+**Refresh** takes no key and does not check the list; a body that is not empty gives a 400. The `waiting-refresh` event reports `refreshed` on exit 0, with `complete: false` and `problems` when a source could not be read, and `pending`, `refused` or `error` on exit 1. Requests that arrive while one runs share its process and its result.
+
 **The time** is computed by the server (`morning.ts`): the next 09:00 in its own time zone that is at least one hour away, with the offset of that day. The hour makes a press shortly before 09:00 last past the next digest at 08:00.
 
-**The answer.** `answered`, `snoozed`, `unsnoozed`, `not-snoozed` and `refused` with its `reason` are 200s. On `answer`, exit code 2 (an older Slime Mold without the subcommand) is a 501 with its stderr text. An `error` document, another exit code, unreadable output or a timeout is a 502 with the text. After `snooze`, `unsnooze` or `answer`, whatever its outcome, the `slimemold work` cache is outdated, so the next read waits for a fresh list. `feeds.ts` keeps the three commands apart from the read feeds (`WaitingCommands`), and only `controls.ts` receives them.
+**The answer.** `answered`, `snoozed`, `unsnoozed`, `not-snoozed`, `refreshed`, and `pending` and `refused` with their `reason` are 200s. On `answer` and `refresh`, exit code 2 (an older Slime Mold without the subcommand) is a 501 with its stderr text. An `error` document, another exit code, unreadable output or a timeout is a 502 with the text. After every command, whatever its outcome, the `slimemold work` cache is outdated, so the next read waits for a fresh list. After `refresh`, so is the `slimemold pulls` cache. `feeds.ts` keeps the four commands apart from the read feeds (`WaitingCommands`), and only `controls.ts` receives them.
 
-**In the page,** a row press marks its row as busy, shows the answer there until 1.2 s after the latest answer and then reads `/api/work`. The row moves only when the list says so, so counts are never guessed. A failed press leaves its note on the row for as long as the item stays in the list it was pressed in. Rows are keyed by item, so when one leaves, the focus goes to the page and never to the button of the next item. For confirmation, the page keeps the draft by key in memory across polls, row changes and failed saves. Both buttons lock while the answer is pending. A recorded answer clears the draft. If a stale read still shows the item, the page keeps the buttons locked until a fresh list arrives. A 403 or a 404 means that the page is older than the running server, and it asks for a reload.
+**In the page,** a row press marks its row as busy, shows the answer there until 1.2 s after the latest answer and then reads `/api/work`. The row moves only when the list says so, so counts are never guessed. A failed press leaves its note on the row for as long as the item stays in the list it was pressed in. Rows are keyed by item, so when one leaves, the focus goes to the page and never to the button of the next item. For confirmation, the page keeps the draft by key in memory across polls, row changes and failed saves. Both buttons lock while the answer is pending. A recorded answer clears the draft. If a stale read still shows the item, the page keeps the buttons locked until a fresh list arrives. **Refresh** has its own state, so it never changes a busy row or a typed note. Its button is disabled while it runs and keeps its size. Whatever the outcome, the page then reads `/api/work` and `/api/pulls`. An incomplete, pending, refused or failed refresh leaves a note under the header for 60 seconds, with raw text folded away. A 403 or a 404 means that the page is older than the running server, and it asks for a reload.
 
 ## Environment of `rl`
 

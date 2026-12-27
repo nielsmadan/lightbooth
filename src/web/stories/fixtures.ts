@@ -512,6 +512,16 @@ function waitingClient(state: State, work: WorkSnapshot): WaitingClient {
         list.items = [...list.items, item];
         return { status: "unsnoozed" };
       }),
+    refresh: async () => {
+      if (state === "todo-list-fault") throw new ApiError(502, "Example refresh failed");
+      if (state === "todo-list-refused") return { status: "refused", reason: "not-configured" };
+      return {
+        status: "refreshed",
+        refreshedAt: time,
+        complete: state !== "todo-list-partial",
+        problems: state === "todo-list-partial" ? ["Example search failed: review requests"] : [],
+      };
+    },
   };
 }
 

@@ -134,7 +134,13 @@
         "components-not-now--button",
         "components-not-now--snoozed-group",
         "components-not-now--refused",
-        "components-not-now--fault"
+        "components-not-now--fault",
+        "components-refresh--idle",
+        "components-refresh--working",
+        "components-refresh--refreshed",
+        "components-refresh--incomplete",
+        "components-refresh--pending",
+        "components-refresh--failed"
       ],
       "gaps": ["Copying a proposal path", "A poll that fails after or beside a good one"]
     },

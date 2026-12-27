@@ -8,6 +8,7 @@ import {
   type UsageReport,
   type WaitingAnswer,
   type WaitingOutcome,
+  type WaitingRefreshAnswer,
 } from "../../shared/api";
 import { camelKeys, orNull } from "../schema";
 import { cliWarnings, type Invocation, parseEnvelope, parseRecords } from "./common";
@@ -787,6 +788,26 @@ const unsnoozeAnswer = z.discriminatedUnion("status", [
   z.object({ status: z.literal("not-snoozed") }),
   refusedAnswer,
 ]);
+const refreshAnswer = z
+  .discriminatedUnion("status", [
+    z.object({
+      status: z.literal("refreshed"),
+      refreshed_at: orNull(z.union([z.string(), z.number()])),
+      complete: z.boolean(),
+      problems: orNull(z.array(z.string())),
+    }),
+    z.object({ status: z.literal("pending"), reason: z.string() }),
+    refusedAnswer,
+  ])
+  .transform((answer): WaitingRefreshAnswer => {
+    if (answer.status !== "refreshed") return answer;
+    return {
+      status: "refreshed",
+      refreshedAt: answer.refreshed_at,
+      complete: answer.complete,
+      problems: answer.problems ?? [],
+    };
+  });
 const waitingFault = z.object({ status: z.literal("error"), error: z.string() });
 
 export interface SmWaitingAnswer<T = WaitingAnswer> {
@@ -848,6 +869,11 @@ export function snooze(key: string, until: string): Invocation<SmWaitingAnswer> 
 export function unsnooze(key: string): Invocation<SmWaitingAnswer> {
   return waitingCommand(["unsnooze", key], unsnoozeAnswer);
 }
+
+export const refreshWaiting: Invocation<SmWaitingAnswer<WaitingRefreshAnswer>> = waitingCommand(
+  ["refresh"],
+  refreshAnswer,
+);
 
 const standardDefSchema = z.object({
   id: z.string(),
