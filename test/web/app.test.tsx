@@ -200,3 +200,25 @@ describe("App poll intervals", () => {
     }
   });
 });
+
+test("opens a project at the top of its page and leaves the position alone on the way back", () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(() => new Promise(() => {})),
+  );
+  const scrollTo = vi.fn();
+  vi.stubGlobal("scrollTo", scrollTo);
+  window.history.replaceState(null, "", "/#projects");
+  render(<App />);
+  const go = (hash: string) =>
+    act(() => {
+      window.history.replaceState(null, "", `/${hash}`);
+      window.dispatchEvent(new HashChangeEvent("hashchange"));
+    });
+
+  go("#projects/alpha");
+  expect(scrollTo.mock.calls).toEqual([[0, 0]]);
+
+  go("#projects");
+  expect(scrollTo).toHaveBeenCalledTimes(1);
+});

@@ -76,7 +76,11 @@ const readRoute = () => ({
 function useRoute(): { view: View; project: string | null } {
   const [route, setRoute] = useState(readRoute);
   useEffect(() => {
-    const onHash = () => setRoute(readRoute());
+    const onHash = () => {
+      const next = readRoute();
+      setRoute(next);
+      if (next.project !== null) window.scrollTo(0, 0);
+    };
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
   }, []);
