@@ -8,6 +8,7 @@ import type {
   PullsResponse,
   RecentResponse,
   StewardView,
+  SubscriptionPace,
   UsageResponse,
   WaitingAnswer,
   WorkSnapshot,
@@ -370,6 +371,84 @@ function listSnapshots(state: State, snapshots: Snapshots): Snapshots {
 export type LimitsState =
   "ok" | "stale" | "expired" | "unknown" | "no-data" | "source-error" | "off";
 
+export type PaceState = "ok" | "edge" | "absent" | "source-error";
+
+const paceFor = (state: PaceState): SubscriptionPace[] | null => {
+  if (state === "absent" || state === "source-error") return null;
+  if (state === "edge") {
+    return [
+      {
+        subscription: "anthropic",
+        level: "slow",
+        known: false,
+        used: null,
+        room: null,
+        resetsAt: null,
+        fetchedAt: null,
+        fullUntil: null,
+        pinnedUntil: epoch + 4 * 3600,
+      },
+      {
+        subscription: "openai",
+        level: "slow",
+        known: true,
+        used: 62,
+        room: -4.2,
+        resetsAt: epoch + 36 * 3600,
+        fetchedAt: epoch - 300,
+        fullUntil: epoch + 2 * 3600,
+        pinnedUntil: epoch + 6 * 3600,
+      },
+      {
+        subscription: "google",
+        level: "burst",
+        known: true,
+        used: 18,
+        room: null,
+        resetsAt: epoch + 80 * 3600,
+        fetchedAt: epoch - 600,
+        fullUntil: null,
+        pinnedUntil: null,
+      },
+    ];
+  }
+  return [
+    {
+      subscription: "anthropic",
+      level: "ok",
+      known: true,
+      used: 24,
+      room: 14.2,
+      resetsAt: epoch + 80 * 3600,
+      fetchedAt: epoch - 300,
+      fullUntil: null,
+      pinnedUntil: null,
+    },
+    {
+      subscription: "openai",
+      level: "slow",
+      known: true,
+      used: 48,
+      room: 3.571428571428573,
+      resetsAt: epoch + 50 * 3600,
+      fetchedAt: epoch - 300,
+      fullUntil: null,
+      pinnedUntil: null,
+    },
+    {
+      subscription: "google",
+      level: "stop",
+      known: true,
+      used: 92,
+      room: -6.4,
+      resetsAt: epoch + 18 * 3600,
+      fetchedAt: epoch - 300,
+      fullUntil: epoch + 2 * 3600,
+      pinnedUntil: null,
+    },
+  ];
+};
+
 const limitsFor = (state: LimitsState): LimitsResponse => {
   if (state === "off") return { serverTime: time, off: true };
   if (state === "source-error") {
@@ -426,6 +505,7 @@ export function fixtureClient(
     : state === "empty"
       ? "unconfigured"
       : "populated",
+  pace: PaceState = state === "error" ? "source-error" : state === "empty" ? "absent" : "ok",
 ): Client {
   const empty = state === "empty";
   const fleet: FleetResponse = {
@@ -663,6 +743,7 @@ export function fixtureClient(
   const work: WorkSnapshot = {
     waitingForMaintainer: null,
     projects: null,
+    subscriptions: paceFor(pace),
     generatedAt: epoch,
     staleAfterDays: 5,
     sources: {
@@ -962,7 +1043,8 @@ export function fixtureClient(
     work: () =>
       result({
         serverTime: time,
-        work: state === "error" ? failed : ok(structuredClone(shown.work)),
+        work:
+          state === "error" || pace === "source-error" ? failed : ok(structuredClone(shown.work)),
       }),
     fleet: () => result(fleet),
     recent: () => result(recent),

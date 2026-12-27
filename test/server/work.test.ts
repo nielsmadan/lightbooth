@@ -265,3 +265,123 @@ test("skips malformed plan fields and projects with warnings", () => {
   expect(badList.projects).toBeNull();
   expect(badList.warnings).toEqual(["projects unreadable"]);
 });
+
+test("keeps missing subscriptions absent without warnings", () => {
+  const parsed = parseWork(input());
+  expect(parsed.subscriptions).toBeNull();
+  expect(parsed.warnings).toEqual([]);
+});
+
+test("parses top-level subscriptions with all fields and nullable values", () => {
+  const parsed = parseWork({
+    ...input(),
+    subscriptions: [
+      {
+        subscription: "anthropic",
+        level: "slow",
+        known: true,
+        used: 25.0,
+        room: 3.571428571428573,
+        resets_at: 1798876800,
+        fetched_at: 1798353036,
+        full_until: null,
+        pinned_until: null,
+        extra: true,
+      },
+      {
+        subscription: "openai",
+        level: "stop",
+        known: true,
+        used: 92,
+        room: -4.5,
+        resets_at: 1798876800,
+        fetched_at: 1798353036,
+        full_until: 1798360000,
+        pinned_until: 1798370000,
+      },
+      {
+        subscription: "google",
+        level: "ok",
+        known: false,
+        used: null,
+        room: null,
+        resets_at: null,
+        fetched_at: null,
+        full_until: null,
+        pinned_until: null,
+      },
+    ],
+  });
+  expect(parsed.subscriptions).toEqual([
+    {
+      subscription: "anthropic",
+      level: "slow",
+      known: true,
+      used: 25,
+      room: 3.571428571428573,
+      resetsAt: 1798876800,
+      fetchedAt: 1798353036,
+      fullUntil: null,
+      pinnedUntil: null,
+    },
+    {
+      subscription: "openai",
+      level: "stop",
+      known: true,
+      used: 92,
+      room: -4.5,
+      resetsAt: 1798876800,
+      fetchedAt: 1798353036,
+      fullUntil: 1798360000,
+      pinnedUntil: 1798370000,
+    },
+    {
+      subscription: "google",
+      level: "ok",
+      known: false,
+      used: null,
+      room: null,
+      resetsAt: null,
+      fetchedAt: null,
+      fullUntil: null,
+      pinnedUntil: null,
+    },
+  ]);
+  expect(parsed.warnings).toEqual([]);
+});
+
+test("skips a malformed subscription record and reports a non-array list with warnings", () => {
+  const valid = {
+    subscription: "anthropic",
+    level: "ok",
+    known: true,
+    used: 12,
+    room: 8.5,
+    resets_at: 1798876800,
+    fetched_at: 1798353036,
+    full_until: null,
+    pinned_until: null,
+  };
+  const badRecord = parseWork({
+    ...input(),
+    subscriptions: [{ subscription: "broken", level: "ok" }, valid],
+  });
+  expect(badRecord.subscriptions).toEqual([
+    {
+      subscription: "anthropic",
+      level: "ok",
+      known: true,
+      used: 12,
+      room: 8.5,
+      resetsAt: 1798876800,
+      fetchedAt: 1798353036,
+      fullUntil: null,
+      pinnedUntil: null,
+    },
+  ]);
+  expect(badRecord.warnings).toEqual(["subscriptions: 1 slimemold records skipped"]);
+
+  const badList = parseWork({ ...input(), subscriptions: "none" });
+  expect(badList.subscriptions).toBeNull();
+  expect(badList.warnings).toEqual(["subscriptions unreadable"]);
+});

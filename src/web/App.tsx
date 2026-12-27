@@ -131,10 +131,12 @@ function FleetView({
 function UsageView({
   usage,
   limits,
+  work,
   localNow,
 }: {
   usage: PollState<UsageResponse>;
   limits: PollState<LimitsResponse>;
+  work: PollState<WorkResponse>;
   localNow: number;
 }) {
   const off = usage.data?.off === true;
@@ -147,6 +149,8 @@ function UsageView({
         usageNow={nowOf(usage, localNow)}
         limits={limits.data}
         limitsNow={nowOf(limits, localNow)}
+        work={work.data}
+        workNow={nowOf(work, localNow)}
       />
     </>
   );
@@ -205,7 +209,7 @@ export function AppScreen({
         ) : view === "projects" ? (
           <ProjectsView work={work} pulls={pulls} localNow={localNow} selected={project} />
         ) : view === "usage" ? (
-          <UsageView usage={usage} limits={limits} localNow={localNow} />
+          <UsageView usage={usage} limits={limits} work={work} localNow={localNow} />
         ) : view === "standards" ? (
           <StandardsView standards={standards} localNow={localNow} initialKinds={standardsKinds} />
         ) : view === "prs" ? (

@@ -91,6 +91,8 @@ describe("usage stories", () => {
     [UsageStories.LimitsNoData, "No data: Claude Code, Antigravity, Codex"],
     [UsageStories.LimitsSourceError, "Ringleader data unavailable"],
     [UsageStories.LimitsOff, "Limits are off"],
+    [UsageStories.PaceStates, "set to slow by hand until"],
+    [UsageStories.PaceWorkFailed, "93%"],
   ] as const)("renders %s", async (story, expected) => {
     render(<Screen {...UsageStories.default.args} {...story.args} />);
     expect((await screen.findAllByText(expected, { exact: false })).length).toBeGreaterThan(0);

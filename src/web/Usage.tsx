@@ -1,7 +1,7 @@
 import { useState } from "react";
-import type { LimitsResponse, UsageResponse } from "../shared/api";
+import type { LimitsResponse, UsageResponse, WorkResponse } from "../shared/api";
 import { Cost, Tokens } from "./amounts";
-import { Limits } from "./Limits";
+import { Limits, WeeklyPace } from "./Limits";
 import { usedTone, windowState, worstFirst } from "./limitRows";
 import { Part } from "./Part";
 import {
@@ -22,6 +22,8 @@ interface UsageProps {
   usageNow: number;
   limits: LimitsResponse | null;
   limitsNow: number;
+  work?: WorkResponse | null;
+  workNow?: number;
 }
 
 const loading = (
@@ -48,7 +50,14 @@ function FullestWindow({ limits, now }: { limits: LimitsResponse | null; now: nu
   );
 }
 
-export function Usage({ usage, usageNow, limits, limitsNow }: UsageProps) {
+export function Usage({
+  usage,
+  usageNow,
+  limits,
+  limitsNow,
+  work = null,
+  workNow = limitsNow,
+}: UsageProps) {
   const [wanted, setWanted] = useState<Period>(7);
   const part = usage === null || usage.off ? null : usage.report;
   const report = part?.ok && hasFigures(part.data) ? part.data : null;
@@ -57,6 +66,7 @@ export function Usage({ usage, usageNow, limits, limitsNow }: UsageProps) {
   const limitsCard = (
     <Card title="Subscription limits" icon="usage" domain="usage">
       {limits ? <Limits limits={limits} now={limitsNow} /> : loading}
+      <WeeklyPace work={work} now={workNow} />
     </Card>
   );
   const tokensCard = (
