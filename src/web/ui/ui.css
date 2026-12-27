@@ -2281,3 +2281,141 @@ a.ui-stat:hover .ui-stat-label {
   gap: var(--space-4) var(--space-12);
   font-variant-numeric: tabular-nums;
 }
+
+.ui-project-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr));
+  gap: var(--space-16);
+}
+
+.ui-project-tile {
+  --rail: var(--border);
+  position: relative;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  gap: var(--space-12);
+  padding: var(--space-16) var(--space-16) var(--space-16) 18px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  color: var(--text);
+  text-decoration: none;
+  overflow: hidden;
+}
+
+.ui-project-tile:hover {
+  background: var(--surface-2);
+}
+
+.ui-project-tile[data-rail="attention"] {
+  --rail: var(--attention-fill);
+}
+
+.ui-project-tile[data-rail="info"] {
+  --rail: var(--brand);
+}
+
+.ui-project-tile[data-rail="ok"] {
+  --rail: var(--ok-fill);
+}
+
+.ui-project-tile[data-rail="warn"] {
+  --rail: var(--warn-fill);
+}
+
+.ui-project-tile[data-rail="bad"] {
+  --rail: var(--bad-fill);
+}
+
+.ui-project-tile::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 4px;
+  background: var(--rail);
+}
+
+.ui-project-tile-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-8);
+}
+
+.ui-project-tile-name {
+  font: 700 var(--size-18) / 1.2 var(--display);
+  color: var(--text);
+}
+
+.ui-project-tile-now {
+  display: grid;
+  align-content: start;
+  gap: 4px;
+}
+
+.ui-project-tile-task {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  color: var(--text);
+  font-size: var(--size-14);
+  font-weight: 500;
+}
+
+.ui-project-tile-task > svg {
+  color: var(--brand);
+  flex: none;
+  margin-top: 4px;
+}
+
+.ui-project-tile-task-title {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  min-width: 0;
+}
+
+.ui-project-tile-more {
+  padding-left: 18px;
+  color: var(--text-faint);
+  font-size: var(--size-12);
+}
+
+.ui-stat-detail {
+  color: var(--text-faint);
+  font-size: var(--size-12);
+  margin-top: 2px;
+}
+
+.ui-project-tile-idle {
+  color: var(--text-muted);
+  font-size: var(--size-14);
+}
+
+.ui-project-tile-meta {
+  padding-top: var(--space-8);
+  border-top: 1px solid var(--border);
+}
+
+.ui-project-crumb {
+  display: flex;
+  align-items: center;
+}
+
+.ui-project-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  color: var(--link);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.ui-project-back:hover {
+  text-decoration: underline;
+}

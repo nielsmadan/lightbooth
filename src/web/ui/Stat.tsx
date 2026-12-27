@@ -5,6 +5,7 @@ import type { Domain, Tone } from "./tone";
 interface StatProps {
   value: ReactNode;
   label: string;
+  detail?: ReactNode;
   icon?: IconName;
   domain?: Domain;
   href?: string;
@@ -21,13 +22,14 @@ export function Unknown({ hint = "Not known" }: { hint?: string }) {
   );
 }
 
-export function Stat({ value, label, icon, domain, href, tone, unknownHint }: StatProps) {
+export function Stat({ value, label, detail, icon, domain, href, tone, unknownHint }: StatProps) {
   const unknown = value === null || value === undefined;
   const content = (
     <>
       {icon ? <Icon name={icon} size={20} /> : null}
       <span className="ui-stat-value">{unknown ? <Unknown hint={unknownHint} /> : value}</span>{" "}
       <span className="ui-stat-label">{label}</span>
+      {detail ? <span className="ui-stat-detail">{detail}</span> : null}
     </>
   );
   const shared = {

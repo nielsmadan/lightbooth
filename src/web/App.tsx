@@ -4,6 +4,7 @@ import { type Client, createClient, pageTokenOf } from "./api";
 import { ClockView } from "./Clock";
 import { Fleet, FleetHeader, HealthCard } from "./Fleet";
 import { HomeView } from "./Home";
+import { ProjectsView } from "./Projects";
 import { PullsView } from "./Pulls";
 import { Recent } from "./Recent";
 import { STANDARDS_MS, StandardsView } from "./Standards";
@@ -38,6 +39,7 @@ const TABS = [
   { id: "home", label: "Home", icon: "home" },
   { id: "todo", label: "Todo", icon: "todo" },
   { id: "status", label: "Status", icon: "status" },
+  { id: "projects", label: "Projects", icon: "repo" },
   { id: "prs", label: "PRs", icon: "pull" },
   { id: "fleet", label: "Fleet", icon: "fleet" },
   { id: "clock", label: "Clock", icon: "clock" },
@@ -48,19 +50,37 @@ const TABS = [
 export type View = (typeof TABS)[number]["id"];
 
 const DEFAULT_VIEW: View = "home";
+const PROJECT_PREFIX = "#projects/";
+
+export function projectOf(hash: string): string | null {
+  if (!hash.startsWith(PROJECT_PREFIX)) return null;
+  const raw = hash.slice(PROJECT_PREFIX.length);
+  if (raw.length === 0) return null;
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    return raw;
+  }
+}
 
 export function viewOf(hash: string): View {
+  if (hash.startsWith(PROJECT_PREFIX)) return "projects";
   return TABS.find((tab) => hash === `#${tab.id}`)?.id ?? DEFAULT_VIEW;
 }
 
-function useView(): View {
-  const [view, setView] = useState(() => viewOf(window.location.hash));
+const readRoute = () => ({
+  view: viewOf(window.location.hash),
+  project: projectOf(window.location.hash),
+});
+
+function useRoute(): { view: View; project: string | null } {
+  const [route, setRoute] = useState(readRoute);
   useEffect(() => {
-    const onHash = () => setView(viewOf(window.location.hash));
+    const onHash = () => setRoute(readRoute());
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
   }, []);
-  return view;
+  return route;
 }
 
 function FleetView({
@@ -133,20 +153,22 @@ export function App({ baseUrl = "" }: { baseUrl?: string }) {
     () => createClient(baseUrl, { pageToken: pageTokenOf(document) }),
     [baseUrl],
   );
-  const view = useView();
+  const { view, project } = useRoute();
   const localNow = useLocalNow();
 
-  return <AppScreen client={client} view={view} localNow={localNow} />;
+  return <AppScreen client={client} view={view} project={project} localNow={localNow} />;
 }
 
 export function AppScreen({
   client,
   view,
+  project = null,
   localNow,
   standardsKinds,
 }: {
   client: Client;
   view: View;
+  project?: string | null;
   localNow: number;
   standardsKinds?: readonly string[];
 }) {
@@ -176,6 +198,8 @@ export function AppScreen({
           <TodoView pulls={pulls} work={work} localNow={localNow} controls={controls} />
         ) : view === "status" ? (
           <StatusView pulls={pulls} work={work} localNow={localNow} maintainer={maintainer} />
+        ) : view === "projects" ? (
+          <ProjectsView work={work} pulls={pulls} localNow={localNow} selected={project} />
         ) : view === "usage" ? (
           <UsageView usage={usage} limits={limits} localNow={localNow} />
         ) : view === "standards" ? (
