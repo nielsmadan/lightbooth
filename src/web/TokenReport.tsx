@@ -550,7 +550,24 @@ const spendShareText = (share: number) => `${sharePercent(share)} of spend`;
 const NOBODY =
   "Sessions that Slime Mold matches to no single agent, such as sub-agents and sessions started by hand.";
 
-function Share({ tokens, all, name }: { tokens: number; all: number; name: string }) {
+function Share({
+  tokens,
+  all,
+  cost,
+  allCost,
+  name,
+}: {
+  tokens: number;
+  all: number;
+  cost: CostSummary;
+  allCost: CostSummary;
+  name: string;
+}) {
+  if (allCost.amount !== null) {
+    return allCost.amount > 0 && cost.amount !== null ? (
+      <Meter fraction={cost.amount / allCost.amount} label={`${name}: share of spend`} />
+    ) : null;
+  }
   return all > 0 ? <Meter fraction={tokens / all} label={`${name}: share of tokens`} /> : null;
 }
 
@@ -615,7 +632,15 @@ export function AgentsCard({ usage }: { usage: PeriodUsage }) {
                   share(agent.tokens, all),
                   ...(agent.name === null ? [NOBODY] : projectTexts(agent)),
                 ]}
-                extra={<Share tokens={agent.tokens} all={all} name={name} />}
+                extra={
+                  <Share
+                    tokens={agent.tokens}
+                    all={all}
+                    cost={agent.cost}
+                    allCost={allCost}
+                    name={name}
+                  />
+                }
               />
             );
           })}
@@ -652,7 +677,15 @@ export function ModelsCard({ usage }: { usage: PeriodUsage }) {
                   showCost ? spendShare(model.cost, allCost) : null,
                   share(model.tokens, all),
                 ]}
-                extra={<Share tokens={model.tokens} all={all} name={name} />}
+                extra={
+                  <Share
+                    tokens={model.tokens}
+                    all={all}
+                    cost={model.cost}
+                    allCost={allCost}
+                    name={name}
+                  />
+                }
               />
             );
           })}

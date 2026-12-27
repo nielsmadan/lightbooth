@@ -183,4 +183,27 @@ describe("implementation headline, groups, and cost honesty", () => {
     });
     expect(fallbackBtn.querySelector("[data-fallback]")).toBeTruthy();
   });
+
+  test("bars in By agent and By model match cost share when priced, omit unpriced rows, and use token share when unpriced", async () => {
+    await show("partial-cost");
+    const agents = card("By agent");
+    expect(agents.getAllByRole("meter", { name: /: share of spend$/ }).length).toBeGreaterThan(0);
+    expect(agents.queryByRole("meter", { name: /: share of tokens$/ })).toBeNull();
+    const unpricedAgent = agents.getByText("example-lead").closest("li");
+    expect(unpricedAgent?.textContent).toContain("of tokens");
+    expect(unpricedAgent?.querySelector("[role='meter']")).toBeNull();
+
+    const models = card("By model");
+    expect(models.getAllByRole("meter", { name: /: share of spend$/ }).length).toBeGreaterThan(0);
+    expect(models.queryByRole("meter", { name: /: share of tokens$/ })).toBeNull();
+
+    cleanup();
+    await show("no-cost");
+    expect(
+      card("By agent").getAllByRole("meter", { name: /: share of tokens$/ }).length,
+    ).toBeGreaterThan(0);
+    expect(
+      card("By model").getAllByRole("meter", { name: /: share of tokens$/ }).length,
+    ).toBeGreaterThan(0);
+  });
 });

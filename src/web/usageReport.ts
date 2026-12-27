@@ -134,6 +134,18 @@ function groupBy<T>(items: readonly T[], key: (item: T) => string | null): [stri
 const biggestFirst = (a: NamedUsage, b: NamedUsage): number =>
   b.tokens - a.tokens || (a.name ?? "").localeCompare(b.name ?? "");
 
+function costFirst(
+  a: NamedUsage & { cost: CostSummary },
+  b: NamedUsage & { cost: CostSummary },
+  byCost: boolean,
+): number {
+  if (byCost) {
+    const diff = (b.cost.amount ?? -1) - (a.cost.amount ?? -1);
+    if (diff !== 0) return diff;
+  }
+  return biggestFirst(a, b);
+}
+
 const tokensOf = (rows: readonly UsageRow[]): number => totalOf(sumParts(rows));
 
 const EMPTY_COST: CostSummary = {
@@ -287,6 +299,7 @@ export function periodUsage(report: UsageReport, period: Period): PeriodUsage {
   const cost = summarizeCost(rows);
   const shown = days.map((day) => dayUsage(report, day));
   const hasGroups = rows.some((row) => row.group !== undefined);
+  const byCost = cost.amount !== null;
   const groups = hasGroups
     ? groupBy(rows, (row) => row.group ?? null)
         .map(([group, own]) => ({
@@ -294,7 +307,7 @@ export function periodUsage(report: UsageReport, period: Period): PeriodUsage {
           tokens: tokensOf(own),
           cost: summarizeCost(own),
         }))
-        .toSorted((a, b) => groupOrder(a, b, cost.amount !== null))
+        .toSorted((a, b) => groupOrder(a, b, byCost))
     : [];
   const sporeRows = hasGroups ? rows.filter((row) => row.group === SPORE_GROUP) : [];
   const sporeTokens = tokensOf(sporeRows);
@@ -342,7 +355,7 @@ export function periodUsage(report: UsageReport, period: Period): PeriodUsage {
           .map(([project, part]) => ({ name: project, tokens: tokensOf(part) }))
           .toSorted(biggestFirst),
       }))
-      .toSorted(biggestFirst),
+      .toSorted((a, b) => costFirst(a, b, byCost)),
     models: groupBy(rows, (row) => row.model)
       .map(([name, own]) => ({
         name,
@@ -350,7 +363,7 @@ export function periodUsage(report: UsageReport, period: Period): PeriodUsage {
         cost: summarizeCost(own),
         harnesses: [...new Set(own.map((row) => row.harness))].toSorted(),
       }))
-      .toSorted(biggestFirst),
+      .toSorted((a, b) => costFirst(a, b, byCost)),
     coverage: groupBy(report.coverage.filter(inPeriod), (entry) => entry.harness)
       .map(([harness, entries]) => harnessCoverage(harness ?? "", entries))
       .toSorted((a, b) => a.harness.localeCompare(b.harness)),
