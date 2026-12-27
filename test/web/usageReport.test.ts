@@ -262,4 +262,59 @@ describe("groups, implementation share, and cost honesty", () => {
       { day: "2026-12-09", state: "counted", basis: "tokens", share: 0.3, partial: false },
     ]);
   });
+
+  test("orders agents and models by cost when costs are known, with unpriced rows last by tokens", () => {
+    const usage = periodUsage(
+      makeReport([
+        makeRow({ agent: "alpha", model: "example-model-a", input: 500, cost: 10 }),
+        makeRow({ agent: "beta", model: "example-model-b", input: 100, cost: 25 }),
+        makeRow({ agent: null, model: null, input: 200, cost: 18 }),
+        makeRow({ agent: "gamma", model: "example-model-c", input: 900, cost: null }),
+        makeRow({ agent: "delta", model: "example-model-d", input: 1200, cost: null }),
+      ]),
+      7,
+    );
+    expect(usage.agents.map(({ name }) => name)).toEqual(["beta", null, "alpha", "delta", "gamma"]);
+    expect(usage.models.map(({ name }) => name)).toEqual([
+      "example-model-b",
+      null,
+      "example-model-a",
+      "example-model-d",
+      "example-model-c",
+    ]);
+  });
+
+  test("falls back to token order when no row has a price", () => {
+    const usage = periodUsage(
+      makeReport([
+        makeRow({ agent: "alpha", model: "example-model-a", input: 200, cost: null }),
+        makeRow({ agent: "beta", model: "example-model-b", input: 500, cost: null }),
+        makeRow({ agent: null, model: null, input: 350, cost: null }),
+      ]),
+      7,
+    );
+    expect(usage.agents.map(({ name }) => name)).toEqual(["beta", null, "alpha"]);
+    expect(usage.models.map(({ name }) => name)).toEqual([
+      "example-model-b",
+      null,
+      "example-model-a",
+    ]);
+  });
+
+  test("breaks cost ties by tokens and then by name", () => {
+    const usage = periodUsage(
+      makeReport([
+        makeRow({ agent: "gamma", model: "example-model-c", input: 300, cost: 15 }),
+        makeRow({ agent: "alpha", model: "example-model-a", input: 300, cost: 15 }),
+        makeRow({ agent: "beta", model: "example-model-b", input: 600, cost: 15 }),
+      ]),
+      7,
+    );
+    expect(usage.agents.map(({ name }) => name)).toEqual(["beta", "alpha", "gamma"]);
+    expect(usage.models.map(({ name }) => name)).toEqual([
+      "example-model-b",
+      "example-model-a",
+      "example-model-c",
+    ]);
+  });
 });
