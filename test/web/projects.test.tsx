@@ -204,6 +204,7 @@ test("uses waitingForMaintainer list for pull/task counts, onHold exclusion, and
         owner: "alpha",
         since: "2026-01-01T10:00:00Z",
         reason: "Review requested",
+        needs: null,
       },
       {
         kind: "task",
@@ -213,6 +214,7 @@ test("uses waitingForMaintainer list for pull/task counts, onHold exclusion, and
         owner: "example-lead-a",
         since: "2026-01-01T10:00:00Z",
         reason: "Waiting",
+        needs: null,
       },
       {
         // AL-4 is blocked, so selectList marks it onHold and selectProjects must exclude it.
@@ -223,6 +225,7 @@ test("uses waitingForMaintainer list for pull/task counts, onHold exclusion, and
         owner: "example-lead-a",
         since: "2026-01-01T10:00:00Z",
         reason: "Blocked",
+        needs: null,
       },
     ],
     snoozed: [
@@ -234,6 +237,7 @@ test("uses waitingForMaintainer list for pull/task counts, onHold exclusion, and
         owner: "example-lead-a",
         since: "2026-01-01T10:00:00Z",
         reason: "Snoozed",
+        needs: null,
         until: "2026-01-02T09:00:00Z",
       },
     ],

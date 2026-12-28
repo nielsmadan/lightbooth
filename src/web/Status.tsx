@@ -514,9 +514,7 @@ export function Status({
   );
   const todo = list ? null : selectTodo(pulls, workResponse);
   const waitingTotal = list ? list.total : selectTodo(pulls, workResponse).total;
-  const heldTotal = list
-    ? list.items.filter(({ onHold }) => onHold).length
-    : selectTodo(pulls, workResponse).tasks.onHold.length;
+  const heldTotal = list ? list.onHold.length : selectTodo(pulls, workResponse).tasks.onHold.length;
   const blocked = total(work, "blocked");
   const taskStatus = work.sources.tasks?.status ?? "unreadable";
   const plansAvailable = hasPlanData(work);

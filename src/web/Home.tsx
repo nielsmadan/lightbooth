@@ -130,15 +130,18 @@ function UnreadRepos({ pulls }: { pulls: PullsResponse["pulls"] }) {
   );
 }
 
-function WaitingBody({ total, held }: { total: Tally; held: number }) {
-  if (total.count > 0) {
-    return held === total.count ? (
+function WaitingBody({ total, shown, held }: { total: Tally; shown: number; held: number }) {
+  if (shown > 0) return null;
+  if (total.count > 0 && held === total.count) {
+    return (
       <EmptyState tick={false} icon="pause">
         Everything waiting for you is on hold
       </EmptyState>
-    ) : null;
+    );
   }
-  return total.complete ? <EmptyState>Nothing waiting for you</EmptyState> : null;
+  return total.count === 0 && total.complete ? (
+    <EmptyState>Nothing waiting for you</EmptyState>
+  ) : null;
 }
 
 function WaitingFrame({
@@ -183,14 +186,14 @@ function ListedCard({
   controls: WaitingControls | null;
 }) {
   const items = oldestListed(list);
-  const held = list.items.filter(({ onHold }) => onHold).length;
+  const held = list.onHold.length;
   return (
     <WaitingFrame total={list.total} shown={items.length} held={held}>
       <Polled poll={work} path="/api/work" localNow={localNow}>
         {(data) => <Notices parts={[data.work]} now={nowOf(work, localNow)} />}
       </Polled>
       <ListGap list={list} />
-      <WaitingBody total={list.total} held={held} />
+      <WaitingBody total={list.total} shown={items.length} held={held} />
       {items.length > 0 ? (
         <RowList>{listItems(items, nowOf(work, localNow), controls)}</RowList>
       ) : null}
@@ -235,7 +238,7 @@ function WaitingCard({
               </>
             )}
           </Polled>
-          <WaitingBody total={todo.total} held={held} />
+          <WaitingBody total={todo.total} shown={items.length} held={held} />
           {items.length > 0 ? (
             <RowList>
               {items.map((item, index) =>
@@ -563,7 +566,7 @@ export function HomeView({
           </Card>
           <PullsCard
             poll={pulls}
-            yours={list ? listTally(list, "pull") : todo.pulls}
+            yours={list ? listTally(list, "prs") : todo.pulls}
             counts={counts}
             now={pullsNow}
             localNow={localNow}

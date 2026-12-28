@@ -538,6 +538,7 @@ const waitingItem = z.object({
   owner: optionalString,
   since: optionalString,
   reason: optionalString,
+  needs: optionalString,
 });
 const snoozedItem = waitingItem.extend({ until: z.string() });
 const waitingEnvelope = z.object({

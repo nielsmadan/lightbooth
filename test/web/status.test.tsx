@@ -219,10 +219,13 @@ test("Status headline matches the app-bar Todo badge with and without waitingFor
     expect(tabText).toBe(`Todo${stat("Waiting for you")} waiting for you`);
     cleanup();
   }
-  render(<AppScreen client={fixtureClient("todo-list-empty")} view="status" localNow={0} />);
-  await act(async () => {});
-  expect(screen.getByRole("link", { name: /^Todo/ }).textContent).toBe("Todo");
-  expect(stat("Waiting for you")).toBe("0");
+  for (const state of ["todo-list-empty", "todo-list-parked"] as const) {
+    render(<AppScreen client={fixtureClient(state)} view="status" localNow={0} />);
+    await act(async () => {});
+    expect(screen.getByRole("link", { name: /^Todo/ }).textContent).toBe("Todo");
+    expect(stat("Waiting for you")).toBe("0");
+    cleanup();
+  }
 });
 
 test("counts tasks on hold apart as on hold and never inside waiting for you", async () => {
@@ -262,7 +265,7 @@ test("keeps unknown owner waiting counts as — in partial waitingForMaintainer"
   if (!owner) throw new Error("missing fixture");
   work.owners = [{ ...owner, name: "example-quiet", tasks: [], pulls: [], workers: [] }];
   render(<Status work={work} now={Date.parse(response.serverTime)} />);
-  expect(stat("Waiting for you")).toBe("8+");
+  expect(stat("Waiting for you")).toBe("7+");
   const meta = region("Stewards").getByRole("listitem").querySelector(".ui-row-meta");
   expect([...(meta?.children ?? [])].map((item) => item.textContent)).toContain(
     "— waiting for you",

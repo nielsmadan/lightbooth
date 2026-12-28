@@ -71,17 +71,33 @@ export function selectTodo(pulls: PullsResponse | null, work: WorkResponse | nul
 }
 
 export type WaitingEntry = NonNullable<WorkSnapshot["waitingForMaintainer"]>["items"][number];
-export type ListedItem = { item: WaitingEntry; onHold: boolean };
+export type WaitingGroupKey = "prs" | "decisions" | "actions";
+export type ListedItem =
+  | { item: WaitingEntry; onHold: true; group: null }
+  | { item: WaitingEntry; onHold: false; group: WaitingGroupKey };
 export type SnoozedEntry = NonNullable<
   NonNullable<WorkSnapshot["waitingForMaintainer"]>["snoozed"]
 >[number];
 export type WaitingList = {
   items: ListedItem[];
+  onHold: ListedItem[];
   snoozed: SnoozedEntry[] | null;
   problems: string[];
+  hasMarks: boolean;
   total: Tally;
 };
-export type ListGroup = { title: string; items: ListedItem[]; tally: Tally };
+export type ListGroup = { key: WaitingGroupKey; title: string; items: ListedItem[]; tally: Tally };
+
+function classifyWaiting(item: WaitingEntry, blocked: (key: string) => boolean): ListedItem {
+  if (item.kind === "pull") return { item, group: "prs", onHold: false };
+  const needs = item.needs ?? null;
+  if (needs === "parked") return { item, group: null, onHold: true };
+  if (needs === "decision") return { item, group: "decisions", onHold: false };
+  if (needs === null && item.kind === "task" && blocked(item.key)) {
+    return { item, group: null, onHold: true };
+  }
+  return { item, group: "actions", onHold: false };
+}
 
 export function selectList(work: WorkResponse | null): WaitingList | null {
   const part = work?.work;
@@ -93,53 +109,52 @@ export function selectList(work: WorkResponse | null): WaitingList | null {
     const matches = tasks.filter((task) => task.key === key);
     return matches.length > 0 && matches.every(({ phase }) => phase === "blocked");
   };
-  const items = list.items.map((item) => ({
-    item,
-    onHold: item.kind === "task" && blocked(item.key),
-  }));
+  const items: ListedItem[] = list.items.map((item) => classifyWaiting(item, blocked));
+  const onHold = items.filter((entry) => entry.onHold);
+  const hasMarks = [...list.items, ...(list.snoozed ?? [])].some(
+    (entry) => (entry.needs ?? null) !== null,
+  );
   return {
     items,
+    onHold,
     snoozed: list.snoozed,
     problems: list.problems,
-    total: { count: items.length, complete: list.complete },
+    hasMarks,
+    total: { count: items.length - onHold.length, complete: list.complete },
   };
 }
 
-const KINDS = [
-  ["pull", "Pull requests"],
-  ["task", "Tasks"],
-  ["wait", "Blocked on you"],
-] as const;
+const GROUPS = [
+  ["prs", "PRs"],
+  ["decisions", "Decisions"],
+  ["actions", "Actions"],
+] as const satisfies readonly (readonly [WaitingGroupKey, string])[];
 
-export function listGroups({ items, total }: WaitingList): ListGroup[] {
-  const group = (title: string, found: ListedItem[]) => ({
-    title,
-    items: found,
-    tally: { count: found.length, complete: total.complete },
+export function listGroups({ items, hasMarks, total }: WaitingList): ListGroup[] {
+  return GROUPS.filter(([key]) => key !== "decisions" || hasMarks).map(([key, title]) => {
+    const found = items.filter((entry) => !entry.onHold && entry.group === key);
+    return {
+      key,
+      title,
+      items: found,
+      tally: { count: found.length, complete: total.complete },
+    };
   });
-  const known = new Set<string>(KINDS.map(([kind]) => kind));
-  const other = items.filter(({ item }) => !known.has(item.kind));
-  return [
-    ...KINDS.map(([kind, title]) =>
-      group(
-        title,
-        items.filter(({ item }) => item.kind === kind),
-      ),
-    ),
-    ...(other.length > 0 ? [group("Other", other)] : []),
-  ];
 }
 
-export const listTally = ({ items, total }: WaitingList, kind: string): Tally => ({
-  count: items.filter(({ item }) => item.kind === kind).length,
+export const listTally = ({ items, total }: WaitingList, group: WaitingGroupKey): Tally => ({
+  count: items.filter((entry) => !entry.onHold && entry.group === group).length,
   complete: total.complete,
 });
 
-export function listSummary({ items, total }: WaitingList): string {
+export function listSummary({ onHold, total }: WaitingList): string {
   const { count, complete } = total;
+  const held = onHold.length;
   const missing = "Part of the list can't be read.";
-  if (count === 0) return complete ? "Nothing waits for you." : missing;
-  const held = items.filter(({ onHold }) => onHold).length;
+  if (count === 0) {
+    if (!complete) return held > 0 ? `${held} on hold. ${missing}` : missing;
+    return held > 0 ? `Nothing waits for you, ${held} on hold.` : "Nothing waits for you.";
+  }
   return [
     `${tallyText(total)} ${count === 1 && complete ? "thing waits" : "things wait"} for you`,
     held > 0 ? `, ${held} on hold` : "",
@@ -165,7 +180,7 @@ export function todoSummary({ pulls, tasks, total }: Todo, loading = false): str
     return complete ? "Nothing waits for you." : loading ? "Loading what waits for you…" : missing;
   const parts = [
     ...(pulls.count > 0 ? [amount(pulls.count, "pull request", "pull requests")] : []),
-    ...(tasks.count > 0 ? [amount(tasks.count, "decision", "decisions")] : []),
+    ...(tasks.count > 0 ? [amount(tasks.count, "task", "tasks")] : []),
   ].join(" and ");
   const held = tasks.onHold.length;
   return [

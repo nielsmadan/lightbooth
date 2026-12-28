@@ -28,6 +28,7 @@ const entry: SnoozedEntry = {
   owner: "alpha",
   since: "2025-12-29T12:00:00Z",
   reason: "Example question: choose option one or option two",
+  needs: "decision",
   until,
 };
 const done = answerState("snooze", { status: "snoozed", until }, now);
@@ -49,8 +50,10 @@ function Page({ children }: { children: ReactNode }) {
 
 const waiting = (state: ActionState) => (
   <Page>
-    <Card title="Tasks" icon="task" domain="tasks" count={1}>
-      <RowList>{listItems([{ item: entry, onHold: false }], now, showing(state))}</RowList>
+    <Card title="Decisions" icon="hand" domain="tasks" count={1}>
+      <RowList>
+        {listItems([{ item: entry, group: "decisions", onHold: false }], now, showing(state))}
+      </RowList>
     </Card>
   </Page>
 );
