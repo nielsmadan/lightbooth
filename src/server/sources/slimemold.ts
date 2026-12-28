@@ -544,6 +544,7 @@ const waitingFields = z.object({
   needs: optionalString,
   asked_by: optionalString,
   detail: optionalString,
+  bot: optionalString,
 });
 const waitingItem = camelKeys(waitingFields);
 const snoozedItem = camelKeys(waitingFields.extend({ until: z.string() }));

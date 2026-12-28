@@ -26,3 +26,4 @@ export const UnknownMark: Story = { args: { state: "todo-list-unknown" } };
 export const ToConfirm: Story = { args: { state: "todo-list-confirm" } };
 export const Snoozed: Story = { args: { state: "todo-list-snooze" } };
 export const SnoozeNotOffered: Story = { args: { state: "todo-list" } };
+export const BotUpdates: Story = { args: { state: "todo-list-bots" } };

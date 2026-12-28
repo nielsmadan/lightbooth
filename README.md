@@ -124,7 +124,7 @@ Local mode therefore trusts every process on the machine and anyone with an SSH 
 
 ## Waiting list controls
 
-Todo groups what waits for you into **PRs**, **Decisions**, **Actions** and **To confirm**. Parked items sit under **On hold**. Todo hides **Decisions** when Slime Mold reports no `needs` marks and shows **To confirm** only while there is something to try.
+Todo groups what waits for you into **PRs**, **Decisions**, **Actions** and **To confirm**. Pull requests that a bot opened fold into one closed line below the active groups (for example, "2 Dependabot updates"), while still counting in the PRs header total, the Todo total, the badge and Home; opening the line shows them as ordinary rows. Parked items sit under **On hold**. Todo hides **Decisions** when Slime Mold reports no `needs` marks and shows **To confirm** only while there is something to try.
 
 Open a row under **To confirm** to read what to try. With controls on, you can add an optional note of up to 4096 UTF-8 bytes and press **Confirm** to close the task or **Error** to hand it back and notify the agent. Slime Mold records the answer and removes the item from the waiting list. Your note stays in the open page through polls, closing the row and failed attempts. The page clears it once Slime Mold records the answer. If nobody could be notified, Todo shows a notice. If your version lacks `waiting answer`, the page tells you it is too old and keeps your note.
 

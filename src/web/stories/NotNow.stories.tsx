@@ -31,6 +31,7 @@ const entry: SnoozedEntry = {
   needs: "decision",
   askedBy: null,
   detail: null,
+  bot: null,
   until,
 };
 const done = answerState("snooze", { status: "snoozed", until }, now);
