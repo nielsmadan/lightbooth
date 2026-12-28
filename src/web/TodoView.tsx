@@ -44,7 +44,7 @@ import {
   Stat,
 } from "./ui";
 import type { PollState } from "./usePoll";
-import { ActionProblem, WaitingAction } from "./WaitingAction";
+import { ActionProblem, ConfirmationPanel, WaitingAction } from "./WaitingAction";
 import { When } from "./When";
 import type { WaitingControls } from "./waitingControls";
 
@@ -155,7 +155,9 @@ function ListItem({
   age,
   action,
   controls,
+  expand = false,
 }: {
+  expand?: boolean;
   item: WaitingEntry;
   quiet: boolean;
   age: ReactNode;
@@ -166,23 +168,26 @@ function ListItem({
   const link = taskLink(item.url);
   const path = link?.kind === "path" ? link.value : proposalPath(item.reason);
   const reason = item.reason !== path ? item.reason : null;
+  const answer = controls?.stateOf("answer", item.key);
+  const button = controls?.canSnooze ? (
+    <WaitingAction
+      action={action}
+      name={item.title}
+      state={state}
+      disabled={answer?.kind === "busy" || answer?.kind === "done"}
+      onPress={() => controls.press(action, item)}
+    />
+  ) : null;
+  const repeated = expand && item.detail && item.detail.trim() === reason?.trim();
+  const explanation = reason && !repeated ? <Clamp>{reason}</Clamp> : null;
   return (
     <Row
       icon={KIND_ICONS[item.kind] ?? "unknown"}
       tone={quiet ? undefined : "attention"}
       title={item.title}
-      href={link?.kind === "web" ? link.value : undefined}
+      href={!expand && link?.kind === "web" ? link.value : undefined}
       age={state?.kind === "done" ? null : age}
-      action={
-        controls ? (
-          <WaitingAction
-            action={action}
-            name={item.title}
-            state={state}
-            onPress={() => controls.press(action, item)}
-          />
-        ) : null
-      }
+      action={expand ? null : button}
       meta={[
         <code key="key" className="ui-mono">
           {item.key}
@@ -193,13 +198,29 @@ function ListItem({
           </Chip>
         ) : null,
         link?.kind === "text" ? link.value : null,
-        path ? <CopyText key={path} text={path} /> : null,
+        path && !expand ? <CopyText key={path} text={path} /> : null,
       ]}
       extra={
-        <>
-          {reason ? <Clamp>{reason}</Clamp> : null}
-          <ActionProblem state={state} />
-        </>
+        expand ? null : (
+          <>
+            {explanation}
+            <ActionProblem state={state} />
+          </>
+        )
+      }
+      details={
+        expand ? (
+          <>
+            {link?.kind === "web" ? (
+              <a href={link.value} target="_blank" rel="noopener noreferrer">
+                Open task
+              </a>
+            ) : null}
+            {path ? <CopyText text={path} /> : null}
+            {explanation}
+            <ConfirmationPanel item={item} controls={controls} notNow={button} />
+          </>
+        ) : null
       }
     />
   );
@@ -209,9 +230,14 @@ function ListItem({
 const rowKeys = (keys: string[]): string[] =>
   keys.map((key, at) => `${key}:${keys.slice(0, at).filter((other) => other === key).length}`);
 
-export function listItems(items: ListedItem[], now: number, controls: WaitingControls | null) {
+export function listItems(
+  items: ListedItem[],
+  now: number,
+  controls: WaitingControls | null,
+  expandConfirm = false,
+) {
   const keys = rowKeys(items.map(({ item }) => item.key));
-  return items.map(({ item, onHold }, index) => (
+  return items.map(({ item, onHold, group }, index) => (
     <ListItem
       key={keys[index]}
       item={item}
@@ -221,6 +247,7 @@ export function listItems(items: ListedItem[], now: number, controls: WaitingCon
           <When at={item.since} now={now} format={waitingText} />
         )
       }
+      expand={expandConfirm && group === "confirm"}
       action="snooze"
       controls={controls}
     />
@@ -313,7 +340,7 @@ function GroupList({
     ) : (
       <EmptyState tick={false}>None found in what could be read</EmptyState>
     );
-  return <RowList>{listItems(items, now, controls)}</RowList>;
+  return <RowList>{listItems(items, now, controls, true)}</RowList>;
 }
 
 const taskItems = (items: TodoTask[], now: number) =>
@@ -371,6 +398,7 @@ const GROUP_LOOKS: Record<WaitingGroupKey, readonly [IconName, Domain]> = {
   prs: ["pull", "prs"],
   decisions: ["hand", "tasks"],
   actions: ["task", "tasks"],
+  confirm: ["check", "tasks"],
 };
 
 function ListView({
@@ -411,6 +439,20 @@ function ListView({
           </>
         }
       />
+      {controls &&
+        [...controls.notices].map(([key, notice]) => (
+          <div key={key} className="ui-note" data-tone="warn">
+            <strong>{notice}</strong>{" "}
+            <button
+              type="button"
+              className="ui-action"
+              aria-label={`Dismiss: ${notice}`}
+              onClick={() => controls.dismiss(key)}
+            >
+              Dismiss
+            </button>
+          </div>
+        ))}
       {part?.ok && (part.stale || part.warnings.length > 0) ? (
         <Part part={part} now={now}>
           {() => null}

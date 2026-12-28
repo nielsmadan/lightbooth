@@ -1,6 +1,6 @@
 # Architecture
 
-Lightbooth is one Node process that answers a few JSON routes under `/api` and serves a static React page. It holds no state of its own: every value is read from a fleet CLI, cached for seconds or minutes, and joined in memory. Lightbooth may put an item off or show it again, and nothing else; it never approves, merges, starts, ends or sends anything (see [Controls](#controls)).
+Lightbooth is one Node process that answers a few JSON routes under `/api` and serves a static React page. It holds no state of its own: every value is read from a fleet CLI, cached for seconds or minutes, and joined in memory. The optional [controls](#controls) let you put an item off, show it again or answer a request for confirmation. Slime Mold records the answer, closes the task on Confirm and hands it back and notifies the agent on Error.
 
 ## Stack
 
@@ -14,7 +14,7 @@ Lightbooth is one Node process that answers a few JSON routes under `/api` and s
 
 ## Data sources
 
-Data comes only from the `--json` output of the fleet's CLIs. Lightbooth never opens a SQLite file or a private state file, and it runs only the commands in this table and the two of [Controls](#controls):
+Data comes only from the `--json` output of the fleet's CLIs. Lightbooth never opens a SQLite file or a private state file, and it runs only the commands in this table and the three of [Controls](#controls):
 
 | Command                                                        | Feeds                                                                                                 |
 | -------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
@@ -46,7 +46,7 @@ A failed command's message is the JSON error's `error.message` if stdout parses 
 
 ### Side effects of reading
 
-`bellhop agents` and `bellhop sessions` do bellhop's own housekeeping on every call by any caller: they may start its delivery drainer when work is due, and `agents` may persist refreshed bindings. This is accepted for now. Lightbooth limits how often it happens (fleet TTL 15 s, nothing runs while no browser polls) and a side-effect-free read mode has been requested from bellhop. Apart from the two commands of [Controls](#controls), nothing that changes fleet state is ever run: nothing that sends, launches, binds, joins, archives, installs, resets or applies.
+`bellhop agents` and `bellhop sessions` do bellhop's own housekeeping on every call by any caller: they may start its delivery drainer when work is due, and `agents` may persist refreshed bindings. This is accepted for now. Lightbooth limits how often it happens (fleet TTL 15 s, nothing runs while no browser polls) and a side-effect-free read mode has been requested from bellhop. Only the three commands in [Controls](#controls) request changes to fleet state.
 
 ## Server modules
 
@@ -56,7 +56,7 @@ A failed command's message is the JSON error's `error.message` if stdout parses 
 | `app.ts`                         | `createApp`: wires the middleware, the routes, static files and the error handlers       |
 | `auth.ts`                        | the access checks of both auth modes as middleware                                       |
 | `static.ts`                      | serving the built UI from the web root; a path or symlink that leads outside it is 404   |
-| `controls.ts`, `morning.ts`      | the two write routes with their request checks, and the time an item comes back          |
+| `controls.ts`, `morning.ts`      | the three write routes with their request checks, and the time an item comes back        |
 | `feeds.ts`                       | `createFeeds`: one cache per command, the keyed caches, known triggers                   |
 | `routes.ts`                      | one function per route: read the feeds it needs and assemble the response                |
 | `parts.ts`                       | one builder per response part, from fetched feeds; group and clock take a history getter |
@@ -147,12 +147,13 @@ When `[usage] enabled` is false, `/api/usage` answers `{ off: true }` without ru
 
 ## Controls
 
-`[controls] enabled` (default false) adds the two write routes. While it is off they do not exist (404), the page carries no token and shows no button, and `slimemold waiting` is never run.
+`[controls] enabled` (default false) adds the three write routes. While it is off they do not exist (404), the page carries no token and shows no button, and `slimemold waiting` is never run.
 
-| Route                        | Body    | Command                                     |
-| ---------------------------- | ------- | ------------------------------------------- |
-| `POST /api/waiting/snooze`   | `{key}` | `slimemold waiting snooze KEY --until TIME` |
-| `POST /api/waiting/unsnooze` | `{key}` | `slimemold waiting unsnooze KEY`            |
+| Route                        | Body                   | Command                                                                     |
+| ---------------------------- | ---------------------- | --------------------------------------------------------------------------- |
+| `POST /api/waiting/snooze`   | `{key}`                | `slimemold waiting snooze KEY --until TIME`                                 |
+| `POST /api/waiting/unsnooze` | `{key}`                | `slimemold waiting unsnooze KEY`                                            |
+| `POST /api/waiting/answer`   | `{key, outcome, text}` | `slimemold waiting answer KEY --confirm --as-clock` or `--error --as-clock` |
 
 **Request checks.** After the access check of the auth mode, which covers `Host`, a request is refused with 403 before anything is read or run unless:
 
@@ -162,13 +163,17 @@ When `[usage] enabled` is false, `/api/usage` answers `{ off: true }` without ru
 
 The page with the token is sent with `no-store`, and with `frame-ancestors 'none'` and `X-Frame-Options: DENY`, so another site cannot frame it and lure a click. Another site cannot read the token either, since no CORS header is ever sent. A local process can fetch the page and use the token, as it can run the CLI itself; local mode accepts that for this control only.
 
-**The key** is 1 to 200 characters without control characters and does not start with `-`; anything else in the body, a time included, is a 400. It must be in the `items` (snooze) or `snoozed` (unsnooze) of the last good `slimemold work`, otherwise 410; the command itself refuses a key that has left since. The check does not wait for a reload, so a second press is not held up by the first. Without a readable list, or with a Slime Mold that sends no `snoozed`, the answer is 409. None of these runs a write.
+**The key** is 1 to 200 characters without control characters and does not start with `-`. Extra fields give a 400. For snooze it must be in `items` and for unsnooze in `snoozed` of the last good `slimemold work`, otherwise 410; the command itself refuses a key that has left since. The check does not wait for a reload, so a second press is not held up by the first. Both require a readable list with `snoozed`, otherwise 409. None of these runs a write.
+
+**Confirm and Error** check the same last good `work` list. Slime Mold checks again when it records the answer. A missing list gives 409. Only a non-pull item marked `needs: "confirm"` in `items` can be answered. Other keys give 410. The body takes the key, an outcome of `"confirm"` or `"error"` and a string `text` of up to 4096 UTF-8 bytes, empty for no note. JSON escaping can expand the request body to 32 KiB. The runner sends the text as UTF-8 on standard input and closes the pipe. Logs include the key and result only, even when the command echoes the note on error. The `--as-clock` flag makes Slime Mold use its installed configuration and send the Error notification at once.
+
+The `waiting-answer` event reports `answered` on exit 0 and `refused` or `error` on exit 1. Lightbooth returns the outcome and any `notification` for recorded answers. On Error, `sent` means the agent was told, `no-recipient` leaves a notice on Todo until dismissed or the page is reloaded and the remaining known values mean delivery will follow. All three clear the note. A command error gives 502 with its `error` code and any `id`. The page keeps the note and allows a retry with either button and edited text.
 
 **The time** is computed by the server (`morning.ts`): the next 09:00 in its own time zone that is at least one hour away, with the offset of that day. The hour makes a press shortly before 09:00 last past the next digest at 08:00.
 
-**The answer.** `snoozed`, `unsnoozed`, `not-snoozed` and `refused` with its `reason` are 200s. An `error` document, another exit code, unreadable output or a timeout is a 502 with the text. After every command, whatever its outcome, the `slimemold work` cache is outdated, so the next read waits for a fresh list. `feeds.ts` keeps the two commands apart from the read feeds (`WaitingCommands`), and only `controls.ts` receives them.
+**The answer.** `answered`, `snoozed`, `unsnoozed`, `not-snoozed` and `refused` with its `reason` are 200s. On `answer`, exit code 2 (an older Slime Mold without the subcommand) is a 501 with its stderr text. An `error` document, another exit code, unreadable output or a timeout is a 502 with the text. After `snooze`, `unsnooze` or `answer`, whatever its outcome, the `slimemold work` cache is outdated, so the next read waits for a fresh list. `feeds.ts` keeps the three commands apart from the read feeds (`WaitingCommands`), and only `controls.ts` receives them.
 
-**In the page,** a press marks its row as busy, shows the answer there until 1.2 s after the latest answer and then reads `/api/work`. The row moves only when the list says so, so counts are never guessed. A failed press leaves its note on the row for as long as the item stays in the list it was pressed in. Rows are keyed by item, so when one leaves, the focus goes to the page and never to the button of the next item. A 403 or a 404 means that the page is older than the running server, and it asks for a reload.
+**In the page,** a row press marks its row as busy, shows the answer there until 1.2 s after the latest answer and then reads `/api/work`. The row moves only when the list says so, so counts are never guessed. A failed press leaves its note on the row for as long as the item stays in the list it was pressed in. Rows are keyed by item, so when one leaves, the focus goes to the page and never to the button of the next item. For confirmation, the page keeps the draft by key in memory across polls, row changes and failed saves. Both buttons lock while the answer is pending. A recorded answer clears the draft. If a stale read still shows the item, the page keeps the buttons locked until a fresh list arrives. A 403 or a 404 means that the page is older than the running server, and it asks for a reload.
 
 ## Environment of `rl`
 
@@ -178,10 +183,10 @@ For the `rl` run the server removes `CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `PI_CODIN
 
 Every CLI runs through a runner from `src/server/run.ts`, one pool per source:
 
-- `spawn` with an argument array and no shell; stdin is ignored.
-- Each child is its own process group, and a timeout (15 s per command) or output overflow kills the whole group with `SIGKILL`, so a CLI's own children cannot linger.
+- `spawn` with an argument array and no shell; stdin is ignored except for the note sent to `waiting answer`.
+- Each child is its own process group, and a timeout or output overflow kills the whole group with `SIGKILL`, so a CLI's own children cannot linger.
 - Output is capped at 16 MiB per stream; exceeding it fails the command.
-- Each source has its own number of slots (`SOURCE_SLOTS` in `run.ts`): 2 for bellhop and hooklinesinker, 3 for slimemold, 4 for callboard because `/api/recent` reads one history per clock DM, and 1 for ringleader. Further requests for a source queue. The 15 s timeout (35 s for `slimemold work` and `slimemold waiting`) counts from when a command is requested, so time spent queued counts against it.
+- Each source has its own number of slots (`SOURCE_SLOTS` in `run.ts`): 2 for bellhop and hooklinesinker, 3 for slimemold, 4 for callboard because `/api/recent` reads one history per clock DM, and 1 for ringleader. Further requests for a source queue. The 15 s timeout (35 s for `slimemold work` and other `slimemold waiting` calls, 45 s for `waiting answer`) counts from when a command is requested, so time spent queued counts against it. The page allows 90 s for an answer, including a possible first read of the waiting list.
 - On `SIGTERM` or `SIGINT` every pool's live groups are killed, queued requests are refused, and the server closes, with a 5 s deadline. A group is killed even when its first process has already exited, so a grandchild that still holds the output pipes does not survive.
 
 ## Auth model
@@ -239,14 +244,16 @@ The Todo view (`#todo`) lists what waits for the maintainer. When `slimemold wor
 ```
 waiting_for_maintainer: {
   complete: boolean, problems: string[],
-  items: [{ kind, key, title, url, owner, since, reason, needs }],  // oldest first
-  snoozed?: [{ ...item, until }]                                    // put off, not in items
+  items: [{ kind, key, title, url, owner, since, reason, needs, asked_by, detail }], // oldest first
+  snoozed?: [{ ...item, until }]                                                    // put off, not in items
 }
 ```
 
-Each item carries `needs`: `"decision"`, `"action"`, `"parked"` or `null` (an older Slime Mold that omits `needs` is treated as `null`). `kind: "pull"` always goes to **PRs**, whatever `needs` says. Everything else — including an unknown `kind` — goes by `needs`: `"decision"` to **Decisions**, `"parked"` to one folded **On hold** group after the active groups, and `"action"`, `null`, omitted or an unknown value to **Actions**; no item is dropped. When `needs` is set, only `"parked"` is on hold (a blocked task marked `"decision"` or `"action"` stays active); when `needs` is `null` or omitted, a `task` whose tasks in the same document are all blocked is folded under **On hold**. On-hold items are excluded from the three group counts, the Todo total, the badge, Home's number and Status's waiting total, and named apart in the summary. When no item in `items` or `snoozed` carries a non-null `needs`, the **Decisions** group and its count are omitted. `since` is an ISO time, shown as "waiting 3 d", with no age when it is null. A `url` becomes a link only when it starts with `https://`, and a `proposals/` path in `url` or `reason` gets a copy button. `complete: false` makes every count a lower bound and folds `problems` into a note. A malformed item is skipped with a warning and also makes the list incomplete. A malformed list is ignored with a warning, and the view falls back as for an older Slime Mold.
+The values of `needs` are `"decision"`, `"action"`, `"confirm"`, `"parked"` or `null` (an older Slime Mold that omits `needs` is treated as `null`). `kind: "pull"` always goes to **PRs**, whatever `needs` says. Everything else — including an unknown `kind` — goes by `needs`: `"decision"` to **Decisions**, `"confirm"` to **To confirm** after **Actions**, `"parked"` to one folded **On hold** group after the active groups, and `"action"`, `null`, omitted or an unknown value to **Actions**; no item is dropped. When `needs` is set, only `"parked"` is on hold (a blocked task marked `"decision"`, `"action"` or `"confirm"` stays active); when `needs` is `null` or omitted, a `task` whose tasks in the same document are all blocked is folded under **On hold**. On-hold items are excluded from the group counts, the Todo total, the badge, Home's number and Status's waiting total, and named apart in the summary. When no item in `items` or `snoozed` carries a non-null `needs`, the **Decisions** group and its count are omitted. `since` is an ISO time, shown as "waiting 3 d", with no age when it is null. A `url` becomes a link only when it starts with `https://`, and a `proposals/` path in `url` or `reason` gets a copy button. `complete: false` makes every count a lower bound and folds `problems` into a note. A malformed item is skipped with a warning and also makes the list incomplete. A malformed list is ignored with a warning, and the view falls back as for an older Slime Mold.
 
-`snoozed` holds the items that are put off. They do not count in Todo, its badge, Home or Status, and appear in the closed Snoozed group at the end of Todo with the time they come back. On Status a snoozed task keeps its row with a "Snoozed" pill. The PRs view shows the review state of every pull request, so a snoozed one still says there whom it waits for. A Slime Mold without the feature omits it, and then no row has a button. A malformed entry is skipped with a warning and makes the list incomplete.
+Todo shows **To confirm** and its count only when it has an active item. The row opens to `detail` as plain text, preserving line breaks and omitting any `reason` that matches after trimming surrounding whitespace. With controls enabled it also offers an optional note, Confirm, Error and, when supported, Not now. The Error explanation names `asked_by` or says "whoever looks after it". Slime Mold supplies up to 1000 characters of detail. Both fields default to null in active and snoozed items. Home lists the same items with the usual row controls.
+
+`snoozed` holds the items that are put off. They do not count in Todo, its badge, Home or Status, and appear in the closed Snoozed group at the end of Todo with the time they come back. On Status a snoozed task keeps its row with a "Snoozed" pill. The PRs view shows the review state of every pull request, so a snoozed one still says there whom it waits for. A Slime Mold without snoozing omits it and the page hides Not now and Undo. A malformed entry is skipped with a warning and makes the list incomplete.
 
 Without the key, Todo assembles the list itself: the pull requests that the PRs view counts as "Waiting for you", and every task that `slimemold work` marks `for_maintainer`, owned or not. The app shell polls `/api/pulls` and `/api/work` every 30 seconds on every tab, because the Todo badge needs both. `selectTodo` in `src/web/todo.ts` selects and counts these items, and `selectList` beside it reads the waiting list. When one source is unread, the total is shown as a lower bound ("3+"), or as "—" without a badge when nothing is known. A task's `link` becomes a link only when it starts with `https://`; a path in `proposals/` is shown with a copy button, because Lightbooth does not serve those files.
 

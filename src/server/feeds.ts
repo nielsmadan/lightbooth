@@ -1,4 +1,11 @@
-import type { AccountLimits, SourceName, WaitingAnswer } from "../shared/api";
+import type {
+  AccountLimits,
+  ConfirmationFailure,
+  ConfirmationResult,
+  SourceName,
+  WaitingAnswer,
+  WaitingOutcome,
+} from "../shared/api";
 import { type CacheResult, recencySet, refreshingCache, versionedCache } from "./cache";
 import type { Config } from "./config";
 import { SourceFailure } from "./errors";
@@ -44,6 +51,11 @@ export interface HistoryFeed {
 
 export interface WaitingCommands {
   list(): Promise<slimemold.SmWaiting | null>;
+  answer(
+    key: string,
+    outcome: WaitingOutcome,
+    text: string,
+  ): Promise<ConfirmationResult | ConfirmationFailure>;
   snooze(key: string, until: string): Promise<WaitingAnswer>;
   unsnooze(key: string): Promise<WaitingAnswer>;
 }
@@ -214,9 +226,9 @@ export function createFeeds(config: Config, deps: FeedDeps): Feeds & { waiting: 
     CLOCK_TTL_MS,
     () => run(slimemold.work),
   );
-  const changeWaiting = async (
-    invocation: Invocation<slimemold.SmWaitingAnswer>,
-  ): Promise<WaitingAnswer> => {
+  const changeWaiting = async <T>(
+    invocation: Invocation<slimemold.SmWaitingAnswer<T>>,
+  ): Promise<T> => {
     try {
       return (await run(invocation)).answer;
     } finally {
@@ -249,6 +261,7 @@ export function createFeeds(config: Config, deps: FeedDeps): Feeds & { waiting: 
         const loaded = await work.get();
         return loaded.ok ? loaded.value.waitingForMaintainer : null;
       },
+      answer: (key, outcome, text) => changeWaiting(slimemold.answer(key, outcome, text)),
       snooze: (key, until) => changeWaiting(slimemold.snooze(key, until)),
       unsnooze: (key) => changeWaiting(slimemold.unsnooze(key)),
     },

@@ -1,9 +1,12 @@
 import { z } from "zod";
 import {
+  type ConfirmationFailure,
+  type ConfirmationResult,
   type StandardsSnapshot,
   USAGE_STATUSES,
   type UsageReport,
   type WaitingAnswer,
+  type WaitingOutcome,
 } from "../../shared/api";
 import { camelKeys, orNull } from "../schema";
 import { cliWarnings, type Invocation, parseEnvelope, parseRecords } from "./common";
@@ -530,7 +533,7 @@ const workOwner = z.object({
   pulls: z.array(z.unknown()),
   workers: z.array(z.unknown()),
 });
-const waitingItem = z.object({
+const waitingFields = z.object({
   kind: z.string(),
   key: z.string(),
   title: z.string(),
@@ -539,8 +542,11 @@ const waitingItem = z.object({
   since: optionalString,
   reason: optionalString,
   needs: optionalString,
+  asked_by: optionalString,
+  detail: optionalString,
 });
-const snoozedItem = waitingItem.extend({ until: z.string() });
+const waitingItem = camelKeys(waitingFields);
+const snoozedItem = camelKeys(waitingFields.extend({ until: z.string() }));
 const waitingEnvelope = z.object({
   complete: z.boolean(),
   problems: orNull(z.array(z.string())),
@@ -730,15 +736,15 @@ const unsnoozeAnswer = z.discriminatedUnion("status", [
 ]);
 const waitingFault = z.object({ status: z.literal("error"), error: z.string() });
 
-export interface SmWaitingAnswer {
-  answer: WaitingAnswer;
+export interface SmWaitingAnswer<T = WaitingAnswer> {
+  answer: T;
   warnings: string[];
 }
 
-const waitingCommand = (
+const waitingCommand = <T>(
   args: readonly string[],
-  schema: z.ZodType<WaitingAnswer>,
-): Invocation<SmWaitingAnswer> => ({
+  schema: z.ZodType<T>,
+): Invocation<SmWaitingAnswer<T>> => ({
   source: "slimemold",
   args: ["waiting", ...args],
   timeoutMs: WORK_TIMEOUT_MS,
@@ -749,6 +755,38 @@ const waitingCommand = (
     return { answer: parseEnvelope("slimemold", schema, json, null), warnings: [] };
   },
 });
+
+const confirmation = z.discriminatedUnion("status", [
+  z.object({
+    status: z.literal("answered"),
+    outcome: z.enum(["confirm", "error"]),
+    notification: z.string().optional(),
+  }),
+  refusedAnswer,
+  waitingFault.extend({ id: z.string().optional() }),
+]);
+
+export function answer(
+  key: string,
+  outcome: WaitingOutcome,
+  text: string,
+): Invocation<SmWaitingAnswer<ConfirmationResult | ConfirmationFailure>> {
+  return {
+    source: "slimemold",
+    args: ["waiting", "answer", key, `--${outcome}`, "--as-clock"],
+    stdin: text,
+    timeoutMs: 45_000,
+    okExitCodes: [0, 1],
+    parse: (json, exitCode) => {
+      const answer = parseEnvelope("slimemold", confirmation, json, null);
+      const expected = answer.status === "answered" ? 0 : 1;
+      if (exitCode !== expected || (answer.status === "answered" && answer.outcome !== outcome)) {
+        throw new Error("unexpected confirmation result");
+      }
+      return { answer, warnings: [] };
+    },
+  };
+}
 
 export function snooze(key: string, until: string): Invocation<SmWaitingAnswer> {
   return waitingCommand(["snooze", key, "--until", until], snoozeAnswer);

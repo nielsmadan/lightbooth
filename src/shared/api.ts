@@ -387,6 +387,13 @@ export interface WorkResponse {
   work: Sourced<WorkSnapshot>;
 }
 
+export const MAX_ANSWER_BYTES = 4096;
+export type WaitingOutcome = "confirm" | "error";
+export type ConfirmationResult =
+  | { status: "answered"; outcome: WaitingOutcome; notification?: string }
+  | { status: "refused"; reason: string };
+export type ConfirmationFailure = { status: "error"; error: string; id?: string };
+
 export type WaitingActionName = "snooze" | "unsnooze";
 export type WaitingAnswer =
   | { status: "snoozed"; until: string }

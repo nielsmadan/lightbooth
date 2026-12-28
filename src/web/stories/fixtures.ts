@@ -2,6 +2,7 @@ import type {
   ClockLogEntry,
   ClockResponse,
   ClockTriggersResponse,
+  ConfirmationResult,
   FleetResponse,
   LimitsResponse,
   Pull,
@@ -33,7 +34,12 @@ const error = {
   message: "Example source unavailable",
 };
 const failed = { ok: false as const, error, fetchedAt: time, warnings: [] as string[] };
-const WAITING_STATES = ["todo-list-snooze", "todo-list-refused", "todo-list-fault"] as const;
+const WAITING_STATES = [
+  "todo-list-confirm",
+  "todo-list-snooze",
+  "todo-list-refused",
+  "todo-list-fault",
+] as const;
 type WaitingState = (typeof WAITING_STATES)[number];
 
 type State =
@@ -253,7 +259,7 @@ function waitingList(state: State): NonNullable<WorkSnapshot["waitingForMaintain
     key: string,
     title: string,
     seconds: number | null,
-    rest: { url?: string; owner?: string; reason?: string; needs?: string | null } = {},
+    rest: Partial<WaitingEntry> = {},
   ) => ({
     kind,
     key,
@@ -262,6 +268,8 @@ function waitingList(state: State): NonNullable<WorkSnapshot["waitingForMaintain
     owner: null,
     reason: null,
     needs: null,
+    askedBy: null,
+    detail: null,
     since: seconds === null ? null : new Date((epoch - seconds) * 1000).toISOString(),
     ...rest,
     ...(noMarks ? { needs: null } : {}),
@@ -286,6 +294,16 @@ function waitingList(state: State): NonNullable<WorkSnapshot["waitingForMaintain
     }),
   ];
   const items = [
+    ...(state === "todo-list-confirm"
+      ? [
+          item("task", "EX-71", "Try the keyboard shortcut", 3600, {
+            needs: "confirm",
+            askedBy: "alpha",
+            detail: "Open the list.\nPress <Esc> to close it.",
+          }),
+          item("task", "EX-72", "Check the export", 900, { needs: "confirm" }),
+        ]
+      : []),
     item("wait", "EX-52", "Example task blocked on an answer", 12 * 86400, {
       owner: "alpha",
       reason: "Example wait: maintainer to answer proposals/example-answer.md",
@@ -353,11 +371,24 @@ const snoozedEntry = (item: WaitingEntry): SnoozedEntry => ({
 
 function waitingClient(state: State, work: WorkSnapshot): WaitingClient {
   const list = work.waitingForMaintainer;
-  const answer = async (change: () => WaitingAnswer): Promise<WaitingAnswer> => {
+  const answer = async <T extends WaitingAnswer | ConfirmationResult>(
+    change: () => T,
+  ): Promise<T | { status: "refused"; reason: string }> => {
     if (state === "todo-list-fault") throw new ApiError(502, "Example snooze file is not writable");
     return state === "todo-list-refused" ? { status: "refused", reason: "unknown-key" } : change();
   };
   return {
+    answer: (key, outcome) =>
+      answer(() => {
+        const item = list?.items.find((entry) => entry.key === key && entry.needs === "confirm");
+        if (!list || !item) return { status: "refused", reason: "unknown-key" };
+        list.items = list.items.filter((other) => other !== item);
+        return {
+          status: "answered",
+          outcome,
+          ...(outcome === "error" ? { notification: "sent" } : {}),
+        };
+      }),
     snooze: (key) =>
       answer(() => {
         const item = list?.items.find((entry) => entry.key === key);

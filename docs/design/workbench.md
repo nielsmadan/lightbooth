@@ -28,13 +28,14 @@ Neighbouring levels differ by at least 2px. Only system fonts are used.
 ### Page rules
 
 - The shell provides `<main className="ui-page">`, which spaces its children. A view returns a fragment: one `PageHeader`, then `Card`s or `CardGrid`s. No bare text sits on the page background.
-- Amber (`attention`) marks only what waits for the maintainer, and the interface calls them "you". Todo groups waiting items as **PRs**, **Decisions** (omitted when no `needs` marks are present) and **Actions**, with parked items folded under **On hold** outside the waiting counts.
+- Amber (`attention`) marks only what waits for the maintainer, and the interface calls them "you". Todo groups waiting items as **PRs**, **Decisions** (omitted when no `needs` marks are present) and **Actions**. **To confirm** follows Actions while it has items. Parked items sit under **On hold** outside the waiting counts.
 - Say a fact once. A count that matters is a coloured chip, not a sentence.
 - What fails comes first and stays open; what passes is folded behind a count (`CheckList` in `src/web/CheckList.tsx`).
 - Free text of unknown length goes in a `Clamp`. A plain string in a row's `extra` is clamped already.
 - Colour never stands alone: a pill, a failed source and an empty state also carry an icon or a word.
 - Links and buttons are at least 24px high.
-- The only controls that change anything are **Not now** and **Undo** (`WaitingAction`). They stay quiet, keep their place while they work, and show a refusal on their own row.
+- The write controls are **Not now**, **Undo** (`WaitingAction`), **Confirm** and **Error** (`ConfirmationPanel`). They stay quiet, keep their place and size while they work, and show problems in one short sentence with raw text folded away.
+- A confirmation row opens to the instructions as plain text. The labelled note and buttons sit inside the disclosure so the summary stays a single keyboard target. The byte count gives the 4096-byte limit and both answers lock while the note is too long. The buttons share a busy state and the page announces the outcome. A failed save keeps the note visible. With controls off, the row shows the instructions alone.
 - Large token counts and money go through `src/web/amounts.tsx`.
 - Every list is a `RowList` of `Row`s.
 - Every time is a `When` (`src/web/When.tsx`), never a date formatted in a view. See [Times](#times).

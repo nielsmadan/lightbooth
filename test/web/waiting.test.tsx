@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import type { WorkSnapshot } from "../../src/shared/api";
 import { AppScreen } from "../../src/web/App";
@@ -86,6 +86,39 @@ describe("Todo with the single list", () => {
     await show("todo-list");
     expect(screen.getByRole("button", { name: "Copy proposals/example-decision.md" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Copy proposals/example-answer.md" })).toBeTruthy();
+  });
+
+  test("shows matching instructions once with their line breaks and proposal copy button", async () => {
+    const detail = "Read proposals/example.md.\nTry the shortcut.";
+    const client = await withList((list) => ({
+      ...list,
+      items: list.items.map((item) =>
+        item.key === "EX-41"
+          ? { ...item, needs: "confirm", reason: `  ${detail}\n`, detail }
+          : item,
+      ),
+    }));
+    await show("todo-list", "todo", client);
+    const group = card("To confirm");
+    fireEvent.click(group.getByText("Example task with an unknown age"));
+    expect(group.getByText(/Try the shortcut/).textContent).toBe(detail);
+    expect(group.getByRole("button", { name: "Copy proposals/example.md" })).toBeTruthy();
+  });
+
+  test("shows both the reason and instructions when they differ", async () => {
+    const client = await withList((list) => ({
+      ...list,
+      items: list.items.map((item) =>
+        item.key === "EX-41"
+          ? { ...item, needs: "confirm", reason: "Check the shortcut.", detail: "Press Escape." }
+          : item,
+      ),
+    }));
+    await show("todo-list", "todo", client);
+    const group = card("To confirm");
+    fireEvent.click(group.getByText("Example task with an unknown age"));
+    expect(group.getByText("Check the shortcut.")).toBeTruthy();
+    expect(group.getByText("Press Escape.")).toBeTruthy();
   });
 
   test("links only https urls", async () => {
@@ -253,6 +286,8 @@ test.each([
     owner: null,
     reason: null,
     needs: null,
+    askedBy: null,
+    detail: null,
   };
   render(
     listItems(

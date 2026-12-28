@@ -22,6 +22,31 @@ describe("superviseChild", () => {
     expect(await child.result).toEqual({ exitCode: 3, stdout: "out", stderr: "bad\n" });
   });
 
+  test("passes the exact input through the pipe and closes it", async () => {
+    const stdin = "-Grüße\nZweite Zeile\n";
+    const child = superviseChild(
+      {
+        ...script("process.stdin.pipe(process.stdout)"),
+        stdin,
+        timeoutMs: 10_000,
+      },
+      limits,
+    );
+    expect(await child.result).toEqual({ exitCode: 0, stdout: stdin, stderr: "" });
+  });
+
+  test("survives a child exiting without reading its input", async () => {
+    const child = superviseChild(
+      {
+        ...script("process.exit(2)"),
+        stdin: "x".repeat(1024 * 1024),
+        timeoutMs: 10_000,
+      },
+      limits,
+    );
+    expect((await child.result).exitCode).toBe(2);
+  });
+
   test("merges env and removes keys mapped to undefined", async () => {
     process.env.LIGHTBOOTH_TEST_REMOVED = "present";
     try {

@@ -3,6 +3,8 @@ import {
   type ClockResponse,
   type ClockTraceResponse,
   type ClockTriggersResponse,
+  type ConfirmationFailure,
+  type ConfirmationResult,
   type ErrorBody,
   type FleetResponse,
   type LimitsResponse,
@@ -14,11 +16,13 @@ import {
   type UsageResponse,
   type WaitingActionName,
   type WaitingAnswer,
+  type WaitingOutcome,
   type WorkResponse,
 } from "../shared/api";
 
-// Reading a first list and changing it may each take 35 s on the server.
+// A first work read can take 35 s before the 45 s answer starts.
 const CHANGE_TIMEOUT_MS = 80_000;
+const ANSWER_TIMEOUT_MS = 90_000;
 
 export function pageTokenOf(page: Document): string | null {
   return page.querySelector<HTMLMetaElement>(`meta[name="${PAGE_TOKEN_META}"]`)?.content || null;
@@ -28,13 +32,17 @@ export class ApiError extends Error {
   constructor(
     readonly status: number | null,
     readonly detail: string | null = null,
+    readonly confirmation: ConfirmationFailure | null = null,
   ) {
     super(status === null ? "server unreachable" : `${status}`);
     this.name = "ApiError";
   }
 }
 
-export type WaitingClient = Record<WaitingActionName, (key: string) => Promise<WaitingAnswer>>;
+export interface WaitingClient
+  extends Record<WaitingActionName, (key: string) => Promise<WaitingAnswer>> {
+  answer(key: string, outcome: WaitingOutcome, text: string): Promise<ConfirmationResult>;
+}
 
 export interface Client {
   waiting: WaitingClient | null;
@@ -59,9 +67,14 @@ function isErrorBody(body: unknown): body is ErrorBody {
   );
 }
 
-async function errorDetail(response: Response): Promise<string | null> {
+async function responseError(response: Response): Promise<ApiError> {
   const body: unknown = await response.json().catch(() => null);
-  return isErrorBody(body) ? body.error : null;
+  if (!isErrorBody(body)) return new ApiError(response.status);
+  if (response.status === 502 && "status" in body && body.status === "error") {
+    const id = "id" in body && typeof body.id === "string" ? body.id : undefined;
+    return new ApiError(response.status, body.error, { status: "error", error: body.error, id });
+  }
+  return new ApiError(response.status, body.error);
 }
 
 export interface ClientOptions {
@@ -78,24 +91,25 @@ export function createClient(
     const response = await fetchImpl(`${base}${path}`, init).catch(() => {
       throw new ApiError(null);
     });
-    if (!response.ok) throw new ApiError(response.status, await errorDetail(response));
+    if (!response.ok) throw await responseError(response);
     return (await response.json()) as T;
   };
   const get = <T>(path: string, signal: AbortSignal) => send<T>(path, { signal });
-  const change = (action: WaitingActionName, key: string, token: string) =>
-    send<WaitingAnswer>(`/api/waiting/${action}`, {
+  const change = <T>(action: WaitingActionName | "answer", body: object, token: string) =>
+    send<T>(`/api/waiting/${action}`, {
       method: "POST",
       headers: { "Content-Type": "application/json", [PAGE_TOKEN_HEADER]: token },
-      body: JSON.stringify({ key }),
-      signal: AbortSignal.timeout(CHANGE_TIMEOUT_MS),
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(action === "answer" ? ANSWER_TIMEOUT_MS : CHANGE_TIMEOUT_MS),
     });
   return {
     waiting:
       pageToken === null
         ? null
         : {
-            snooze: (key) => change("snooze", key, pageToken),
-            unsnooze: (key) => change("unsnooze", key, pageToken),
+            snooze: (key) => change("snooze", { key }, pageToken),
+            unsnooze: (key) => change("unsnooze", { key }, pageToken),
+            answer: (key, outcome, text) => change("answer", { key, outcome, text }, pageToken),
           },
     work: (signal) => get("/api/work", signal),
     pulls: (signal) => get("/api/pulls", signal),

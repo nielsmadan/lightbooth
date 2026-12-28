@@ -71,7 +71,7 @@ export function selectTodo(pulls: PullsResponse | null, work: WorkResponse | nul
 }
 
 export type WaitingEntry = NonNullable<WorkSnapshot["waitingForMaintainer"]>["items"][number];
-export type WaitingGroupKey = "prs" | "decisions" | "actions";
+export type WaitingGroupKey = "prs" | "decisions" | "actions" | "confirm";
 export type ListedItem =
   | { item: WaitingEntry; onHold: true; group: null }
   | { item: WaitingEntry; onHold: false; group: WaitingGroupKey };
@@ -92,6 +92,7 @@ function classifyWaiting(item: WaitingEntry, blocked: (key: string) => boolean):
   if (item.kind === "pull") return { item, group: "prs", onHold: false };
   const needs = item.needs ?? null;
   if (needs === "parked") return { item, group: null, onHold: true };
+  if (needs === "confirm") return { item, group: "confirm", onHold: false };
   if (needs === "decision") return { item, group: "decisions", onHold: false };
   if (needs === null && item.kind === "task" && blocked(item.key)) {
     return { item, group: null, onHold: true };
@@ -128,17 +129,15 @@ const GROUPS = [
   ["prs", "PRs"],
   ["decisions", "Decisions"],
   ["actions", "Actions"],
+  ["confirm", "To confirm"],
 ] as const satisfies readonly (readonly [WaitingGroupKey, string])[];
 
 export function listGroups({ items, hasMarks, total }: WaitingList): ListGroup[] {
-  return GROUPS.filter(([key]) => key !== "decisions" || hasMarks).map(([key, title]) => {
+  return GROUPS.flatMap(([key, title]) => {
+    if (key === "decisions" && !hasMarks) return [];
     const found = items.filter((entry) => !entry.onHold && entry.group === key);
-    return {
-      key,
-      title,
-      items: found,
-      tally: { count: found.length, complete: total.complete },
-    };
+    if (key === "confirm" && found.length === 0) return [];
+    return [{ key, title, items: found, tally: { count: found.length, complete: total.complete } }];
   });
 }
 

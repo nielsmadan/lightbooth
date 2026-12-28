@@ -24,12 +24,13 @@ export interface Parsed<R> {
 export interface Invocation<T extends { warnings: string[] }> {
   source: SourceName;
   args: readonly string[];
+  stdin?: string;
   env?: Record<string, string | undefined>;
   timeoutMs?: number;
   okExitCodes?: readonly number[];
   codedErrors?: boolean;
   checkVersion?: (json: unknown) => void;
-  parse: (json: unknown) => T;
+  parse: (json: unknown, exitCode: number) => T;
 }
 
 export function commandLabel(ctx: SourceContext, args: readonly string[]): string {
@@ -99,6 +100,7 @@ export async function runInvocation<T extends { warnings: string[] }>(
     result = await runner({
       executable: ctx.executable,
       args: [...args],
+      stdin: invocation.stdin,
       env: invocation.env,
       timeoutMs: invocation.timeoutMs ?? COMMAND_TIMEOUT_MS,
     });
@@ -133,7 +135,7 @@ export async function runInvocation<T extends { warnings: string[] }>(
   }
   let parsed: T;
   try {
-    parsed = invocation.parse(json.value);
+    parsed = invocation.parse(json.value, result.exitCode);
   } catch (error) {
     throw fail(replaceHome(error instanceof Error ? error.message : String(error), ctx.homeDir));
   }

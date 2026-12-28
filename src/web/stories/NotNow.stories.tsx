@@ -29,6 +29,8 @@ const entry: SnoozedEntry = {
   since: "2025-12-29T12:00:00Z",
   reason: "Example question: choose option one or option two",
   needs: "decision",
+  askedBy: null,
+  detail: null,
   until,
 };
 const done = answerState("snooze", { status: "snoozed", until }, now);
@@ -36,7 +38,11 @@ const refused = answerState("snooze", { status: "refused", reason: "list-unavail
 
 const showing = (state: ActionState | null): WaitingControls => ({
   announcement: "",
+  canSnooze: true,
+  notices: new Map(),
+  dismiss: () => {},
   stateOf: () => state,
+  confirmation: () => ({ text: "", change: () => {}, send: () => {} }),
   press: () => {},
 });
 
