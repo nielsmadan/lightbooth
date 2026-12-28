@@ -120,6 +120,7 @@ const waitingItem = {
   needs: null,
   askedBy: null,
   detail: null,
+  bot: null,
 };
 const waiting = (items: unknown[], rest: object = {}) => ({
   ...input(),
@@ -149,6 +150,7 @@ test("keeps the order, unknown kinds and missing values of the waiting list", ()
         needs: null,
         askedBy: null,
         detail: null,
+        bot: null,
       },
     ],
     snoozed: null,
@@ -174,6 +176,35 @@ test("reads what to try and who asked on active and snoozed items", () => {
   };
   expect(list?.items).toEqual([expected]);
   expect(list?.snoozed).toEqual([{ ...expected, until: "2026-01-02" }]);
+});
+
+test("reads bot on active and snoozed items and normalises missing or null bot to null", () => {
+  const { bot: _omitted, ...withoutBot } = waitingItem;
+  const parsed = parseWork(
+    waiting(
+      [
+        { ...waitingItem, kind: "pull", key: "owner/repo#1", bot: "dependabot" },
+        { ...waitingItem, kind: "pull", key: "owner/repo#2", bot: null },
+        { ...withoutBot, kind: "pull", key: "owner/repo#3" },
+      ],
+      {
+        snoozed: [
+          { ...snoozedItem, kind: "pull", key: "owner/repo#4", bot: "renovate" },
+          { ...withoutBot, kind: "pull", key: "owner/repo#5", until: "2026-01-02T08:00:00Z" },
+        ],
+      },
+    ),
+  );
+  expect(parsed.waitingForMaintainer?.items.map(({ key, bot }) => [key, bot])).toEqual([
+    ["owner/repo#1", "dependabot"],
+    ["owner/repo#2", null],
+    ["owner/repo#3", null],
+  ]);
+  expect(parsed.waitingForMaintainer?.snoozed?.map(({ key, bot }) => [key, bot])).toEqual([
+    ["owner/repo#4", "renovate"],
+    ["owner/repo#5", null],
+  ]);
+  expect(parsed.warnings).toEqual([]);
 });
 
 test("skips a malformed waiting item with a warning and marks the list incomplete", () => {

@@ -120,6 +120,7 @@
         "views-todo--to-confirm",
         "views-todo--snoozed",
         "views-todo--snooze-not-offered",
+        "views-todo--bot-updates",
         "components-confirmation--instructions",
         "components-confirmation--without-instructions",
         "components-confirmation--busy",

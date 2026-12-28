@@ -201,6 +201,220 @@ describe("Todo with the single list", () => {
     expect(card(/^Pull requests for you/).getByText("Your review")).toBeTruthy();
     expect(card(/^Decisions and tasks for you/).getByText("On hold (1)")).toBeTruthy();
   });
+
+  test("folds bot pull requests into one closed line after active groups and keeps counts", async () => {
+    await show("todo-list-bots");
+    const titles = screen.getAllByRole("region").map((region) => region.querySelector("h2"));
+    expect(titles.map((title) => title?.textContent)).toEqual([
+      "PRs 2",
+      "Decisions 2",
+      "Actions 2",
+      "On hold 1",
+      "Snoozed 2",
+    ]);
+    const stats = [...document.querySelectorAll(".ui-pagehead .ui-stat")].map((stat) => [
+      stat.querySelector(".ui-stat-label")?.textContent,
+      stat.querySelector(".ui-stat-value")?.textContent,
+    ]);
+    expect(stats).toEqual([
+      ["Waiting for you", "8"],
+      ["PRs", "4"],
+      ["Decisions", "2"],
+      ["Actions", "2"],
+    ]);
+    expect(tab()).toBe("Todo8 waiting for you");
+    expect(card(/^PRs/).queryByText(/Bump example-lib/)).toBeNull();
+
+    const summary = screen.getByText("2 Dependabot updates");
+    const disclosure = summary.closest("details");
+    if (!disclosure) throw new Error("missing bot disclosure");
+    expect(disclosure.open).toBe(false);
+
+    const gridChildren = [...(disclosure.closest(".ui-grid")?.children ?? [])];
+    const actionsIndex = gridChildren.findIndex(
+      (el) => el.querySelector("h2")?.textContent === "Actions 2",
+    );
+    const botIndex = gridChildren.findIndex((el) => el.contains(disclosure));
+    const onHoldIndex = gridChildren.findIndex(
+      (el) => el.querySelector("h2")?.textContent === "On hold 1",
+    );
+    expect(botIndex).toBeGreaterThan(actionsIndex);
+    expect(botIndex).toBeLessThan(onHoldIndex);
+
+    fireEvent.click(summary);
+    expect(disclosure.open).toBe(true);
+    const botRows = within(disclosure);
+    const link = botRows.getByRole("link", { name: /Bump example-lib from 1.2.0 to 1.3.0/ });
+    expect(link.getAttribute("href")).toBe("https://github.com/example-owner/example-repo/pull/14");
+    expect(botRows.getByText("waiting 2 d")).toBeTruthy();
+    expect(
+      botRows.getByRole("button", { name: "Not now: Bump example-lib from 1.2.0 to 1.3.0" }),
+    ).toBeTruthy();
+  });
+
+  test("handles one bot update, two different bots, and non-pull items with bot set", async () => {
+    const base = fixtureClient("todo-list");
+    const res = await base.work(signal);
+    if (!res.work.ok || !res.work.data.waitingForMaintainer) throw new Error("missing fixture");
+    const samplePull = res.work.data.waitingForMaintainer.items.find(
+      (item) => item.kind === "pull",
+    );
+    if (!samplePull) throw new Error("missing sample pull");
+
+    const oneBot = await withList((list) => ({
+      ...list,
+      items: [
+        ...list.items.map((item) => (item.key === "EX-40" ? { ...item, bot: "dependabot" } : item)),
+        {
+          ...samplePull,
+          key: "example-owner/example-repo#20",
+          title: "Bump example-pkg",
+          bot: "dependabot",
+        },
+      ],
+    }));
+    await show("todo-list", "todo", oneBot);
+    expect(screen.getByText("1 Dependabot update")).toBeTruthy();
+    expect(card(/^Actions/).getByText("Example task with a web link")).toBeTruthy();
+    cleanup();
+
+    const twoBots = await withList((list) => ({
+      ...list,
+      items: [
+        ...list.items,
+        {
+          ...samplePull,
+          key: "example-owner/example-repo#21",
+          title: "Bump a",
+          bot: "dependabot",
+        },
+        {
+          ...samplePull,
+          key: "example-owner/example-repo#22",
+          title: "Bump b",
+          bot: "renovate",
+        },
+        {
+          ...samplePull,
+          key: "example-owner/example-repo#23",
+          title: "Bump c",
+          bot: "dependabot",
+        },
+      ],
+    }));
+    await show("todo-list", "todo", twoBots);
+    expect(screen.getByText("3 bot updates (Dependabot, Renovate)")).toBeTruthy();
+  });
+
+  test("shows a bot-only note in the PRs card when only bot pull requests wait", async () => {
+    const client = await withList((list) => ({
+      ...list,
+      items: list.items.map((item) =>
+        item.kind === "pull" ? { ...item, bot: "dependabot" } : item,
+      ),
+    }));
+    await show("todo-list", "todo", client);
+    const prs = card(/^PRs/);
+    expect(screen.getByRole("region", { name: /^PRs/ }).querySelector("h2")?.textContent).toBe(
+      "PRs 0",
+    );
+    expect(prs.getByText("Only bot updates waiting below")).toBeTruthy();
+    expect(prs.queryByText("Nothing waiting for you")).toBeNull();
+    const prStat = [...document.querySelectorAll(".ui-pagehead .ui-stat")].find(
+      (stat) => stat.querySelector(".ui-stat-label")?.textContent === "PRs",
+    );
+    expect(prStat?.querySelector(".ui-stat-value")?.textContent).toBe("2");
+    expect(screen.getByText("2 Dependabot updates")).toBeTruthy();
+    cleanup();
+
+    const incompleteClient = await withList((list) => ({
+      ...list,
+      complete: false,
+      items: list.items.map((item) =>
+        item.kind === "pull" ? { ...item, bot: "dependabot" } : item,
+      ),
+    }));
+    await show("todo-list", "todo", incompleteClient);
+    expect(card(/^PRs/).getByText("Only bot updates in what could be read below")).toBeTruthy();
+  });
+
+  test("keeps an open bot line open across polls and when an item is put off into Snoozed", async () => {
+    vi.useFakeTimers();
+    try {
+      const client = fixtureClient("todo-list-bots");
+      const work = vi.fn(client.work);
+      render(<AppScreen client={{ ...client, work }} view="todo" localNow={0} />);
+      await act(async () => {});
+
+      const summary = screen.getByText("2 Dependabot updates");
+      const disclosure = summary.closest("details");
+      if (!disclosure) throw new Error("missing bot disclosure");
+      fireEvent.click(summary);
+      expect(disclosure.open).toBe(true);
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(30_000);
+      });
+      expect(work).toHaveBeenCalledTimes(2);
+      expect(disclosure.open).toBe(true);
+
+      fireEvent.click(
+        within(disclosure).getByRole("button", {
+          name: "Not now: Bump example-lib from 1.2.0 to 1.3.0",
+        }),
+      );
+      await act(async () => {});
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1_500);
+      });
+
+      const updatedDisclosure = screen.getByText("1 Dependabot update").closest("details");
+      if (!updatedDisclosure) throw new Error("missing updated disclosure");
+      expect(updatedDisclosure.open).toBe(true);
+      const snoozed = card(/^Snoozed/);
+      expect(snoozed.getByText("Bump example-lib from 1.2.0 to 1.3.0")).toBeTruthy();
+
+      fireEvent.click(
+        within(updatedDisclosure).getByRole("button", {
+          name: "Not now: Bump example-cli from 2.0.1 to 2.1.0",
+        }),
+      );
+      await act(async () => {});
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1_500);
+      });
+      expect(screen.queryByText(/Dependabot update/)).toBeNull();
+
+      fireEvent.click(
+        snoozed.getByRole("button", {
+          name: "Undo: Bump example-lib from 1.2.0 to 1.3.0",
+        }),
+      );
+      await act(async () => {});
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1_500);
+      });
+      const returnedDisclosure = screen.getByText("1 Dependabot update").closest("details");
+      expect(returnedDisclosure?.open).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  test("Home keeps its list and order when bot updates are present", async () => {
+    await show("todo-list-bots", "home");
+    expect(tab()).toBe("Todo8 waiting for you");
+    const box = card(/^Waiting for you/);
+    expect(texts(box).map((row) => row.match(/EX-\d+|#\d+/)?.[0])).toEqual([
+      "EX-52",
+      "#7",
+      "EX-31",
+      "#1",
+      "#14",
+    ]);
+    expect(box.getByText("Oldest 5 of 8 · 1 on hold")).toBeTruthy();
+    expect(box.queryByText(/Dependabot updates/)).toBeNull();
+  });
 });
 
 describe("Home with the single list", () => {
@@ -288,6 +502,7 @@ test.each([
     needs: null,
     askedBy: null,
     detail: null,
+    bot: null,
   };
   render(
     listItems(

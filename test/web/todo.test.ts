@@ -3,9 +3,12 @@ import type { Pull, PullsSnapshot, WorkSnapshot } from "../../src/shared/api";
 import { fixtureClient } from "../../src/web/stories/fixtures";
 import {
   badgeText,
+  botLogin,
+  botUpdatesSummary,
   listGroups,
   listSummary,
   listTally,
+  partitionBotPulls,
   pullWord,
   selectList,
   selectTodo,
@@ -238,6 +241,7 @@ describe("selectList grouping and counts", () => {
     needs: null,
     askedBy: null,
     detail: null,
+    bot: null,
     ...overrides,
   });
 
@@ -373,5 +377,53 @@ describe("selectList grouping and counts", () => {
       { complete: false },
     );
     expect(listSummary(incompleteParkedOnly)).toBe("1 on hold. Part of the list can't be read.");
+  });
+
+  test("partitions bot pull requests only and keeps all counts inclusive", async () => {
+    const list = await listWith([
+      entry({ kind: "pull", key: "example-org/example-repo#1", bot: null }),
+      entry({ kind: "pull", key: "example-org/example-repo#2", bot: "dependabot" }),
+      entry({ kind: "pull", key: "example-org/example-repo#3", bot: "renovate[bot]" }),
+      entry({ kind: "task", key: "EX-1", bot: "dependabot" }),
+      entry({ kind: "pull", key: "example-org/example-repo#4", bot: "   " }),
+    ]);
+    expect(list.total).toEqual({ count: 5, complete: true });
+    expect(listTally(list, "prs")).toEqual({ count: 4, complete: true });
+    const prsGroup = listGroups(list).find(({ key }) => key === "prs");
+    if (!prsGroup) throw new Error("missing prs group");
+    expect(prsGroup.tally).toEqual({ count: 4, complete: true });
+    const { regular, bot } = partitionBotPulls(prsGroup.items);
+    expect(regular.map(({ item }) => item.key)).toEqual([
+      "example-org/example-repo#1",
+      "example-org/example-repo#4",
+    ]);
+    expect(bot.map(({ item }) => item.key)).toEqual([
+      "example-org/example-repo#2",
+      "example-org/example-repo#3",
+    ]);
+    expect(botLogin(entry({ kind: "task", key: "EX-1", bot: "dependabot" }))).toBeNull();
+    const [firstBot] = bot;
+    if (!firstBot) throw new Error("missing bot");
+    expect(botUpdatesSummary([firstBot])).toBe("1 Dependabot update");
+    expect(botUpdatesSummary([firstBot, firstBot])).toBe("2 Dependabot updates");
+    expect(
+      botUpdatesSummary([
+        firstBot,
+        {
+          ...firstBot,
+          item: { ...firstBot.item, key: "example-org/example-repo#8", bot: "DEPENDABOT" },
+        },
+      ]),
+    ).toBe("2 Dependabot updates");
+    expect(botUpdatesSummary(bot)).toBe("2 bot updates (Dependabot, Renovate)");
+    expect(
+      botUpdatesSummary([
+        {
+          item: entry({ kind: "pull", key: "example-org/example-repo#9", bot: "custom-updater" }),
+          group: "prs",
+          onHold: false,
+        },
+      ]),
+    ).toBe("1 Custom-updater update");
   });
 });

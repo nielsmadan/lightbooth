@@ -27,6 +27,7 @@ const item: WaitingEntry = {
   needs: "confirm",
   askedBy: "alpha",
   detail: "Open the list.\nPress <Esc> to close it.",
+  bot: null,
 };
 
 function Example({

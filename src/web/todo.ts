@@ -146,6 +146,45 @@ export const listTally = ({ items, total }: WaitingList, group: WaitingGroupKey)
   complete: total.complete,
 });
 
+export function botLogin(item: WaitingEntry): string | null {
+  if (item.kind !== "pull") return null;
+  const login = item.bot?.trim();
+  return login ? login : null;
+}
+
+export function botDisplayName(login: string): string {
+  const base = login.replace(/\[bot\]$/i, "").trim();
+  if (!base) return login;
+  return base.charAt(0).toUpperCase() + base.slice(1);
+}
+
+export function partitionBotPulls(items: readonly ListedItem[]): {
+  regular: ListedItem[];
+  bot: ListedItem[];
+} {
+  return {
+    regular: items.filter((entry) => botLogin(entry.item) === null),
+    bot: items.filter((entry) => botLogin(entry.item) !== null),
+  };
+}
+
+export function botUpdatesSummary(items: readonly ListedItem[]): string {
+  const unique = new Map<string, string>();
+  for (const { item } of items) {
+    const login = botLogin(item);
+    if (!login) continue;
+    const name = botDisplayName(login);
+    const key = name.toLowerCase();
+    if (!unique.has(key)) unique.set(key, name);
+  }
+  const names = [...unique.values()];
+  const count = items.length;
+  const noun = count === 1 ? "update" : "updates";
+  if (names.length === 1) return `${count} ${names[0]} ${noun}`;
+  if (names.length > 1) return `${count} bot ${noun} (${names.join(", ")})`;
+  return `${count} bot ${noun}`;
+}
+
 export function listSummary({ onHold, total }: WaitingList): string {
   const { count, complete } = total;
   const held = onHold.length;

@@ -28,7 +28,7 @@ Neighbouring levels differ by at least 2px. Only system fonts are used.
 ### Page rules
 
 - The shell provides `<main className="ui-page">`, which spaces its children. A view returns a fragment: one `PageHeader`, then `Card`s or `CardGrid`s. No bare text sits on the page background.
-- Amber (`attention`) marks only what waits for the maintainer, and the interface calls them "you". Todo groups waiting items as **PRs**, **Decisions** (omitted when no `needs` marks are present) and **Actions**. **To confirm** follows Actions while it has items. Parked items sit under **On hold** outside the waiting counts.
+- Amber (`attention`) marks only what waits for the maintainer, and the interface calls them "you". Todo groups waiting items as **PRs**, **Decisions** (omitted when no `needs` marks are present) and **Actions**. **To confirm** follows Actions while it has items. Pull requests opened by a bot fold into one compact closed row below the active groups and above **On hold** and **Snoozed**, while still counting in the PRs header stat, total, badge and Home. Parked items sit under **On hold** outside the waiting counts.
 - Say a fact once. A count that matters is a coloured chip, not a sentence.
 - What fails comes first and stays open; what passes is folded behind a count (`CheckList` in `src/web/CheckList.tsx`).
 - Free text of unknown length goes in a `Clamp`. A plain string in a row's `extra` is clamped already.

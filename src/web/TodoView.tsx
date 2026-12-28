@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import type { PullsResponse, WaitingActionName, WorkResponse } from "../shared/api";
 import { Part } from "./Part";
 import { checksChip } from "./Pulls";
@@ -6,10 +6,12 @@ import { type Row as PullEntry, reviewText, safePullUrl } from "./pullRows";
 import { Banner, nowOf, useReportFreshness } from "./shell";
 import { futureText, instantMs, unixMs, waitingText } from "./time";
 import {
+  botUpdatesSummary,
   knownText,
   type ListedItem,
   listGroups,
   listSummary,
+  partitionBotPulls,
   proposalPath,
   pullWord,
   type SnoozedEntry,
@@ -328,18 +330,22 @@ function GroupList({
   complete,
   now,
   controls,
+  emptyNote,
 }: {
   items: ListedItem[];
   complete: boolean;
   now: number;
   controls: WaitingControls | null;
+  emptyNote?: ReactNode;
 }) {
-  if (items.length === 0)
+  if (items.length === 0) {
+    if (emptyNote) return emptyNote;
     return complete ? (
       <EmptyState>Nothing waiting for you</EmptyState>
     ) : (
       <EmptyState tick={false}>None found in what could be read</EmptyState>
     );
+  }
   return <RowList>{listItems(items, now, controls, true)}</RowList>;
 }
 
@@ -401,6 +407,30 @@ const GROUP_LOOKS: Record<WaitingGroupKey, readonly [IconName, Domain]> = {
   confirm: ["check", "tasks"],
 };
 
+function BotUpdatesRow({
+  items,
+  now,
+  controls,
+}: {
+  items: ListedItem[];
+  now: number;
+  controls: WaitingControls | null;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <RowList>
+      <Row
+        key="bot-prs"
+        icon="pull"
+        title={botUpdatesSummary(items)}
+        open={open}
+        onToggle={setOpen}
+        details={<RowList>{listItems(items, now, controls)}</RowList>}
+      />
+    </RowList>
+  );
+}
+
 function ListView({
   list,
   work,
@@ -415,6 +445,8 @@ function ListView({
   useReportFreshness(POLL_MS, work);
   const part = work.data?.work;
   const groups = listGroups(list);
+  const prsGroup = groups.find((group) => group.key === "prs");
+  const { regular: regularPrs, bot: botPrs } = partitionBotPulls(prsGroup?.items ?? []);
   const now = nowOf(work, localNow);
   return (
     <>
@@ -460,22 +492,39 @@ function ListView({
       ) : null}
       <ListGap list={list} />
       <CardGrid>
-        {groups.map((group) => (
-          <Card
-            key={group.key}
-            title={group.title}
-            icon={GROUP_LOOKS[group.key][0]}
-            domain={GROUP_LOOKS[group.key][1]}
-            count={knownText(group.tally)}
-          >
-            <GroupList
-              items={group.items}
-              complete={group.tally.complete}
-              now={now}
-              controls={controls}
-            />
-          </Card>
-        ))}
+        {groups.map((group) => {
+          const isPrs = group.key === "prs";
+          const items = isPrs ? regularPrs : group.items;
+          const tally = isPrs
+            ? { count: regularPrs.length, complete: group.tally.complete }
+            : group.tally;
+          const emptyNote =
+            isPrs && botPrs.length > 0 ? (
+              <EmptyState tick={false} icon="pull">
+                {tally.complete
+                  ? "Only bot updates waiting below"
+                  : "Only bot updates in what could be read below"}
+              </EmptyState>
+            ) : undefined;
+          return (
+            <Card
+              key={group.key}
+              title={group.title}
+              icon={GROUP_LOOKS[group.key][0]}
+              domain={GROUP_LOOKS[group.key][1]}
+              count={knownText(tally)}
+            >
+              <GroupList
+                items={items}
+                complete={tally.complete}
+                now={now}
+                controls={controls}
+                emptyNote={emptyNote}
+              />
+            </Card>
+          );
+        })}
+        {botPrs.length > 0 ? <BotUpdatesRow items={botPrs} now={now} controls={controls} /> : null}
         <OnHoldCard items={list.onHold} now={now} controls={controls} />
         <SnoozedCard items={list.snoozed ?? []} now={now} controls={controls} />
       </CardGrid>

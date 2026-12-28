@@ -37,6 +37,7 @@ const failed = { ok: false as const, error, fetchedAt: time, warnings: [] as str
 const WAITING_STATES = [
   "todo-list-confirm",
   "todo-list-snooze",
+  "todo-list-bots",
   "todo-list-refused",
   "todo-list-fault",
 ] as const;
@@ -270,15 +271,17 @@ function waitingList(state: State): NonNullable<WorkSnapshot["waitingForMaintain
     needs: null,
     askedBy: null,
     detail: null,
+    bot: null,
     since: seconds === null ? null : new Date((epoch - seconds) * 1000).toISOString(),
     ...rest,
     ...(noMarks ? { needs: null } : {}),
   });
   const repo = "example-owner/example-repo";
-  const pull = (number: number, title: string, seconds: number) =>
+  const pull = (number: number, title: string, seconds: number, rest: Partial<WaitingEntry> = {}) =>
     item("pull", `${repo}#${number}`, title, seconds, {
       url: `https://github.com/${repo}/pull/${number}`,
       reason: "Review requested",
+      ...rest,
     });
   const parkedTask = item("task", "EX-18", "Example task on hold", 9 * 86400, {
     owner: "alpha",
@@ -318,6 +321,12 @@ function waitingList(state: State): NonNullable<WorkSnapshot["waitingForMaintain
       needs: "decision",
     }),
     pull(1, "Example pull request 1", 86400),
+    ...(state === "todo-list-bots"
+      ? [
+          pull(14, "Bump example-lib from 1.2.0 to 1.3.0", 2 * 86400, { bot: "dependabot" }),
+          pull(15, "Bump example-cli from 2.0.1 to 2.1.0", 6 * 3600, { bot: "dependabot" }),
+        ]
+      : []),
     item("task", "EX-40", "Example task with a web link", 5400, {
       url: "https://example.com/item",
       needs: "action",
