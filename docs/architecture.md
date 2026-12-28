@@ -217,10 +217,6 @@ Local mode trusts every process on the machine and anyone who can open an SSH tu
 
 The page is served by the same server and calls `/api/fleet`, `/api/recent`, `/api/usage`, `/api/limits` and the `/api/clock` routes with relative URLs. Same origin means the identity header from Serve arrives on API calls too and no CORS is needed. The API client takes a base URL (default: the same origin) so a bundled UI remains possible later.
 
-## Electron
-
-A planned Electron app will `loadURL` the served tailnet page instead of bundling the UI. The origin stays the same, so the identity header is sent, and the UI and API cannot drift apart. No CORS support is built for it.
-
 ## Fixtures
 
 Tests run against fixtures of real CLI output, captured outside the repo into a directory the author controls and passed through `scripts/scrub-fixture.mjs`. The scrubber replaces every string value by a placeholder unless its key is an allowlisted enum-like key (such as `phase`, `state`, `harness`, `kind`, `event`, `status`, `source`, `provider`) or the value is an ISO timestamp or a day key; numbers are kept. Names are mapped consistently, so joins still match (the first steward seen becomes `alpha`). Fixtures with a `hand-` prefix are written by hand for cases not seen live, and most tests using them say so.
