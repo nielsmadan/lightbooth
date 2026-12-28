@@ -236,6 +236,8 @@ describe("selectList grouping and counts", () => {
     since: null,
     reason: null,
     needs: null,
+    askedBy: null,
+    detail: null,
     ...overrides,
   });
 
@@ -267,6 +269,9 @@ describe("selectList grouping and counts", () => {
 
   test.each([
     ["pull", null, false, "prs", false],
+    ["pull", "confirm", false, "prs", false],
+    ["task", "confirm", true, "confirm", false],
+    ["wait", "confirm", false, "confirm", false],
     ["pull", "decision", false, "prs", false],
     ["pull", "action", false, "prs", false],
     ["pull", "parked", false, "prs", false],

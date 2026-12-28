@@ -2,7 +2,12 @@ import { randomBytes, timingSafeEqual } from "node:crypto";
 import { type Context, Hono, type MiddlewareHandler } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { z } from "zod";
-import { PAGE_TOKEN_HEADER, type WaitingActionName, type WaitingAnswer } from "../shared/api";
+import {
+  MAX_ANSWER_BYTES,
+  PAGE_TOKEN_HEADER,
+  type WaitingActionName,
+  type WaitingAnswer,
+} from "../shared/api";
 import { hostOf, loopbackHost } from "./auth";
 import { SourceFailure } from "./errors";
 import type { WaitingCommands } from "./feeds";
@@ -10,6 +15,7 @@ import { errorResponse } from "./http";
 import { nextMorning } from "./morning";
 
 const MAX_BODY_BYTES = 4096;
+const MAX_ANSWER_BODY_BYTES = 32 * 1024;
 
 export interface ControlDeps {
   pageToken: string;
@@ -28,6 +34,11 @@ const controlRequest = z
       .regex(/^[^-\p{Cc}][^\p{Cc}]*$/u),
   })
   .strict();
+
+const answerRequest = controlRequest.extend({
+  outcome: z.enum(["confirm", "error"]),
+  text: z.string().refine((text) => Buffer.byteLength(text, "utf8") <= MAX_ANSWER_BYTES),
+});
 
 // `tailscale serve` ends TLS in front of this server, so only a loopback page is plain http.
 export function pageOrigin(host: string): string {
@@ -92,12 +103,35 @@ export function waitingControls(waiting: WaitingCommands, deps: ControlDeps): Ho
 
   const app = new Hono();
   app.use(requirePage(pageToken));
-  app.use(
+  const limit = (maxSize: number) =>
     bodyLimit({
-      maxSize: MAX_BODY_BYTES,
+      maxSize,
       onError: (c) => errorResponse(c, 413, "body too large"),
-    }),
-  );
+    });
+  app.post("/answer", limit(MAX_ANSWER_BODY_BYTES), async (c) => {
+    const body = answerRequest.safeParse(await c.req.json().catch(() => null));
+    if (!body.success) return errorResponse(c, 400, "expected key, outcome and text");
+    const { key, outcome, text } = body.data;
+    const list = await waiting.list();
+    if (!list) return errorResponse(c, 409, "the list cannot be changed now");
+    if (
+      !list.items.some(
+        (item) => item.key === key && item.kind !== "pull" && item.needs === "confirm",
+      )
+    ) {
+      return errorResponse(c, 410, "not waiting for confirmation");
+    }
+    try {
+      const result = await waiting.answer(key, outcome, text);
+      log(`waiting answer: ${key}: ${result.status}`);
+      return c.json(result, result.status === "error" ? 502 : 200);
+    } catch (error) {
+      if (!(error instanceof SourceFailure)) throw error;
+      log(`waiting answer failed: ${key}`);
+      return errorResponse(c, error.exitCode === 2 ? 501 : 502, error.message);
+    }
+  });
+  app.use(limit(MAX_BODY_BYTES));
   app.post(
     "/snooze",
     handle({

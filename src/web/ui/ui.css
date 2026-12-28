@@ -721,6 +721,49 @@ a.ui-stat:hover .ui-stat-label {
   cursor: default;
 }
 
+.ui-confirm {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-12);
+}
+
+.ui-confirm-detail {
+  white-space: pre-wrap;
+}
+
+.ui-confirm label {
+  font-weight: 600;
+}
+
+.ui-confirm textarea {
+  display: block;
+  width: 100%;
+  margin-top: var(--space-8);
+  padding: var(--space-8);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--text);
+  font: 400 var(--size-14) / 1.5 var(--font);
+  resize: vertical;
+}
+
+.ui-confirm-count {
+  color: var(--text-muted);
+  font-size: var(--size-12);
+}
+
+.ui-confirm-count[data-tone="warn"] {
+  color: var(--warn);
+}
+
+.ui-confirm-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+}
+
 .ui-page:focus {
   outline: none;
 }
@@ -1238,6 +1281,18 @@ a.ui-stat:hover .ui-stat-label {
 
 .ui-button:disabled {
   color: var(--text-muted);
+  cursor: default;
+}
+
+.ui-confirm-actions .ui-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.ui-confirm-actions .ui-button[aria-disabled="true"] {
+  color: var(--text-muted);
+  border-color: var(--border);
   cursor: default;
 }
 

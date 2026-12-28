@@ -205,6 +205,14 @@ test("heads each named group with its own name and shows no age for a session no
   expect(row.querySelector(".ui-row-side")?.textContent).toBe("Not running");
 });
 
+test("Status counts confirmations in its total and the Todo badge", async () => {
+  const client = fixtureClient("todo-list-confirm");
+  render(<AppScreen client={client} view="status" localNow={0} />);
+  await act(async () => {});
+  expect(stat("Waiting for you")).toBe("8");
+  expect(screen.getByRole("link", { name: /^Todo/ }).textContent).toBe("Todo8 waiting for you");
+});
+
 test("Status headline matches the app-bar Todo badge with and without waitingForMaintainer", async () => {
   for (const state of [
     "todo-list",

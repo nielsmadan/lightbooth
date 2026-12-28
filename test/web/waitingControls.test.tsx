@@ -59,9 +59,348 @@ function heldClient(state: State = "todo-list-snooze") {
       }),
   );
   const work = vi.fn(client.work);
-  const held: Client = { ...client, work, waiting: { snooze, unsnooze: snooze } };
+  const held: Client = { ...client, work, waiting: { snooze, unsnooze: snooze, answer: vi.fn() } };
   return { held, snooze, work, answer: (value: WaitingAnswer) => act(async () => answer(value)) };
 }
+
+describe("To confirm", () => {
+  const title = "Try the keyboard shortcut";
+  const note = "-Grüße\nZweite Zeile";
+  const open = () => fireEvent.click(screen.getByText(title));
+  const row = () => {
+    const details = screen.getByText(title).closest("details");
+    if (!details) throw new Error("missing confirmation");
+    return details;
+  };
+  const field = () => within(row()).getByRole("textbox") as HTMLTextAreaElement;
+
+  test("counts both items after Actions and shows the instructions as plain text", async () => {
+    await show("todo-list-confirm");
+    expect(
+      screen.getAllByRole("region").map((region) => region.querySelector("h2")?.textContent),
+    ).toEqual(["PRs 2", "Decisions 2", "Actions 2", "To confirm 2", "On hold 1", "Snoozed 2"]);
+    expect(tab()).toBe("Todo8 waiting for you");
+    expect(screen.getByText("8 things wait for you, 1 on hold.")).toBeTruthy();
+    expect(row().open).toBe(false);
+    open();
+    expect(row().open).toBe(true);
+    expect(card("To confirm").getByText(/Open the list/).textContent).toBe(
+      "Open the list.\nPress <Esc> to close it.",
+    );
+    expect(card("To confirm").getByText(/Error hands it back to alpha/)).toBeTruthy();
+    expect(field().labels?.[0]?.textContent).toBe(`Note (optional) for ${title}`);
+    expect(card("To confirm").getByRole("button", { name: `Not now: ${title}` })).toBeTruthy();
+    open();
+    fireEvent.click(screen.getByText("Check the export"));
+    expect(card("To confirm").getByText(/whoever looks after it/)).toBeTruthy();
+  });
+
+  test("Home lists the item with Not now and no form", async () => {
+    await show("todo-list-confirm", "home");
+    expect(card(/^Waiting for you/).getByText(title)).toBeTruthy();
+    expect(screen.getByRole("button", { name: `Not now: ${title}` })).toBeTruthy();
+    expect(screen.queryAllByRole("textbox", { hidden: true })).toEqual([]);
+    expect(tab()).toBe("Todo8 waiting for you");
+  });
+
+  test("with controls off shows only what to try", async () => {
+    await show("todo-list-confirm", "todo", {
+      ...fixtureClient("todo-list-confirm"),
+      waiting: null,
+    });
+    open();
+    expect(card("To confirm").getByText(/Open the list/)).toBeTruthy();
+    expect(card("To confirm").queryByRole("textbox")).toBeNull();
+    expect(card("To confirm").queryAllByRole("button")).toEqual([]);
+  });
+
+  test("keeps the draft through closing, polling, snoozing and undo", async () => {
+    await show("todo-list-confirm");
+    open();
+    fireEvent.change(field(), { target: { value: note } });
+    open();
+    expect(row().open).toBe(false);
+    await act(() => vi.advanceTimersByTimeAsync(30_000));
+    open();
+    expect(field().value).toBe(note);
+    await press(`Not now: ${title}`);
+    await reread();
+    fireEvent.click(card("Snoozed").getByText("Put off for now"));
+    await press(`Undo: ${title}`);
+    await reread();
+    open();
+    expect(field().value).toBe(note);
+  });
+
+  test("counts UTF-8 bytes and keeps the full draft when it is too long", async () => {
+    const client = fixtureClient("todo-list-confirm");
+    const waiting = client.waiting;
+    if (!waiting) throw new Error("missing controls");
+    waiting.answer = vi.fn();
+    await show("todo-list-confirm", "todo", client);
+    open();
+    const text = "ü".repeat(2048);
+    fireEvent.change(field(), { target: { value: `${text}x` } });
+    expect(
+      within(row()).getByText("4097 of 4096 bytes. Shorten your note to send it."),
+    ).toBeTruthy();
+    await press(`Confirm: ${title}`);
+    await press(`Error: ${title}`);
+    expect(waiting.answer).not.toHaveBeenCalled();
+    expect(field().value).toBe(`${text}x`);
+    fireEvent.change(field(), { target: { value: text } });
+    expect(within(row()).getByText("4096 of 4096 bytes")).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: `Confirm: ${title}` }).getAttribute("aria-disabled"),
+    ).toBeNull();
+  });
+
+  test("only sends once while busy and clears a recorded draft when the row leaves", async () => {
+    const client = fixtureClient("todo-list-confirm");
+    const waiting = client.waiting;
+    if (!waiting) throw new Error("missing controls");
+    const record = waiting.answer;
+    let finish = () => {};
+    waiting.answer = vi.fn(async (key, outcome, text) => {
+      await new Promise<void>((resolve) => {
+        finish = resolve;
+      });
+      return record(key, outcome, text);
+    });
+    await show("todo-list-confirm", "todo", client);
+    open();
+    fireEvent.change(field(), { target: { value: note } });
+    const button = await press(`Confirm: ${title}`);
+    const error = screen.getByRole("button", { name: `Error: ${title}` });
+    expect([button, error].map((el) => el.getAttribute("aria-disabled"))).toEqual(["true", "true"]);
+    expect(announced()).toBe(`${title}: Recording answer…`);
+    fireEvent.click(button);
+    fireEvent.click(error);
+    expect(vi.mocked(waiting.answer).mock.calls).toEqual([["EX-71", "confirm", note]]);
+    expect(field().value).toBe(note);
+    await act(async () => finish());
+    expect(announced()).toBe(`${title}: Task closed`);
+    expect(field().value).toBe("");
+    await reread();
+    expect(document.activeElement).toBe(screen.getByRole("main"));
+    expect(tab()).toBe("Todo7 waiting for you");
+    fireEvent.click(screen.getByText("Check the export"));
+    await press("Error: Check the export");
+    expect(waiting.answer).toHaveBeenLastCalledWith("EX-72", "error", "");
+    await act(async () => finish());
+    await reread();
+    expect(tab()).toBe("Todo6 waiting for you");
+    expect(screen.queryByText("To confirm")).toBeNull();
+  });
+
+  test("keeps the recorded answer locked on a stale read until the next fresh list", async () => {
+    const client = fixtureClient("todo-list-confirm");
+    const initial = await client.work(new AbortController().signal);
+    if (!initial.work.ok) throw new Error("missing fixture");
+    const stale = {
+      ...initial,
+      work: {
+        ...initial.work,
+        stale: {
+          source: "slimemold" as const,
+          command: "slimemold work",
+          message: "Example failure",
+        },
+      },
+    };
+    client.work = vi.fn(client.work).mockResolvedValueOnce(initial).mockResolvedValueOnce(stale);
+    await show("todo-list-confirm", "todo", client);
+    open();
+    await press(`Confirm: ${title}`);
+    await reread();
+    expect(field().readOnly).toBe(true);
+    expect(
+      screen.getByRole("button", { name: `Error: ${title}` }).getAttribute("aria-disabled"),
+    ).toBe("true");
+    expect(within(row()).getByText("Task closed")).toBeTruthy();
+    await act(() => vi.advanceTimersByTimeAsync(30_000));
+    expect(tab()).toBe("Todo7 waiting for you");
+    expect(screen.queryByText(title)).toBeNull();
+  });
+
+  test("Home disables Not now while an answer is on its way", async () => {
+    const client = fixtureClient("todo-list-confirm");
+    const waiting = client.waiting;
+    if (!waiting) throw new Error("missing controls");
+    waiting.answer = vi.fn(() => new Promise<never>(() => {}));
+    waiting.snooze = vi.fn(waiting.snooze);
+    const { rerender } = render(<AppScreen client={client} view="todo" localNow={0} />);
+    await act(async () => {});
+    open();
+    await press(`Confirm: ${title}`);
+    rerender(<AppScreen client={client} view="home" localNow={0} />);
+    const button = screen.getByRole("button", { name: `Not now: ${title}` });
+    expect(button.getAttribute("aria-disabled")).toBe("true");
+    fireEvent.click(button);
+    expect(waiting.snooze).not.toHaveBeenCalled();
+  });
+
+  test("keeps an error note and lets the next answer replace it", async () => {
+    const client = fixtureClient("todo-list-confirm");
+    const waiting = client.waiting;
+    if (!waiting) throw new Error("missing controls");
+    const failure = {
+      status: "error",
+      error: "answer-command-failed",
+      id: "example-answer",
+    } as const;
+    waiting.answer = vi
+      .fn(waiting.answer)
+      .mockRejectedValueOnce(new ApiError(502, failure.error, failure));
+    await show("todo-list-confirm", "todo", client);
+    open();
+    fireEvent.change(field(), { target: { value: note } });
+    await press(`Confirm: ${title}`);
+    await reread();
+    expect(field().value).toBe(note);
+    expect(
+      card("To confirm").getByText("The command that records answers failed. You can try again."),
+    ).toBeTruthy();
+    fireEvent.change(field(), { target: { value: "The shortcut failed." } });
+    await press(`Error: ${title}`);
+    expect(waiting.answer).toHaveBeenLastCalledWith("EX-71", "error", "The shortcut failed.");
+    await reread();
+    expect(tab()).toBe("Todo7 waiting for you");
+  });
+
+  test("a missing recipient still records the answer and leaves a visible notice", async () => {
+    const client = fixtureClient("todo-list-confirm");
+    const waiting = client.waiting;
+    if (!waiting) throw new Error("missing controls");
+    const send = waiting.answer;
+    waiting.answer = vi.fn(async (key, outcome, text) => ({
+      ...(await send(key, outcome, text)),
+      notification: "no-recipient",
+    }));
+    await show("todo-list-confirm", "todo", client);
+    open();
+    fireEvent.change(field(), { target: { value: note } });
+    await press(`Error: ${title}`);
+    expect(field().value).toBe("");
+    expect(announced()).toBe(`${title}: Answer recorded. Nobody was told.`);
+    await reread();
+    expect(
+      screen.getByText(`${title}: Answer recorded. Nobody was told.`, { selector: "strong" }),
+    ).toBeTruthy();
+    expect(tab()).toBe("Todo7 waiting for you");
+    expect(waiting.answer).toHaveBeenCalledTimes(1);
+  });
+
+  test("keeps separate notices through overlapping answers and another write", async () => {
+    const client = fixtureClient("todo-list-confirm");
+    const waiting = client.waiting;
+    if (!waiting) throw new Error("missing controls");
+    const send = waiting.answer;
+    const finish = new Map<string, () => void>();
+    waiting.answer = async (key, outcome, text) => {
+      await new Promise<void>((resolve) => finish.set(key, resolve));
+      return { ...(await send(key, outcome, text)), notification: "no-recipient" };
+    };
+    await show("todo-list-confirm", "todo", client);
+    open();
+    fireEvent.click(screen.getByText("Check the export"));
+    await press(`Error: ${title}`);
+    await press("Error: Check the export");
+    await act(async () => finish.get("EX-72")?.());
+    await act(async () => finish.get("EX-71")?.());
+    await press(`Not now: ${PULL}`);
+    await reread();
+    const dismiss = screen.getAllByRole("button", { name: /^Dismiss:/ });
+    expect(dismiss).toHaveLength(2);
+    await press(`Dismiss: ${title}: Answer recorded. Nobody was told.`);
+    expect(
+      screen.getByRole("button", {
+        name: "Dismiss: Check the export: Answer recorded. Nobody was told.",
+      }),
+    ).toBeTruthy();
+    expect(screen.getAllByRole("button", { name: /^Dismiss:/ })).toHaveLength(1);
+  });
+
+  test.each([
+    ["sent", "Task handed back. The agent was told."],
+    ["pending", "Task handed back. The agent will be told later."],
+    ["recipient-removed", "Task handed back. The agent will be told later."],
+    ["paused", "Task handed back. The agent will be told later."],
+    ["restart-window", "Task handed back. The agent will be told later."],
+    ["provider-out", "Task handed back. The agent will be told later."],
+    ["provider-record-unreadable", "Task handed back. The agent will be told later."],
+    ["example-unknown", "Answer recorded."],
+  ])("treats notification %s as recorded", (notification, text) => {
+    expect(
+      answerState("answer", { status: "answered", outcome: "error", notification }, NOW),
+    ).toEqual({ kind: "done", text });
+  });
+
+  test.each([
+    ["unknown-key", "This item is no longer waiting for confirmation."],
+    ["not-confirm", "This item is no longer waiting for confirmation."],
+    ["list-unavailable", "The list can't be read right now. Try again later."],
+    ["no-answer-command", "Slime Mold has no command configured to record answers."],
+    ["text-too-long", "Shorten your note to 4096 bytes or less."],
+    ["invalid-utf8", "The note could not be read as UTF-8."],
+  ])("explains the refusal %s", (reason, text) => {
+    expect(answerState("answer", { status: "refused", reason }, NOW)).toEqual({
+      kind: "problem",
+      text,
+      detail: null,
+    });
+  });
+
+  test.each([
+    ["stdin-unreadable", "Slime Mold could not read your note."],
+    ["answer-state-unavailable", "Slime Mold could not check the answer status."],
+    ["answer-command-unavailable", "The command that records answers is unavailable."],
+    ["answer-command-failed", "The command that records answers failed."],
+    ["answer-command-timeout", "The command that records answers timed out."],
+  ])("explains the command error %s", (error, message) => {
+    const failure = new ApiError(502, error, { status: "error", error });
+    expect(errorState("answer", failure)).toEqual({
+      kind: "problem",
+      text: `${message} You can try again.`,
+      detail: null,
+    });
+  });
+
+  test.each([new ApiError(null), new ApiError(502, "timed out after 45000 ms")])(
+    "allows retry after %s",
+    (error) => {
+      expect(errorState("answer", error)).toMatchObject({
+        kind: "problem",
+        text: "Could not record your answer. You can try again.",
+      });
+    },
+  );
+
+  test("keeps the note through a refusal, a failed save and an old command", async () => {
+    const client = fixtureClient("todo-list-confirm");
+    const waiting = client.waiting;
+    if (!waiting) throw new Error("missing controls");
+    waiting.answer = vi
+      .fn<NonNullable<Client["waiting"]>["answer"]>()
+      .mockResolvedValueOnce({ status: "refused", reason: "constructor" })
+      .mockRejectedValueOnce(new ApiError(502, "Example error"))
+      .mockRejectedValueOnce(new ApiError(501));
+    await show("todo-list-confirm", "todo", client);
+    open();
+    fireEvent.change(field(), { target: { value: note } });
+    for (const message of [
+      "Slime Mold refused this.",
+      "Could not record your answer. You can try again.",
+      "This Slime Mold is too old to record answers.",
+    ]) {
+      await press(`Error: ${title}`);
+      await reread();
+      expect(field().value).toBe(note);
+      expect(card("To confirm").getByText(message)).toBeTruthy();
+    }
+    expect(waiting.answer).toHaveBeenCalledTimes(3);
+  });
+});
 
 describe("Not now", () => {
   test("is offered on every waiting row, tasks and pulls alike", async () => {

@@ -23,5 +23,6 @@ export const SingleListEmpty: Story = { args: { state: "todo-list-empty" } };
 export const NoMarks: Story = { args: { state: "todo-list-no-marks" } };
 export const ParkedOnly: Story = { args: { state: "todo-list-parked" } };
 export const UnknownMark: Story = { args: { state: "todo-list-unknown" } };
+export const ToConfirm: Story = { args: { state: "todo-list-confirm" } };
 export const Snoozed: Story = { args: { state: "todo-list-snooze" } };
 export const SnoozeNotOffered: Story = { args: { state: "todo-list" } };

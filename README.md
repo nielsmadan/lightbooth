@@ -4,7 +4,7 @@ A web view of a Slime Mold fleet: is it alive and well, what happened recently, 
 
 ## Scope and goal
 
-Lightbooth opens on **Home**, one page with what waits for you and whether the fleet is healthy; each card links to the view behind it. The Fleet view shows a fleet of agents (the scheduler, or clock, is the callboard handle that wakes its agents): each **agent**'s binding and session, grouped as on the Status view, **other live sessions** on the machine, **health** checks, the last **clock wake** per steward and the latest **messages** in one callboard group chat. **Usage** shows how much of each subscription allowance is used and when it resets (when `[limits]` is on; Home shows it too), each subscription's weekly pace and how many points under or over its weekly share it is from `slimemold work --json` beside those limits on both Home and Usage, and the tokens used per day, by agent and by model (unless `[usage]` is off), with what could not be counted. The [Clock](#clock-view) view shows Slime Mold's own clock, [PRs](#prs-view) shows fleet pull requests, and **Standards** shows which projects follow the configured standards (when `[standards]` is on; Home summarises it too). It is served on a tailnet behind `tailscale serve`, or in [local mode](#local-mode) only to the machine itself. It may put an item off or show it again, and nothing else, and only when [`[controls]`](#putting-an-item-off) is on. It never approves, merges, starts, ends or sends anything.
+Lightbooth opens on **Home**, one page with what waits for you and whether the fleet is healthy; each card links to the view behind it. The Fleet view shows a fleet of agents (the scheduler, or clock, is the callboard handle that wakes its agents): each **agent**'s binding and session, grouped as on the Status view, **other live sessions** on the machine, **health** checks, the last **clock wake** per steward and the latest **messages** in one callboard group chat. **Usage** shows how much of each subscription allowance is used and when it resets (when `[limits]` is on; Home shows it too), each subscription's weekly pace and how many points under or over its weekly share it is from `slimemold work --json` beside those limits on both Home and Usage, and the tokens used per day, by agent and by model (unless `[usage]` is off), with what could not be counted. The [Clock](#clock-view) view shows Slime Mold's own clock, [PRs](#prs-view) shows fleet pull requests, and **Standards** shows which projects follow the configured standards (when `[standards]` is on; Home summarises it too). It is served on a tailnet behind `tailscale serve`, or in [local mode](#local-mode) only to the machine itself. Turn on [`[controls]`](#waiting-list-controls) to put an item off, show it again or answer an item marked for confirmation. Slime Mold records the answer in the task and can close it or hand it back and notify the agent.
 
 All data comes from the `--json` output of the fleet's own CLIs: bellhop, hooklinesinker, callboard, ringleader and Slime Mold (`slimemold`). Lightbooth never opens their SQLite files or private state.
 
@@ -26,10 +26,10 @@ All data comes from the `--json` output of the fleet's own CLIs: bellhop, hookli
   - hooklinesinker with `sessions --json` and `doctor --json` (protocol 1).
   - callboard 0.3.0 or newer, for `admin conversations --json` and `admin history --json`.
   - ringleader (`rl`) with `usage limits --json`, when `[limits]` is on.
-  - Slime Mold 0.2.0 or newer, for `health`, `selfcheck`, `policy start-check`, `status`, `log` and `trace` with `--json`. Token usage also needs its `usage report --json` (schema version 1). Standards also needs `standards --json` (schema version 1) when `[standards]` is on. Putting an item off also needs its `waiting snooze` and `waiting unsnooze`.
+  - Slime Mold 0.2.0 or newer, for `health`, `selfcheck`, `policy start-check`, `status`, `log` and `trace` with `--json`. Token usage also needs its `usage report --json` (schema version 1). Standards also needs `standards --json` (schema version 1) when `[standards]` is on. Waiting list controls use `waiting snooze`, `waiting unsnooze` and `waiting answer`.
 - Tailscale on the machine, to serve the port to your tailnet (not needed in [local mode](#local-mode)).
 
-A source whose CLI is missing or fails only degrades its own part of the page; the other panels keep working. Each CLI has its own small pool of runner slots, so a hung CLI delays only its own commands. Once a part has loaded, a request for an expired value waits at most 2 seconds for the refresh and otherwise gets the previous value (only the read right after [putting an item off](#putting-an-item-off) waits for the new list), so a slow CLI does not hold up a page either.
+A source whose CLI is missing or fails only degrades its own part of the page; the other panels keep working. Each CLI has its own small pool of runner slots, so a hung CLI delays only its own commands. Once a part has loaded, a request for an expired value waits at most 2 seconds for the refresh and otherwise gets the previous value (only the read right after a [waiting list control](#waiting-list-controls) waits for the new list), so a slow CLI does not hold up a page either.
 
 ## Install
 
@@ -74,20 +74,20 @@ enabled = false
 bellhop = "bellhop"
 ```
 
-| Key                     | Meaning                                                                                                                                                                                            |
-| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `auth`                  | `"tailscale"` (default) checks the Tailscale identity header; `"local"` serves only loopback connections, with no login check (see [Local mode](#local-mode)). Any other value is an error.        |
-| `bind`                  | Address to bind. Only `127.0.0.1`, `::1` and `localhost` (which binds `127.0.0.1`) are accepted. Default `127.0.0.1`.                                                                              |
-| `port`                  | TCP port; `0` picks a free one. Default `7480`.                                                                                                                                                    |
-| `allowed_logins`        | Required in tailscale mode. Tailscale logins allowed to use Lightbooth, matched case-insensitively. Ignored in local mode.                                                                         |
-| `allowed_hosts`         | Host header patterns accepted besides loopback. `*.` matches any subdomain. Default `["*.ts.net"]`. Ignored in local mode.                                                                         |
-| `[recent] group`        | Required. Name of the callboard group chat shown in Fleet.                                                                                                                                         |
-| `[recent] clock_handle` | Optional. The scheduler's callboard handle; its latest wake-up per steward is listed. Omit to hide wake-ups (`/api/recent` then sends `clockWakes: null`).                                         |
-| `[usage] enabled`       | Set to `false` to turn off the tokens used per day, by agent and by model, which come from the report that Slime Mold saves (`slimemold usage report`). Default `true`.                            |
-| `[limits] enabled`      | Set to `true` to show each subscription's used share, reset time and reading time, from `rl usage limits` (offline). Independent of `[usage]`. Default `false`.                                    |
-| `[standards] enabled`   | Set to `true` to show which projects follow the configured standards, from `slimemold standards --json`. Default `false`.                                                                          |
-| `[controls] enabled`    | Set to `true` to offer **Not now** and **Undo** on what waits for you (see [Putting an item off](#putting-an-item-off)). While it is off, no request can change anything. Default `false`.         |
-| `[commands]`            | Paths of `bellhop`, `hooklinesinker`, `callboard`, `ringleader` (default `rl`) and `slimemold`. A bare name is looked up on `PATH`; anything with a `/` is used as is. A leading `~/` is expanded. |
+| Key                     | Meaning                                                                                                                                                                                                                |
+| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `auth`                  | `"tailscale"` (default) checks the Tailscale identity header; `"local"` serves only loopback connections, with no login check (see [Local mode](#local-mode)). Any other value is an error.                            |
+| `bind`                  | Address to bind. Only `127.0.0.1`, `::1` and `localhost` (which binds `127.0.0.1`) are accepted. Default `127.0.0.1`.                                                                                                  |
+| `port`                  | TCP port; `0` picks a free one. Default `7480`.                                                                                                                                                                        |
+| `allowed_logins`        | Required in tailscale mode. Tailscale logins allowed to use Lightbooth, matched case-insensitively. Ignored in local mode.                                                                                             |
+| `allowed_hosts`         | Host header patterns accepted besides loopback. `*.` matches any subdomain. Default `["*.ts.net"]`. Ignored in local mode.                                                                                             |
+| `[recent] group`        | Required. Name of the callboard group chat shown in Fleet.                                                                                                                                                             |
+| `[recent] clock_handle` | Optional. The scheduler's callboard handle; its latest wake-up per steward is listed. Omit to hide wake-ups (`/api/recent` then sends `clockWakes: null`).                                                             |
+| `[usage] enabled`       | Set to `false` to turn off the tokens used per day, by agent and by model, which come from the report that Slime Mold saves (`slimemold usage report`). Default `true`.                                                |
+| `[limits] enabled`      | Set to `true` to show each subscription's used share, reset time and reading time, from `rl usage limits` (offline). Independent of `[usage]`. Default `false`.                                                        |
+| `[standards] enabled`   | Set to `true` to show which projects follow the configured standards, from `slimemold standards --json`. Default `false`.                                                                                              |
+| `[controls] enabled`    | Set to `true` to offer **Not now**, **Undo**, **Confirm** and **Error** on what waits for you (see [Waiting list controls](#waiting-list-controls)). While it is off, no request can change anything. Default `false`. |
+| `[commands]`            | Paths of `bellhop`, `hooklinesinker`, `callboard`, `ringleader` (default `rl`) and `slimemold`. A bare name is looked up on `PATH`; anything with a `/` is used as is. A leading `~/` is expanded.                     |
 
 ## Run on the tailnet
 
@@ -122,11 +122,15 @@ In local mode lightbooth reads no identity header and ignores `allowed_logins` a
 
 Local mode therefore trusts every process on the machine and anyone with an SSH tunnel to it: the same set that can already run the fleet CLIs directly. At startup it logs a `WARNING: auth = "local"` line saying so. Tailscale mode stays the default and is the way to reach lightbooth from the rest of a tailnet.
 
-## Putting an item off
+## Waiting list controls
 
-Todo groups what waits for you into **PRs**, **Decisions** and **Actions**, with parked items folded under **On hold** (when Slime Mold reports no `needs` marks, **Decisions** is hidden). With `[controls] enabled = true`, each item that waits for you on Todo and Home has a **Not now** button. It puts the item off until the next 09:00 in the server's time zone that is at least an hour away, so an item put off before 08:00 is back the same day. Todo lists what is put off in a closed **Snoozed** group, each with its return time and an **Undo** button. Slime Mold keeps the state and may bring an item back earlier; Lightbooth only runs `slimemold waiting snooze` and `slimemold waiting unsnooze`. A Slime Mold without these commands gets no buttons.
+Todo groups what waits for you into **PRs**, **Decisions**, **Actions** and **To confirm**. Parked items sit under **On hold**. Todo hides **Decisions** when Slime Mold reports no `needs` marks and shows **To confirm** only while there is something to try.
 
-This is the only thing Lightbooth can change. A request is refused with 403 unless it is a `POST`, passes the access check of the `auth` mode, comes from Lightbooth's own page (`Origin`), and carries a token that the server makes at each start and puts only into that page. After a restart, reload an open page before using the buttons. In tailscale mode the page must be served over HTTPS, which `tailscale serve` does by default. The Vite page of `just dev` has no token and so no buttons.
+Open a row under **To confirm** to read what to try. With controls on, you can add an optional note of up to 4096 UTF-8 bytes and press **Confirm** to close the task or **Error** to hand it back and notify the agent. Slime Mold records the answer and removes the item from the waiting list. Your note stays in the open page through polls, closing the row and failed attempts. The page clears it once Slime Mold records the answer. If nobody could be notified, Todo shows a notice. If your version lacks `waiting answer`, the page tells you it is too old and keeps your note.
+
+With `[controls] enabled = true`, each item that waits for you on Todo and Home has a **Not now** button. **Not now** puts an item off until the next 09:00 in the server's time zone that is at least an hour away, so an item put off before 08:00 is back the same day. Todo lists what is put off in a closed **Snoozed** group, each with its return time and an **Undo** button. Slime Mold keeps the state and may bring an item back earlier. Older versions without snoozing omit the snooze buttons.
+
+These are the only things Lightbooth can change. A request is refused with 403 unless it is a `POST`, passes the access check of the `auth` mode, comes from Lightbooth's own page (`Origin`), and carries a token that the server makes at each start and puts only into that page. After a restart, reload an open page before using the buttons. In tailscale mode the page must be served over HTTPS, which `tailscale serve` does by default. The Vite page of `just dev` has no token and so no buttons.
 
 ## PRs view
 
@@ -138,7 +142,7 @@ The Clock view reads Slime Mold's control-plane commands and has a card for each
 
 ## Side effects of reading
 
-Apart from the two commands of [`[controls]`](#putting-an-item-off), Lightbooth runs only the read commands listed in [`docs/architecture.md`](docs/architecture.md). Even so, every `bellhop agents` and `bellhop sessions` call does bellhop's own housekeeping, as it does for any caller: it may start bellhop's delivery drainer when work is due, and `agents` may persist refreshed bindings. Lightbooth accepts this for now and keeps it infrequent: the fleet data is cached for 15 seconds, and nothing runs while no browser is open. A side-effect-free read mode has been requested from bellhop.
+Apart from the three commands of [`[controls]`](#waiting-list-controls), Lightbooth runs only the read commands listed in [`docs/architecture.md`](docs/architecture.md). Even so, every `bellhop agents` and `bellhop sessions` call does bellhop's own housekeeping, as it does for any caller: it may start bellhop's delivery drainer when work is due, and `agents` may persist refreshed bindings. Lightbooth accepts this for now and keeps it infrequent: the fleet data is cached for 15 seconds, and nothing runs while no browser is open. A side-effect-free read mode has been requested from bellhop.
 
 ## LaunchAgent
 

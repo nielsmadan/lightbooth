@@ -32,7 +32,7 @@ enabled = false
 enabled = false
 
 [controls]
-# Set true to let the page put a waiting item off until 09:00, or show it again. Nothing else can be changed.
+# Set true to offer Not now, Undo and answers to items marked for confirmation.
 enabled = false
 
 [commands]

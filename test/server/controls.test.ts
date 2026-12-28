@@ -213,6 +213,170 @@ describe("a write from the page", () => {
   });
 });
 
+describe("answering a confirmation", () => {
+  const marked = { ...item("EX-3"), needs: "confirm" };
+  const list = {
+    ...LIST,
+    items: [...LIST.items, marked, { ...marked, key: "EX-4", kind: "pull" }],
+    snoozed: [{ ...snoozed("EX-2"), needs: "confirm" }],
+  };
+  const body = { key: marked.key, outcome: "confirm", text: "-Grüße\nZweite Zeile\n" };
+
+  test.each(["confirm", "error"])(
+    "sends %s with the exact text on stdin and invalidates work",
+    async (outcome) => {
+      const { send, get, writes, reads, logs } = setup({
+        list,
+        answer: ok(
+          JSON.stringify({ event: "waiting-answer", status: "answered", outcome, extra: true }),
+        ),
+      });
+      const res = await send("answer", { ...body, outcome });
+      expect([res.status, await res.json()]).toEqual([200, { status: "answered", outcome }]);
+      expect(writes().map(({ args, stdin, timeoutMs }) => [args, stdin, timeoutMs])).toEqual([
+        [["waiting", "answer", "EX-3", `--${outcome}`, "--as-clock"], body.text, 45_000],
+      ]);
+      expect(logs).toEqual(["waiting answer: EX-3: answered"]);
+      await get("/api/work");
+      expect(reads()).toBe(2);
+    },
+  );
+
+  const event = { event: "waiting-answer", key: "EX-3", at: 1798436042 };
+  const id = "example-answer-1";
+  const confirmed = { status: "answered", outcome: "confirm" };
+  const handedBack = { status: "answered", outcome: "error" };
+  const refused = { status: "refused", reason: "unknown-key" };
+  const failed = { status: "error", error: "answer-command-failed", id };
+
+  test.each([
+    { raw: { ...event, ...confirmed, id }, exitCode: 0, expected: confirmed, status: 200 },
+    {
+      raw: { ...event, ...handedBack, id, notification: "pending" },
+      exitCode: 0,
+      expected: { ...handedBack, notification: "pending" },
+      status: 200,
+    },
+    {
+      raw: { ...event, ...handedBack, id, notification: "no-recipient" },
+      exitCode: 0,
+      expected: { ...handedBack, notification: "no-recipient" },
+      status: 200,
+    },
+    { raw: { ...event, ...refused }, exitCode: 1, expected: refused, status: 200 },
+    { raw: { ...event, ...failed }, exitCode: 1, expected: failed, status: 502 },
+  ])(
+    "passes through the waiting-answer result $raw",
+    async ({ raw, exitCode, expected, status }) => {
+      const { send, get, reads, logs } = setup({
+        list,
+        answer: { ...ok(JSON.stringify(raw)), exitCode },
+      });
+      const res = await send("answer", {
+        ...body,
+        outcome: "outcome" in raw ? raw.outcome : "confirm",
+      });
+      expect([res.status, await res.json()]).toEqual([status, expected]);
+      expect(logs).toEqual([`waiting answer: EX-3: ${raw.status}`]);
+      await get("/api/work");
+      expect(reads()).toBe(2);
+    },
+  );
+
+  test.each(["EX-1", "EX-2", "EX-4", "EX-9"])(
+    "rejects %s outside active confirmations",
+    async (key) => {
+      const { send, writes } = setup({ list });
+      expect((await send("answer", { ...body, key })).status).toBe(410);
+      expect(writes()).toEqual([]);
+    },
+  );
+
+  test("checks the last good list and leaves final eligibility to the command", async () => {
+    const { send, get, reads, writes } = setup({
+      list,
+      answer: { ...ok(JSON.stringify({ status: "refused", reason: "unknown-key" })), exitCode: 1 },
+    });
+    await get("/api/work");
+    const result = await send("answer", body);
+    expect(await result.json()).toEqual({ status: "refused", reason: "unknown-key" });
+    expect([reads(), writes().length]).toEqual([1, 1]);
+  });
+
+  test("accepts a full note even with JSON escaping", async () => {
+    const text = `${"\n".repeat(4094)}ü`;
+    const { send, writes } = setup({
+      list,
+      answer: ok(
+        JSON.stringify({ event: "waiting-answer", status: "answered", outcome: "confirm" }),
+      ),
+    });
+    expect((await send("answer", { ...body, text })).status).toBe(200);
+    expect(writes()[0]?.stdin).toBe(text);
+  });
+
+  test.each([
+    { ...body, outcome: "close" },
+    { ...body, key: "--error" },
+    { ...body, text: null },
+    { ...body, text: `${"ü".repeat(2048)}x` },
+    { ...body, text: "x".repeat(4097) },
+    { ...body, other: true },
+  ])("rejects an invalid answer before reading the list", async (invalid) => {
+    const { send, calls } = setup({ list });
+    expect((await send("answer", invalid)).status).toBe(400);
+    expect(calls).toEqual([]);
+  });
+
+  test("refuses an unavailable list", async () => {
+    const { send, writes } = setup({
+      work: { exitCode: 1, stdout: "", stderr: "Example failure" },
+    });
+    expect((await send("answer", body)).status).toBe(409);
+    expect(writes()).toEqual([]);
+  });
+
+  test("a failed command cannot report a recorded answer", async () => {
+    const { send } = setup({
+      list,
+      answer: { ...ok(JSON.stringify({ status: "answered", outcome: "confirm" })), exitCode: 1 },
+    });
+    expect((await send("answer", body)).status).toBe(502);
+  });
+
+  test("passes a refusal through and invalidates work", async () => {
+    const answer = { status: "refused", reason: "example-unknown-reason" };
+    const { send, get, reads } = setup({
+      list,
+      answer: { ...ok(JSON.stringify(answer)), exitCode: 1 },
+    });
+    const res = await send("answer", { ...body, text: "" });
+    expect([res.status, await res.json()]).toEqual([200, answer]);
+    await get("/api/work");
+    expect(reads()).toBe(2);
+  });
+
+  test.each([
+    [1, 502],
+    [2, 501],
+  ])("keeps stdout and stderr out of logs on exit %i", async (exitCode, status) => {
+    const { send, get, reads, logs } = setup({
+      list,
+      answer: {
+        exitCode,
+        stdout: JSON.stringify({ status: "error", error: body.text }),
+        stderr: body.text,
+      },
+    });
+    expect((await send("answer", body)).status).toBe(status);
+    expect(logs).toEqual([
+      exitCode === 1 ? "waiting answer: EX-3: error" : "waiting answer failed: EX-3",
+    ]);
+    await get("/api/work");
+    expect(reads()).toBe(2);
+  });
+});
+
 describe("the request checks", () => {
   test.each<[string, Record<string, string | null>]>([
     ["a missing Origin", { Origin: null }],
@@ -227,6 +391,9 @@ describe("the request checks", () => {
     ["a foreign Host", { Host: "evil.example", Origin: "https://evil.example" }],
   ])("refuse %s with 403 and run nothing", async (_name, headers) => {
     const { send, calls } = setup();
+    expect(
+      (await send("answer", { key: "EX-1", outcome: "error", text: "" }, headers)).status,
+    ).toBe(403);
     for (const path of ["snooze", "unsnooze"]) {
       expect((await send(path, { key: "EX-1" }, headers)).status).toBe(403);
     }
@@ -306,6 +473,7 @@ describe("the key", () => {
 describe("the switch", () => {
   test("off leaves no write route and no token in the page", async () => {
     const { send, get, calls } = setup({ enabled: false });
+    expect((await send("answer", { key: "EX-1", outcome: "error", text: "" })).status).toBe(404);
     expect((await send("snooze")).status).toBe(404);
     expect((await send("unsnooze", { key: "EX-2" })).status).toBe(404);
     expect(calls).toEqual([]);

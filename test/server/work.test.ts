@@ -118,6 +118,8 @@ const waitingItem = {
   since: "2026-01-01T12:00:00Z",
   reason: "waits for you",
   needs: null,
+  askedBy: null,
+  detail: null,
 };
 const waiting = (items: unknown[], rest: object = {}) => ({
   ...input(),
@@ -145,11 +147,33 @@ test("keeps the order, unknown kinds and missing values of the waiting list", ()
         since: null,
         reason: null,
         needs: null,
+        askedBy: null,
+        detail: null,
       },
     ],
     snoozed: null,
   });
   expect(parsed.warnings).toEqual([]);
+});
+
+test("reads what to try and who asked on active and snoozed items", () => {
+  const marked = {
+    ...waitingItem,
+    needs: "confirm",
+    asked_by: "alpha",
+    detail: "Try the shortcut.",
+  };
+  const list = parseWork(
+    waiting([marked], { snoozed: [{ ...marked, until: "2026-01-02" }] }),
+  ).waitingForMaintainer;
+  const expected = {
+    ...waitingItem,
+    needs: "confirm",
+    askedBy: "alpha",
+    detail: "Try the shortcut.",
+  };
+  expect(list?.items).toEqual([expected]);
+  expect(list?.snoozed).toEqual([{ ...expected, until: "2026-01-02" }]);
 });
 
 test("skips a malformed waiting item with a warning and marks the list incomplete", () => {

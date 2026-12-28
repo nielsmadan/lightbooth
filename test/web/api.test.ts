@@ -1,4 +1,4 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import { ApiError, createClient, describeError } from "../../src/web/api";
 
 function recordingFetch(response: () => Promise<Response>) {
@@ -125,6 +125,22 @@ describe("the waiting client", () => {
     expect(createClient("", { pageToken: null }).waiting).toBeNull();
   });
 
+  test("allows for the list read and the answer and keeps the command error code", async () => {
+    const failure = { status: "error", error: "answer-command-failed", id: "example-answer-1" };
+    const { fetchImpl } = recordingFetch(async () => Response.json(failure, { status: 502 }));
+    const timeout = vi.spyOn(AbortSignal, "timeout");
+    try {
+      const { waiting } = createClient("", { fetchImpl, pageToken: "example-token" });
+      await expect(waiting?.answer("EX-1", "confirm", "")).rejects.toMatchObject({
+        status: 502,
+        confirmation: failure,
+      });
+      expect(timeout).toHaveBeenCalledWith(90_000);
+    } finally {
+      timeout.mockRestore();
+    }
+  });
+
   test("posts the key with the page token", async () => {
     const calls: [string, RequestInit | undefined][] = [];
     const fetchImpl = (async (url: string, init?: RequestInit) => {
@@ -134,10 +150,18 @@ describe("the waiting client", () => {
     const { waiting } = createClient("", { fetchImpl, pageToken: "example-token" });
     await waiting?.snooze("example-owner/example-repo#1");
     expect(await waiting?.unsnooze("EX-1")).toEqual({ status: "not-snoozed" });
+    await waiting?.answer("EX-2", "error", "-Grüße\n");
     expect(calls.map(([url, init]) => [url, init?.method, init?.body])).toEqual([
       ["/api/waiting/snooze", "POST", '{"key":"example-owner/example-repo#1"}'],
       ["/api/waiting/unsnooze", "POST", '{"key":"EX-1"}'],
+      [
+        "/api/waiting/answer",
+        "POST",
+        JSON.stringify({ key: "EX-2", outcome: "error", text: "-Grüße\n" }),
+      ],
     ]);
-    expect(new Headers(calls[0]?.[1]?.headers).get("x-lightbooth-token")).toBe("example-token");
+    for (const [, init] of calls) {
+      expect(new Headers(init?.headers).get("x-lightbooth-token")).toBe("example-token");
+    }
   });
 });

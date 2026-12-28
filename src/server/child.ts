@@ -4,6 +4,7 @@ import { constants } from "node:os";
 export interface RunRequest {
   executable: string;
   args: string[];
+  stdin?: string;
   env?: Record<string, string | undefined>;
   timeoutMs: number;
 }
@@ -60,7 +61,7 @@ export function superviseChild(
   limits: { remainingMs: number; maxOutputBytes: number },
 ): SupervisedChild {
   const child = spawn(req.executable, req.args, {
-    stdio: ["ignore", "pipe", "pipe"],
+    stdio: [req.stdin === undefined ? "ignore" : "pipe", "pipe", "pipe"],
     detached: true,
     env: mergeEnv(process.env, req.env ?? {}),
   });
@@ -98,6 +99,12 @@ export function superviseChild(
     };
     child.stdout?.on("data", collect("stdout", stdout));
     child.stderr?.on("data", collect("stderr", stderr));
+
+    if (req.stdin !== undefined) {
+      // A child can exit before it reads the pipe. Its exit code still decides the result.
+      child.stdin?.on("error", () => {});
+      child.stdin?.end(req.stdin);
+    }
 
     child.on("error", (error) => finish(() => reject(error)));
     child.on("close", (code, signal) => {
