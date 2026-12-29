@@ -38,6 +38,7 @@ const WAITING_STATES = [
   "todo-list-confirm",
   "todo-list-snooze",
   "todo-list-bots",
+  "todo-list-pull-states",
   "todo-list-refused",
   "todo-list-fault",
 ] as const;
@@ -337,6 +338,34 @@ function waitingList(state: State): NonNullable<WorkSnapshot["waitingForMaintain
             owner: "alpha",
             reason: "Example note: unknown mark falls into Actions",
             needs: "example-mark",
+          }),
+        ]
+      : []),
+    ...(state === "todo-list-pull-states"
+      ? [
+          item("task", "EX-71", "Example task with a draft pull request", 3600, {
+            url: "https://example.com/pull/71",
+            owner: "alpha",
+            needs: "action",
+            pullState: "draft",
+          }),
+          item("task", "EX-72", "Example task with an open pull request", 7200, {
+            url: "https://example.com/pull/72",
+            owner: "alpha",
+            needs: "action",
+            pullState: "open",
+          }),
+          item("task", "EX-73", "Example task with a merged pull request", 10800, {
+            url: "https://example.com/pull/73",
+            owner: "alpha",
+            needs: "decision",
+            pullState: "merged",
+          }),
+          item("task", "EX-74", "Example task with a closed pull request", 14400, {
+            url: "https://example.com/pull/74",
+            owner: "alpha",
+            needs: "action",
+            pullState: "closed",
           }),
         ]
       : []),

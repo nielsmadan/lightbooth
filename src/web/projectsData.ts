@@ -140,6 +140,7 @@ export function selectProjects(
       step: task.step,
       project: task.project,
       waitsFor: task.waitsFor,
+      pullState: task.pullState,
       forMaintainer: task.forMaintainer,
       snoozed: task.forMaintainer && snoozed.has(task.key),
     }));

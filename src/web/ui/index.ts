@@ -1,6 +1,6 @@
 export { AppBar, type Tab } from "./AppBar";
 export { Card, CardColumn, CardGrid, Subsection } from "./Card";
-export { Chip, ChipList } from "./Chip";
+export { Chip, ChipList, pullStateChip } from "./Chip";
 export { Clamp } from "./Clamp";
 export { CopyText } from "./CopyText";
 export { Disclosure } from "./Disclosure";

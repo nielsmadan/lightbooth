@@ -348,11 +348,13 @@ export interface ClockTraceResponse {
   trace: Sourced<ClockTrace>;
 }
 
+export type PullState = "draft" | "open" | "merged" | "closed";
+
 export interface Pull {
   number: number;
   url: string;
   title: string;
-  state: Open<"draft" | "open" | "closed" | "merged">;
+  state: Open<PullState>;
   agent: string | null;
   head: string;
   checks: string;

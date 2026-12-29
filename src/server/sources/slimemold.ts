@@ -466,6 +466,7 @@ const workTask = camelKeys(
     step: z.number().int().nullable().optional(),
     project: z.string().nullable().optional(),
     waits_for: z.array(workWaitsFor).nullable().optional(),
+    pull_state: z.string().nullable().optional(),
   }),
 );
 const workProject = z.object({
@@ -545,6 +546,7 @@ const waitingFields = z.object({
   asked_by: optionalString,
   detail: optionalString,
   bot: optionalString,
+  pull_state: z.string().nullable().optional(),
 });
 const waitingItem = camelKeys(waitingFields);
 const snoozedItem = camelKeys(waitingFields.extend({ until: z.string() }));

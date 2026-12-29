@@ -240,8 +240,8 @@ The Todo view (`#todo`) lists what waits for the maintainer. When `slimemold wor
 ```
 waiting_for_maintainer: {
   complete: boolean, problems: string[],
-  items: [{ kind, key, title, url, owner, since, reason, needs, asked_by, detail, bot }], // oldest first
-  snoozed?: [{ ...item, until }]                                                         // put off, not in items
+  items: [{ kind, key, title, url, owner, since, reason, needs, asked_by, detail, bot, pull_state }], // oldest first
+  snoozed?: [{ ...item, until }]                                                                     // put off, not in items
 }
 ```
 
@@ -254,3 +254,5 @@ Todo shows **To confirm** and its count only when it has an active item. The row
 Without the key, Todo assembles the list itself: the pull requests that the PRs view counts as "Waiting for you", and every task that `slimemold work` marks `for_maintainer`, owned or not. The app shell polls `/api/pulls` and `/api/work` every 30 seconds on every tab, because the Todo badge needs both. `selectTodo` in `src/web/todo.ts` selects and counts these items, and `selectList` beside it reads the waiting list. When one source is unread, the total is shown as a lower bound ("3+"), or as "—" without a badge when nothing is known. A task's `link` becomes a link only when it starts with `https://`; a path in `proposals/` is shown with a copy button, because Lightbooth does not serve those files.
 
 The Status view (`#status`) polls `/api/work` every 30 seconds; its feed caches for 30 seconds. Missing or unreadable sources remain unknown and are displayed with their status.
+
+Tasks in `owners`, `unowned`, `waiting_for_maintainer.items` (with `kind: "task"`) and `waiting_for_maintainer.snoozed` may carry an optional `pull_state` (`"draft"`, `"open"`, `"merged"`, `"closed"` or `null`). Known values render a quiet `PR Draft`, `PR Open`, `PR Merged` or `PR Closed` chip in the task row's meta line on Todo, Status and full Plan cards. `null`, omitted and unknown values render no label, and `kind: "pull"` rows never show a second label.

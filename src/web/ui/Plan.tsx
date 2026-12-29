@@ -1,4 +1,4 @@
-import { Chip, ChipList } from "./Chip";
+import { Chip, ChipList, pullStateChip } from "./Chip";
 import { Clamp } from "./Clamp";
 import { Disclosure } from "./Disclosure";
 import { EmptyState } from "./EmptyState";
@@ -20,6 +20,7 @@ export interface PlanTask {
   step?: number | null;
   project?: string | null;
   waitsFor?: PlanPrereq[] | null;
+  pullState?: string | null;
   forMaintainer?: boolean;
   snoozed?: boolean;
 }
@@ -129,6 +130,7 @@ function PlanCard({ task, showProject }: { task: PlanTask; showProject: boolean 
         {typeof task.step === "number" && task.phase === "in_progress" ? (
           <Chip>step {task.step}</Chip>
         ) : null}
+        {pullStateChip(task.pullState)}
       </div>
       {prereqs.length > 0 ? (
         <div className="ui-plan-waits">

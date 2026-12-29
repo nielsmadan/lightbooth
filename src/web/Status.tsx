@@ -27,6 +27,7 @@ import {
   Pill,
   Plan,
   type PlanTask,
+  pullStateChip,
   Row,
   RowList,
   Stat,
@@ -168,6 +169,7 @@ function TaskRow({
           {task.key}
         </code>,
         task.forMaintainer ? (task.state ?? "state —") : null,
+        pullStateChip(task.pullState),
         task.stale && threshold !== null ? (
           <Chip key="stale" icon="wait" tone="warn">
             no update for {threshold} days
@@ -272,6 +274,7 @@ const toPlanTasks = (tasks: readonly Task[], snoozed: ReadonlySet<string>): Plan
     step: task.step,
     project: task.project,
     waitsFor: task.waitsFor,
+    pullState: task.pullState,
     forMaintainer: task.forMaintainer,
     snoozed: task.forMaintainer && snoozed.has(task.key),
   }));

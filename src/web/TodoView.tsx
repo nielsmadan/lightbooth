@@ -40,6 +40,7 @@ import {
   type IconName,
   PageHeader,
   Pill,
+  pullStateChip,
   Row,
   RowList,
   SourceError,
@@ -141,6 +142,7 @@ export function TaskItem({ item: { task, owner }, now }: { item: TodoTask; now: 
         <Chip key="owner" icon={owner === null ? "unowned" : "user"}>
           {owner ?? "unassigned"}
         </Chip>,
+        pullStateChip(task.pullState),
         link?.kind === "path" ? <CopyText key={link.value} text={link.value} /> : null,
         link?.kind === "text" ? link.value : null,
       ]}
@@ -199,6 +201,7 @@ function ListItem({
             {item.owner}
           </Chip>
         ) : null,
+        item.kind === "task" ? pullStateChip(item.pullState) : null,
         link?.kind === "text" ? link.value : null,
         path && !expand ? <CopyText key={path} text={path} /> : null,
       ]}
