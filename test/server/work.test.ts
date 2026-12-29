@@ -475,3 +475,62 @@ test("skips a malformed subscription record and reports a non-array list with wa
   expect(badList.subscriptions).toBeNull();
   expect(badList.warnings).toEqual(["subscriptions unreadable"]);
 });
+
+test("parses pull_state on tasks, waiting items and snoozed items, tolerating null, missing and unknown values", () => {
+  const doc = input();
+  const owner = doc.owners[0];
+  if (!owner) throw new Error("missing owner");
+  owner.tasks = [
+    { ...task, key: "P-1", pull_state: "draft" } as typeof task,
+    { ...task, key: "P-2", pull_state: "open" } as typeof task,
+    { ...task, key: "P-3", pull_state: "merged" } as typeof task,
+    { ...task, key: "P-4", pull_state: "closed" } as typeof task,
+  ];
+  const unownedTasks = [
+    { ...task, key: "U-1", pull_state: null } as typeof task,
+    { ...task, key: "U-2" },
+    { ...task, key: "U-3", pull_state: "queued" } as typeof task,
+  ];
+  const parsed = parseWork({
+    ...doc,
+    unowned: { ...doc.unowned, tasks: unownedTasks },
+    waiting_for_maintainer: {
+      complete: true,
+      problems: [],
+      items: [
+        { ...waitingItem, key: "W-1", pull_state: "draft" },
+        { ...waitingItem, key: "W-2", pull_state: "open" },
+        { ...waitingItem, key: "W-3", pull_state: "merged" },
+        { ...waitingItem, key: "W-4", pull_state: "closed" },
+        { ...waitingItem, key: "W-5", pull_state: null },
+        { ...waitingItem, key: "W-6" },
+        { ...waitingItem, key: "W-7", pull_state: "queued" },
+      ],
+      snoozed: [
+        { ...waitingItem, key: "S-1", pull_state: "merged", until: "2026-01-02T09:00:00Z" },
+        { ...waitingItem, key: "S-2", until: "2026-01-02T09:00:00Z" },
+      ],
+    },
+  });
+  expect(parsed.warnings).toEqual([]);
+  expect(parsed.owners[0]?.tasks.map((t) => t.pullState)).toEqual([
+    "draft",
+    "open",
+    "merged",
+    "closed",
+  ]);
+  expect(parsed.unowned.tasks.map((t) => t.pullState)).toEqual([null, undefined, "queued"]);
+  expect(parsed.waitingForMaintainer?.items.map((item) => item.pullState)).toEqual([
+    "draft",
+    "open",
+    "merged",
+    "closed",
+    null,
+    undefined,
+    "queued",
+  ]);
+  expect(parsed.waitingForMaintainer?.snoozed?.map((item) => item.pullState)).toEqual([
+    "merged",
+    undefined,
+  ]);
+});
