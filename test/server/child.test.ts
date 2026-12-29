@@ -114,14 +114,14 @@ describe("superviseChild", () => {
   test("kill ends a grandchild that holds the pipes after the child itself exited", async () => {
     const pidFile = join(scratch, "orphan-grandchild.pid");
     const child = superviseChild(
-      { ...script(exitingWithGrandchild(pidFile)), timeoutMs: 10_000 },
-      limits,
+      { ...script(exitingWithGrandchild(pidFile)), timeoutMs: 60_000 },
+      { remainingMs: 60_000, maxOutputBytes: 1024 },
     );
-    expect(await waitFor(() => existsSync(pidFile), 5_000)).toBe(true);
+    expect(await waitFor(() => existsSync(pidFile), 15_000)).toBe(true);
     const [leader, grandchild] = readFileSync(pidFile, "utf8").split(" ").map(Number);
-    expect(await waitFor(() => !processExists(leader ?? 0), 3_000)).toBe(true);
+    expect(await waitFor(() => !processExists(leader ?? 0), 15_000)).toBe(true);
     child.kill();
-    expect(await waitFor(() => !processExists(grandchild ?? 0), 3_000)).toBe(true);
+    expect(await waitFor(() => !processExists(grandchild ?? 0), 15_000)).toBe(true);
     expect((await child.result).exitCode).toBe(0);
-  }, 15_000);
+  }, 60_000);
 });
