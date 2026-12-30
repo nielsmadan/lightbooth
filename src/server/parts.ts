@@ -9,6 +9,7 @@ import type {
   ClockWake,
   GroupView,
   HealthCheck,
+  ModelsSnapshot,
   SessionView,
   Sourced,
   StandardsSnapshot,
@@ -40,6 +41,7 @@ import type { HlsCheck, HlsSession } from "./sources/hooklinesinker";
 import type {
   SmHealth,
   SmLogPage,
+  SmModels,
   SmSelfCheck,
   SmStandards,
   SmStartCheck,
@@ -170,6 +172,13 @@ export function standardsPart(standards: Fetched<SmStandards>): Sourced<Standard
   return sourced(
     { required: { standards }, optional: {} },
     (required) => required.standards.value.snapshot,
+  );
+}
+
+export function modelsPart(models: Fetched<SmModels>): Sourced<ModelsSnapshot> {
+  return sourced(
+    { required: { models }, optional: {} },
+    (required) => required.models.value.snapshot,
   );
 }
 

@@ -21,7 +21,7 @@ Neighbouring levels differ by at least 2px. Only system fonts are used.
 
 ### Colour
 
-- Each **domain** has a colour, set with `domain`: fleet, clock, tasks, prs and usage. It colours the card's top edge, its icon and its count. It says where you are, never how things are.
+- Each **domain** has a colour, set with `domain`: fleet, clock, tasks, prs, usage, standards and models. It colours the card's top edge, its icon and its count. It says where you are, never how things are.
 - Each **tone** says how things are: `attention`, `ok`, `warn`, `bad`. A tone has a text colour (`--ok`) and a brighter one for edges, meters and tints (`--ok-fill`). Put text only in the first.
 - `test/web/contrast.test.ts` checks every text colour against the surfaces and tints it is used on, in both themes. Add a new colour there.
 
@@ -41,7 +41,7 @@ Neighbouring levels differ by at least 2px. Only system fonts are used.
 - Every time is a `When` (`src/web/When.tsx`), never a date formatted in a view. See [Times](#times).
 - Message text goes through `MessageText` (`src/web/MessageText.tsx`), which shows an escaped `\n` as a line break.
 - Owner groups are headed by their own name, from `groupByOwnerGroup` in `src/web/groups.ts`; "Other" holds only what has no group.
-- Unknown is "—", never 0. An unread source is a `SourceError`, never an empty list. Raw command output stays folded.
+- Unknown is "—", never 0. In the Models table it reads "no value", because an empty cell there means that the provider has no model on that level. An unread source is a `SourceError`, never an empty list. Raw command output stays folded.
 - Text meets WCAG AA (4.5:1) in both themes, on `--bg`, `--surface` and `--surface-2`, and inside pills and chips on a card. `--text-faint` is for text on those surfaces, not for pills.
 - `--attention` is amber, `--warn` is red-orange and `--bad` is crimson, about 20 degrees of hue apart in both themes. Keep that distance when changing one, so that a warning never reads as "needs you".
 
@@ -55,6 +55,7 @@ One rule holds for the whole app. The formats are in `src/web/time.ts`, and `Whe
 | Past, older                       | the local date: "Dec 12"                                              | `pastText`           |
 | Future: resets, returns           | both: "in 3 h · 09:00", "in 2 d · Sat 09:00"; the date from 6 days on | `futureText`         |
 | Waiting since                     | "waiting 3 d", then "waiting since Dec 12"                            | `waitingText`        |
+| Date of fetched values            | both: "Dec 12, 09:00 · 5 h ago"                                       | `datedText`          |
 | Clock log rows more than 24 h old | both: "2 d ago · Dec 23, 09:00"; after 7 days "Dec 12, 09:00"         | `logText`            |
 
 The token report is the exception: its days are calendar days in the zone that Slime Mold is set to, so Usage shows those dates as they are and names the zone. Hours follow the reader's locale. `before` and `after` put words around the time, and `unknown` replaces a missing one ("—" by default). A past event whose stamp is slightly ahead of this clock shows "0s ago". A future time that has passed reads as a past one.

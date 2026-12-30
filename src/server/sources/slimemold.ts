@@ -2,6 +2,7 @@ import { z } from "zod";
 import {
   type ConfirmationFailure,
   type ConfirmationResult,
+  type ModelsSnapshot,
   type StandardsSnapshot,
   USAGE_STATUSES,
   type UsageReport,
@@ -918,4 +919,67 @@ export const standards: Invocation<SmStandards> = {
   codedErrors: true,
   checkVersion: checkSchemaVersion,
   parse: parseStandards,
+};
+
+const betterModelSchema = camelKeys(
+  z.object({
+    model: z.string(),
+    effort: optionalString,
+    score: optionalNumber,
+    cost_per_task_usd: optionalNumber,
+  }),
+);
+
+const modelProfileSchema = camelKeys(
+  z
+    .object({
+      profile: z.string(),
+      level: optionalString,
+      provider: optionalString,
+      model: z.string(),
+      effort: optionalString,
+      score: optionalNumber,
+      cost_per_task_usd: optionalNumber,
+      beaten_by: orNull(betterModelSchema),
+    })
+    .refine(({ level, provider }) => (level === null) === (provider === null)),
+);
+
+const modelsEnvelope = z.object({
+  status: z.string(),
+  problem: optionalString,
+  source: orNull(z.object({ name: z.string(), url: optionalString })),
+  fetched_at: optionalNumber,
+  index_version: optionalString,
+  profiles: z.array(z.unknown()),
+  warnings: cliWarnings,
+});
+
+export interface SmModels {
+  snapshot: ModelsSnapshot;
+  warnings: string[];
+}
+
+export function parseModels(json: unknown): SmModels {
+  const env = document(modelsEnvelope, json);
+  const profiles = parseRecords("slimemold", modelProfileSchema, env.profiles);
+  return {
+    snapshot: {
+      status: env.status,
+      problem: env.problem,
+      source: env.source,
+      fetchedAt: env.fetched_at,
+      indexVersion: env.index_version,
+      profiles: profiles.records,
+    },
+    warnings: [...env.warnings, ...profiles.warnings],
+  };
+}
+
+export const models: Invocation<SmModels> = {
+  source: "slimemold",
+  args: ["models", "--json"],
+  codedErrors: true,
+  checkVersion: checkSchemaVersion,
+  parse: parseModels,
 };

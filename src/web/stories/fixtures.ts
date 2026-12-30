@@ -16,6 +16,7 @@ import type {
 } from "../../shared/api";
 import { ApiError, type Client, type WaitingClient } from "../api";
 import type { SnoozedEntry, WaitingEntry } from "../todo";
+import { type ModelsState, modelsFor } from "./modelsFixtures";
 import { type StandardsState, standardsFor } from "./standardsFixtures";
 import { type UsageState, usageReportFor } from "./usageFixtures";
 
@@ -669,6 +670,11 @@ export function fixtureClient(
       ? "unconfigured"
       : "populated",
   pace: PaceState = state === "error" ? "source-error" : state === "empty" ? "absent" : "ok",
+  models: ModelsState = state === "error"
+    ? "source-error"
+    : state === "empty"
+      ? "no-profiles"
+      : "populated",
 ): Client {
   const empty = state === "empty";
   const fleet: FleetResponse = {
@@ -1214,6 +1220,7 @@ export function fixtureClient(
     usage: () => result(usageAnswer),
     limits: () => result(limitsFor(limits)),
     standards: () => result(standardsFor(standards, time, epoch)),
+    models: () => result(modelsFor(models, time, epoch)),
     clock: () => result(clock),
     clockTriggers: () => result(triggers),
     pulls: () => result(shown.pulls),

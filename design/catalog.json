@@ -263,6 +263,23 @@
       "gaps": []
     },
     {
+      "id": "models",
+      "sources": ["src/web/App.tsx", "src/web/Models.tsx", "src/web/modelsData.ts"],
+      "stories": [
+        "views-models--populated",
+        "views-models--old-values",
+        "views-models--no-key",
+        "views-models--nothing-fetched",
+        "views-models--unknown-status",
+        "views-models--no-profiles",
+        "views-models--source-error",
+        "views-models--off",
+        "views-models--loading",
+        "views-models--phone"
+      ],
+      "gaps": []
+    },
+    {
       "id": "projects",
       "sources": ["src/web/App.tsx", "src/web/Projects.tsx", "src/web/projectsData.ts"],
       "stories": [

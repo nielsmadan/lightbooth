@@ -82,6 +82,10 @@ a {
   --accent: var(--domain-standards);
 }
 
+[data-domain="models"] {
+  --accent: var(--domain-models);
+}
+
 .ui-hidden {
   position: absolute;
   width: 1px;
@@ -1922,6 +1926,115 @@ a.ui-stat:hover .ui-stat-label {
   .ui-standards-phone {
     display: grid;
   }
+}
+
+.ui-models-note,
+.ui-models-beaten {
+  display: flex;
+  align-items: start;
+  gap: var(--space-8);
+  margin: 0;
+}
+
+.ui-models-note .ui-icon,
+.ui-models-beaten .ui-icon {
+  margin-top: 0.25em;
+  color: var(--tone);
+}
+
+.ui-models-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+}
+
+.ui-models-table :is(th, td) {
+  position: relative;
+  min-width: 13rem;
+  padding: var(--space-12);
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+
+.ui-models-table thead th {
+  color: var(--text-muted);
+  font-size: var(--size-12);
+  font-weight: 600;
+}
+
+.ui-models-table th:first-child {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  width: 5rem;
+  min-width: 5rem;
+  max-width: 8rem;
+  padding-left: 0;
+  background: var(--surface);
+}
+
+.ui-models-table ul {
+  display: grid;
+  gap: var(--space-16);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ui-models-table li {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.ui-models-name {
+  font-weight: 600;
+}
+
+.ui-models-table dl {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  font-size: var(--size-12);
+}
+
+.ui-models-table dl > div {
+  display: flex;
+  gap: var(--space-8);
+}
+
+.ui-models-table dt {
+  flex: none;
+  width: 5.5rem;
+  color: var(--text-muted);
+}
+
+.ui-models-table dd {
+  margin: 0;
+  font-weight: 600;
+}
+
+.ui-models-table dd[data-missing] {
+  color: var(--text-muted);
+  font-weight: 400;
+}
+
+.ui-models-beaten {
+  gap: 5px;
+  max-width: 22rem;
+  color: var(--tone);
+  font-size: var(--size-12);
+}
+
+.ui-models-origin {
+  display: grid;
+  gap: var(--space-4);
+  color: var(--text-muted);
+  font-size: var(--size-12);
+}
+
+.ui-models-origin p {
+  margin: 0;
 }
 
 .ui-plan {

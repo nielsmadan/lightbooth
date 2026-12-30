@@ -29,6 +29,7 @@ const RECENT_TTL_MS = 25_000;
 const USAGE_TTL_MS = 270_000;
 const LIMITS_TTL_MS = 60_000;
 const STANDARDS_TTL_MS = 300_000;
+const MODELS_TTL_MS = 300_000;
 const HISTORY_TTL_MS = 300_000;
 const START_CHECK_TTL_MS = 15_000;
 const CLOCK_TTL_MS = 30_000;
@@ -70,6 +71,7 @@ export interface Feeds {
   usage: Get<slimemold.SmUsageReport>;
   limits: Get<Parsed<AccountLimits>>;
   standards: Get<slimemold.SmStandards>;
+  models: Get<slimemold.SmModels>;
   pulls: Get<slimemold.SmPulls>;
   work: Get<slimemold.SmWork>;
   clockHealth: Get<slimemold.SmHealth>;
@@ -252,6 +254,7 @@ export function createFeeds(config: Config, deps: FeedDeps): Feeds & { waiting: 
     usage: cachedRun(slimemold.usageReport, USAGE_TTL_MS),
     limits: cachedRun(ringleader.limits, LIMITS_TTL_MS),
     standards: cachedRun(slimemold.standards, STANDARDS_TTL_MS),
+    models: cachedRun(slimemold.models, MODELS_TTL_MS),
     pulls: cachedRun(slimemold.pulls, CLOCK_TTL_MS),
     work: work.get,
     waiting: {

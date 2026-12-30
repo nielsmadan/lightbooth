@@ -70,6 +70,9 @@ export const logText: TimeFormat = (ms, now, locale, timeZone) => {
   return age > WEEK_MS ? absolute : `${elapsed(ms, now)} ago · ${absolute}`;
 };
 
+export const datedText: TimeFormat = (ms, now, locale, timeZone) =>
+  `${localDateTime(ms, locale, timeZone)} · ${elapsed(ms, now)} ago`;
+
 function remaining(ms: number): string {
   const minutes = Math.round(ms / MINUTE_MS);
   if (minutes < 1) return "in <1 min";

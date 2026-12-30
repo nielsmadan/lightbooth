@@ -258,6 +258,7 @@ describe("viewOf", () => {
     expect(viewOf("#clock")).toBe("clock");
     expect(viewOf("#usage")).toBe("usage");
     expect(viewOf("#standards")).toBe("standards");
+    expect(viewOf("#models")).toBe("models");
     expect(viewOf("#fleet")).toBe("fleet");
     expect(viewOf("#home")).toBe("home");
     expect(viewOf("")).toBe("home");

@@ -32,6 +32,7 @@ describe("parseConfig", () => {
       usage: { enabled: true },
       limits: { enabled: false },
       standards: { enabled: false },
+      models: { enabled: false },
       controls: { enabled: false },
       commands: {
         bellhop: "bellhop",
@@ -76,6 +77,9 @@ enabled = true
 [standards]
 enabled = true
 
+[models]
+enabled = true
+
 [controls]
 enabled = true
 
@@ -95,6 +99,7 @@ ringleader = "/opt/example/bin/rl"
       usage: { enabled: true },
       limits: { enabled: true },
       standards: { enabled: true },
+      models: { enabled: true },
       controls: { enabled: true },
       commands: {
         bellhop: "/opt/example/home/example/bin/bellhop",
@@ -143,6 +148,7 @@ ringleader = "/opt/example/bin/rl"
       usage: { enabled: true },
       limits: { enabled: false },
       standards: { enabled: false },
+      models: { enabled: false },
       controls: { enabled: false },
       commands: {
         bellhop: "bellhop",
@@ -165,6 +171,7 @@ ringleader = "/opt/example/bin/rl"
       "usage",
       "limits",
       "standards",
+      "models",
       "controls",
       "commands",
     ]);
