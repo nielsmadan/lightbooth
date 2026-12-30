@@ -39,6 +39,7 @@ const WAITING_STATES = [
   "todo-list-snooze",
   "todo-list-bots",
   "todo-list-pull-states",
+  "todo-list-pushes",
   "todo-list-refused",
   "todo-list-fault",
 ] as const;
@@ -366,6 +367,71 @@ function waitingList(state: State): NonNullable<WorkSnapshot["waitingForMaintain
             owner: "alpha",
             needs: "action",
             pullState: "closed",
+          }),
+        ]
+      : []),
+    ...(state === "todo-list-pushes"
+      ? [
+          item("task", "EX-81", "Example task with one branch to push", 3600, {
+            owner: "alpha",
+            needs: "action",
+            pushes: [
+              {
+                repository: "example-org/example-app",
+                branch: "fix/example-workflow",
+                commit: "1234567890abcdef1234567890abcdef12345678",
+                command:
+                  "git -C ~/example/repos/example-app push git@github.com:example-org/example-app.git 1234567890abcdef1234567890abcdef12345678:refs/heads/fix/example-workflow",
+                subjects: ["chore: update workflow runner", "fix: pin action version"],
+                files: [
+                  { path: ".github/workflows/ci.yml", added: 12, removed: 3 },
+                  { path: "scripts/check.sh", added: 4, removed: 1 },
+                ],
+              },
+            ],
+          }),
+          item("task", "EX-82", "Example task with several branches to push", 7200, {
+            owner: "beta",
+            needs: "action",
+            pushes: [
+              {
+                repository: "example-org/example-app",
+                branch: "feat/example-release",
+                commit: "abcdef1234567890abcdef1234567890abcdef12",
+                command:
+                  "git -C ~/example/repos/example-app push git@github.com:example-org/example-app.git abcdef1234567890abcdef1234567890abcdef12:refs/heads/feat/example-release",
+                subjects: ["feat: add release workflow"],
+                files: [
+                  { path: ".github/workflows/release.yml", added: 42, removed: 0 },
+                  { path: "assets/badge.png", added: null, removed: null },
+                ],
+              },
+              {
+                repository: "example-org/example-lib",
+                branch: "chore/example-cut",
+                commit: "fedcba0987654321fedcba0987654321fedcba09",
+                command:
+                  "git -C ~/example/repos/example-lib push git@github.com:example-org/example-lib.git fedcba0987654321fedcba0987654321fedcba09:refs/heads/chore/example-cut",
+                subjects: ["chore: first commit", "chore: second commit"],
+                files: [{ path: ".github/workflows/test.yml", added: 8, removed: 2 }],
+                cut: true,
+              },
+            ],
+          }),
+          item("task", "EX-83", "Example task with unreadable push changes", 10800, {
+            owner: "gamma",
+            needs: "action",
+            pushes: [
+              {
+                repository: "example-org/example-app",
+                branch: "fix/example-unreadable",
+                commit: "00112233445566778899aabbccddeeff00112233",
+                command:
+                  "git -C ~/example/repos/example-app push git@github.com:example-org/example-app.git 00112233445566778899aabbccddeeff00112233:refs/heads/fix/example-unreadable",
+                subjects: null,
+                files: null,
+              },
+            ],
           }),
         ]
       : []),

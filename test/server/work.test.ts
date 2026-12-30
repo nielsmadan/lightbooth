@@ -534,3 +534,57 @@ test("parses pull_state on tasks, waiting items and snoozed items, tolerating nu
     undefined,
   ]);
 });
+
+test("parses pushes on waiting and snoozed items and warns on malformed entries without dropping items", () => {
+  const goodPush = {
+    repository: "example-org/example-app",
+    branch: "fix/example",
+    commit: "1234567890abcdef1234567890abcdef12345678",
+    command:
+      "git -C ~/example/repos/example-app push git@github.com:example-org/example-app.git 1234567890abcdef1234567890abcdef12345678:refs/heads/fix/example",
+    subjects: ["chore: update workflow"],
+    files: [
+      { path: ".github/workflows/ci.yml", added: 12, removed: 3 },
+      { path: "assets/logo.png", added: null, removed: null },
+    ],
+    cut: true,
+  };
+  const unreadablePush = {
+    repository: "example-org/example-lib",
+    branch: "fix/unreadable",
+    commit: "abcdef1234567890abcdef1234567890abcdef12",
+    command:
+      "git -C ~/example/repos/example-lib push git@github.com:example-org/example-lib.git abcdef1234567890abcdef1234567890abcdef12:refs/heads/fix/unreadable",
+    subjects: null,
+    files: null,
+  };
+  const parsed = parseWork(
+    waiting(
+      [
+        { ...waitingItem, key: "W-1", pushes: [goodPush, { bad: true }, unreadablePush] },
+        { ...waitingItem, key: "W-2", pushes: "not-an-array" },
+        { ...waitingItem, key: "W-3" },
+      ],
+      {
+        snoozed: [
+          {
+            ...waitingItem,
+            key: "S-1",
+            until: "2026-01-02T09:00:00Z",
+            pushes: [unreadablePush],
+          },
+        ],
+      },
+    ),
+  );
+  expect(parsed.waitingForMaintainer?.complete).toBe(true);
+  expect(parsed.waitingForMaintainer?.items.map((item) => item.key)).toEqual(["W-1", "W-2", "W-3"]);
+  expect(parsed.waitingForMaintainer?.items[0]?.pushes).toEqual([goodPush, unreadablePush]);
+  expect(parsed.waitingForMaintainer?.items[1]?.pushes).toBeUndefined();
+  expect(parsed.waitingForMaintainer?.items[2]?.pushes).toBeUndefined();
+  expect(parsed.waitingForMaintainer?.snoozed?.[0]?.pushes).toEqual([unreadablePush]);
+  expect(parsed.warnings).toEqual([
+    "waiting_for_maintainer: W-1 pushes: 1 slimemold records skipped",
+    "waiting_for_maintainer: W-2 pushes unreadable",
+  ]);
+});

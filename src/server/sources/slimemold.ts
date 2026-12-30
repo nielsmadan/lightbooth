@@ -534,6 +534,23 @@ const workOwner = z.object({
   pulls: z.array(z.unknown()),
   workers: z.array(z.unknown()),
 });
+const pushFileSchema = z.object({
+  path: z.string(),
+  added: optionalNumber,
+  removed: optionalNumber,
+});
+const pushSchema = z.object({
+  repository: z.string(),
+  branch: z.string(),
+  commit: z.string(),
+  command: z.string(),
+  subjects: orNull(z.array(z.string())),
+  files: orNull(z.array(pushFileSchema)),
+  cut: z.boolean().optional(),
+});
+export type SmWaitingPushFile = z.output<typeof pushFileSchema>;
+export type SmWaitingPush = z.output<typeof pushSchema>;
+
 const waitingFields = z.object({
   kind: z.string(),
   key: z.string(),
@@ -547,6 +564,7 @@ const waitingFields = z.object({
   detail: optionalString,
   bot: optionalString,
   pull_state: z.string().nullable().optional(),
+  pushes: z.unknown().optional(),
 });
 const waitingItem = camelKeys(waitingFields);
 const snoozedItem = camelKeys(waitingFields.extend({ until: z.string() }));
@@ -556,40 +574,71 @@ const waitingEnvelope = z.object({
   items: z.array(z.unknown()),
   snoozed: z.unknown().optional(),
 });
-export type SmWaitingItem = z.output<typeof waitingItem>;
-export type SmSnoozedItem = z.output<typeof snoozedItem>;
+type RawWaitingItem = z.output<typeof waitingItem>;
+type RawSnoozedItem = z.output<typeof snoozedItem>;
+export type SmWaitingItem = Omit<RawWaitingItem, "pushes"> & { pushes?: SmWaitingPush[] };
+export type SmSnoozedItem = Omit<RawSnoozedItem, "pushes"> & { pushes?: SmWaitingPush[] };
 export interface SmWaiting {
   complete: boolean;
   problems: string[];
   items: SmWaitingItem[];
   snoozed: SmSnoozedItem[] | null;
 }
+function attachPushes<T extends { key: string; pushes?: unknown }>(
+  items: T[],
+  field: string,
+): { records: (Omit<T, "pushes"> & { pushes?: SmWaitingPush[] })[]; warnings: string[] } {
+  const warnings: string[] = [];
+  const records = items.map(({ pushes: raw, ...rest }) => {
+    if (raw === undefined) return rest;
+    if (!Array.isArray(raw)) {
+      warnings.push(`${field}: ${rest.key} pushes unreadable`);
+      return rest;
+    }
+    const parsed = parseRecords("slimemold", pushSchema, raw);
+    warnings.push(...parsed.warnings.map((warning) => `${field}: ${rest.key} pushes: ${warning}`));
+    return parsed.records.length > 0 ? { ...rest, pushes: parsed.records } : rest;
+  });
+  return { records, warnings };
+}
 function parseSnoozed(value: unknown): {
   records: SmSnoozedItem[] | null;
-  warnings: string[];
+  itemWarnings: string[];
+  pushWarnings: string[];
 } {
   const field = "waiting_for_maintainer.snoozed";
-  if (value === undefined || value === null) return { records: null, warnings: [] };
-  if (!Array.isArray(value)) return { records: null, warnings: [`${field} unreadable`] };
+  if (value === undefined || value === null)
+    return { records: null, itemWarnings: [], pushWarnings: [] };
+  if (!Array.isArray(value))
+    return { records: null, itemWarnings: [`${field} unreadable`], pushWarnings: [] };
   const { records, warnings } = parseRecords("slimemold", snoozedItem, value);
-  return { records, warnings: warnings.map((warning) => `${field}: ${warning}`) };
+  const withPushes = attachPushes(records, field);
+  return {
+    records: withPushes.records,
+    itemWarnings: warnings.map((warning) => `${field}: ${warning}`),
+    pushWarnings: withPushes.warnings,
+  };
 }
 function parseWaiting(value: unknown): { waiting: SmWaiting | null; warnings: string[] } {
   if (value === undefined) return { waiting: null, warnings: [] };
   const env = waitingEnvelope.safeParse(value);
   if (!env.success) return { waiting: null, warnings: ["waiting_for_maintainer unreadable"] };
   const items = parseRecords("slimemold", waitingItem, env.data.items);
+  const itemsWithPushes = attachPushes(items.records, "waiting_for_maintainer");
   const snoozed = parseSnoozed(env.data.snoozed);
   return {
     waiting: {
-      complete: env.data.complete && items.warnings.length === 0 && snoozed.warnings.length === 0,
+      complete:
+        env.data.complete && items.warnings.length === 0 && snoozed.itemWarnings.length === 0,
       problems: env.data.problems ?? [],
-      items: items.records,
+      items: itemsWithPushes.records,
       snoozed: snoozed.records,
     },
     warnings: [
       ...items.warnings.map((warning) => `waiting_for_maintainer: ${warning}`),
-      ...snoozed.warnings,
+      ...itemsWithPushes.warnings,
+      ...snoozed.itemWarnings,
+      ...snoozed.pushWarnings,
     ],
   };
 }
