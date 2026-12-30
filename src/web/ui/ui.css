@@ -222,7 +222,7 @@ a {
   align-items: center;
   gap: 7px;
   height: 36px;
-  padding: 0 var(--space-12);
+  padding: 0 10px;
   border-radius: var(--radius-pill);
   color: var(--bar-text);
   font-weight: 600;
