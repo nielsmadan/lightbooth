@@ -131,6 +131,38 @@ export function ConfirmationPanel({
   );
 }
 
+export function RefreshAction({
+  state,
+  onPress,
+}: {
+  state: ActionState | null;
+  onPress: () => void;
+}) {
+  const busy = state?.kind === "busy";
+  const done = state?.kind === "done";
+  const text = busy ? state.text : done ? "Refreshed" : "Refresh";
+  return (
+    <button
+      type="button"
+      className="ui-refresh"
+      aria-disabled={busy || undefined}
+      aria-busy={busy || undefined}
+      onClick={busy ? undefined : onPress}
+    >
+      <span className="ui-refresh-body">
+        <span className="ui-refresh-content">
+          <Icon name={busy ? "running" : done ? "check" : "refresh"} size={14} />
+          {text}
+        </span>
+        <span className="ui-refresh-content ui-refresh-sizer" aria-hidden="true">
+          <Icon name="running" size={14} />
+          Refreshing…
+        </span>
+      </span>
+    </button>
+  );
+}
+
 export function ActionProblem({ state }: { state: ActionState | null }) {
   if (state?.kind !== "problem") return null;
   return (

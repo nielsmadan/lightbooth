@@ -52,20 +52,38 @@ const snoozedAnswer = JSON.stringify({
   snoozed_at: "2026-12-25T13:00:00Z",
 });
 
+const pullsDocument = JSON.stringify({
+  schema_version: 1,
+  generated_at: 1766400000,
+  maintainer: "alpha",
+  repos: [],
+});
+
+const refreshedAnswer = JSON.stringify({
+  event: "waiting-refresh",
+  status: "refreshed",
+  refreshed_at: "2026-12-25T13:00:00Z",
+  complete: true,
+  problems: [],
+});
+
 type Options = {
   enabled?: boolean;
   auth?: "local" | "tailscale";
   list?: object;
   work?: RunResult;
-  answer?: RunResult | Error | Promise<RunResult>;
+  pulls?: RunResult;
+  answer?: RunResult | Error | Promise<RunResult> | (() => RunResult | Error | Promise<RunResult>);
   page?: string;
 };
 
 function setup(options: Options = {}) {
   const { enabled = true, auth = "local", list = LIST, answer = ok(snoozedAnswer) } = options;
-  const { runner, calls } = fakeRunner((req) =>
-    req.args[0] === "work" ? (options.work ?? ok(workDocument(list))) : answer,
-  );
+  const { runner, calls } = fakeRunner((req) => {
+    if (req.args[0] === "work") return options.work ?? ok(workDocument(list));
+    if (req.args[0] === "pulls") return options.pulls ?? ok(pullsDocument);
+    return typeof answer === "function" ? answer() : answer;
+  });
   const clock = { now: START };
   const logs: string[] = [];
   const app = createApp({
@@ -110,7 +128,8 @@ function setup(options: Options = {}) {
   const get = (path: string) => app.request(path, { headers: { Host: HOST } });
   const writes = () => calls.filter(({ args }) => args[0] === "waiting");
   const reads = () => calls.filter(({ args }) => args[0] === "work").length;
-  return { send, get, calls, writes, reads, logs, clock };
+  const pullReads = () => calls.filter(({ args }) => args[0] === "pulls").length;
+  return { send, get, calls, writes, reads, pullReads, logs, clock };
 }
 
 describe("a write from the page", () => {
@@ -377,6 +396,160 @@ describe("answering a confirmation", () => {
   });
 });
 
+describe("refreshing the waiting list", () => {
+  test("runs slimemold waiting refresh and invalidates both work and pulls caches", async () => {
+    const { send, get, writes, reads, pullReads, logs } = setup({ answer: ok(refreshedAnswer) });
+    await get("/api/work");
+    await get("/api/pulls");
+    expect([reads(), pullReads()]).toEqual([1, 1]);
+
+    const res = await send("refresh", "");
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({
+      status: "refreshed",
+      refreshedAt: "2026-12-25T13:00:00Z",
+      complete: true,
+      problems: [],
+    });
+    expect(
+      writes().map(({ executable, args, timeoutMs }) => [executable, args, timeoutMs]),
+    ).toEqual([["slimemold", ["waiting", "refresh"], 35_000]]);
+    expect(logs).toEqual(["waiting refresh: refreshed"]);
+
+    await get("/api/work");
+    await get("/api/pulls");
+    expect([reads(), pullReads()]).toEqual([2, 2]);
+  });
+
+  test("passes an incomplete refresh with its problems", async () => {
+    const stdout = JSON.stringify({
+      event: "waiting-refresh",
+      status: "refreshed",
+      refreshed_at: "2026-12-25T13:00:00Z",
+      complete: false,
+      problems: ["github search failed"],
+    });
+    const { send, logs } = setup({ answer: ok(stdout) });
+    const res = await send("refresh", "");
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({
+      status: "refreshed",
+      refreshedAt: "2026-12-25T13:00:00Z",
+      complete: false,
+      problems: ["github search failed"],
+    });
+    expect(logs).toEqual(["waiting refresh: refreshed (incomplete)"]);
+  });
+
+  test.each([
+    ["pending", "not-picked-up"],
+    ["pending", "still-running"],
+    ["pending", "example-unknown-reason"],
+    ["refused", "not-configured"],
+  ] as const)(
+    "passes %s (%s) on as an answer and invalidates both caches",
+    async (status, reason) => {
+      const stdout = JSON.stringify({ event: "waiting-refresh", status, reason });
+      const { send, get, reads, pullReads } = setup({
+        answer: { exitCode: 1, stdout, stderr: "" },
+      });
+      await get("/api/work");
+      await get("/api/pulls");
+      const res = await send("refresh", "");
+      expect([res.status, await res.json()]).toEqual([200, { status, reason }]);
+      await get("/api/work");
+      await get("/api/pulls");
+      expect([reads(), pullReads()]).toEqual([2, 2]);
+    },
+  );
+
+  test("answers exit 2 with 501 and usage text, and invalidates both caches", async () => {
+    const { send, get, reads, pullReads, logs } = setup({
+      answer: {
+        exitCode: 2,
+        stdout: "",
+        stderr: "usage: slimemold waiting\ninvalid choice: 'refresh'",
+      },
+    });
+    await get("/api/work");
+    await get("/api/pulls");
+    const res = await send("refresh", "");
+    expect(res.status).toBe(501);
+    expect(((await res.json()) as { error: string }).error).toContain("invalid choice: 'refresh'");
+    expect(logs).toEqual(["waiting refresh failed: invalid choice: 'refresh'"]);
+    await get("/api/work");
+    await get("/api/pulls");
+    expect([reads(), pullReads()]).toEqual([2, 2]);
+  });
+
+  test.each<[string, RunResult | Error, string]>([
+    [
+      "an error document",
+      {
+        exitCode: 1,
+        stdout: '{"event":"waiting-refresh","status":"error","error":"example failure"}',
+        stderr: "",
+      },
+      "example failure",
+    ],
+    [
+      "an unknown status",
+      ok('{"event":"waiting-refresh","status":"example-unknown"}'),
+      "unexpected slimemold output",
+    ],
+    [
+      "a timeout",
+      new RunError("ETIMEDOUT", "timed out after 35000 ms"),
+      "timed out after 35000 ms",
+    ],
+  ])("answers %s with 502 and invalidates both caches", async (_name, answer, text) => {
+    const { send, get, reads, pullReads } = setup({ answer });
+    await get("/api/work");
+    await get("/api/pulls");
+    const res = await send("refresh", "");
+    expect(res.status).toBe(502);
+    expect(((await res.json()) as { error: string }).error).toContain(text);
+    await get("/api/work");
+    await get("/api/pulls");
+    expect([reads(), pullReads()]).toEqual([2, 2]);
+  });
+
+  test("two simultaneous requests share one process and its result", async () => {
+    let finish: (result: RunResult) => void = () => {};
+    let started = 0;
+    const { send, writes } = setup({
+      answer: () => {
+        started += 1;
+        return new Promise<RunResult>((resolve) => {
+          finish = resolve;
+        });
+      },
+    });
+    const first = send("refresh", "");
+    const second = send("refresh", "");
+    await vi.waitFor(() => expect(started).toBe(1));
+    expect(writes()).toHaveLength(1);
+    finish(ok(refreshedAnswer));
+    const [r1, r2] = await Promise.all([first, second]);
+    expect([r1.status, r2.status]).toEqual([200, 200]);
+    expect(await r1.json()).toEqual(await r2.json());
+    expect(writes()).toHaveLength(1);
+
+    const third = send("refresh", "");
+    await vi.waitFor(() => expect(started).toBe(2));
+    finish(ok(refreshedAnswer));
+    expect((await third).status).toBe(200);
+    expect(writes()).toHaveLength(2);
+  });
+
+  test("refuses a non-empty body with 400 and a large body with 413", async () => {
+    const { send, calls } = setup({ answer: ok(refreshedAnswer) });
+    expect((await send("refresh", { key: "EX-1" })).status).toBe(400);
+    expect((await send("refresh", "x".repeat(5000))).status).toBe(413);
+    expect(calls).toEqual([]);
+  });
+});
+
 describe("the request checks", () => {
   test.each<[string, Record<string, string | null>]>([
     ["a missing Origin", { Origin: null }],
@@ -394,8 +567,10 @@ describe("the request checks", () => {
     expect(
       (await send("answer", { key: "EX-1", outcome: "error", text: "" }, headers)).status,
     ).toBe(403);
-    for (const path of ["snooze", "unsnooze"]) {
-      expect((await send(path, { key: "EX-1" }, headers)).status).toBe(403);
+    for (const path of ["snooze", "unsnooze", "refresh"]) {
+      expect((await send(path, path === "refresh" ? "" : { key: "EX-1" }, headers)).status).toBe(
+        403,
+      );
     }
     expect(calls).toEqual([]);
   });
@@ -403,6 +578,7 @@ describe("the request checks", () => {
   test.each(["GET", "PUT", "DELETE", "OPTIONS"])("refuse %s", async (method) => {
     const { send, calls } = setup();
     expect((await send("snooze", { key: "EX-1" }, {}, method)).status).toBe(403);
+    expect((await send("refresh", "", {}, method)).status).toBe(403);
     expect(calls).toEqual([]);
   });
 
@@ -416,6 +592,10 @@ describe("the request checks", () => {
     expect(await status({ ...login, Origin: `http://${host}` })).toBe(403);
     expect(writes()).toEqual([]);
     expect(await status({ ...login, Origin: `https://${host}` })).toBe(200);
+    expect((await send("refresh", "", { Host: host, Origin: `https://${host}` })).status).toBe(403);
+    expect(
+      (await send("refresh", "", { Host: host, ...login, Origin: `http://${host}` })).status,
+    ).toBe(403);
   });
 });
 
@@ -476,6 +656,7 @@ describe("the switch", () => {
     expect((await send("answer", { key: "EX-1", outcome: "error", text: "" })).status).toBe(404);
     expect((await send("snooze")).status).toBe(404);
     expect((await send("unsnooze", { key: "EX-2" })).status).toBe(404);
+    expect((await send("refresh", "")).status).toBe(404);
     expect(calls).toEqual([]);
     const page = await get("/");
     expect(page.headers.get("cache-control")).toBe("no-cache");

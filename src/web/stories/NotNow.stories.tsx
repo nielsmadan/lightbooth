@@ -38,7 +38,6 @@ const done = answerState("snooze", { status: "snoozed", until }, now);
 const refused = answerState("snooze", { status: "refused", reason: "list-unavailable" }, now);
 
 const showing = (state: ActionState | null): WaitingControls => ({
-  announcement: "",
   canSnooze: true,
   notices: new Map(),
   dismiss: () => {},

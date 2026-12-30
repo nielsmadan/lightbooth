@@ -25,7 +25,7 @@ import { Usage } from "./Usage";
 import { AppBar, CardColumn, CardGrid, Freshness, type Tab } from "./ui";
 import { useTheme } from "./ui/theme";
 import { type PollState, usePoll } from "./usePoll";
-import { useWaitingControls } from "./waitingControls";
+import { useWaitingControls, useWaitingRefresh } from "./waitingControls";
 
 const FLEET_MS = 10_000;
 const RECENT_MS = 30_000;
@@ -187,7 +187,9 @@ export function AppScreen({
   const standards = usePoll(client.standards, STANDARDS_MS);
   const pulls = usePoll(client.pulls, PULLS_MS);
   const work = usePoll(client.work, WORK_MS, WORK_TIMEOUT_MS);
-  const controls = useWaitingControls(client.waiting, work, localNow);
+  const [announcement, setAnnouncement] = useState("");
+  const controls = useWaitingControls(client.waiting, work, localNow, setAnnouncement);
+  const refresh = useWaitingRefresh(client.waiting, work, pulls, setAnnouncement);
   const waiting =
     badgeText((selectList(work.data) ?? selectTodo(pulls.data, work.data)).total) ?? undefined;
   const board = pulls.data?.pulls;
@@ -205,7 +207,13 @@ export function AppScreen({
       />
       <main className="ui-page" tabIndex={-1}>
         {view === "todo" ? (
-          <TodoView pulls={pulls} work={work} localNow={localNow} controls={controls} />
+          <TodoView
+            pulls={pulls}
+            work={work}
+            localNow={localNow}
+            controls={controls}
+            refresh={refresh}
+          />
         ) : view === "status" ? (
           <StatusView pulls={pulls} work={work} localNow={localNow} maintainer={maintainer} />
         ) : view === "projects" ? (
@@ -234,9 +242,9 @@ export function AppScreen({
             controls={controls}
           />
         )}
-        {controls ? (
+        {controls || refresh ? (
           <span className="ui-hidden" role="status">
-            {controls.announcement}
+            {announcement}
           </span>
         ) : null}
       </main>

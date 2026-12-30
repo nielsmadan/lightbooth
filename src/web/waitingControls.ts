@@ -2,9 +2,11 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   type ConfirmationResult,
   MAX_ANSWER_BYTES,
+  type PullsResponse,
   type WaitingActionName,
   type WaitingAnswer,
   type WaitingOutcome,
+  type WaitingRefreshAnswer,
   type WorkResponse,
 } from "../shared/api";
 import { ApiError, describeError, type WaitingClient } from "./api";
@@ -15,6 +17,8 @@ import type { Poll } from "./usePoll";
 
 // Long enough to read the answer before the refreshed list moves the row.
 export const ANSWER_SHOWN_MS = 1200;
+export const REFRESH_DONE_MS = 2000;
+export const REFRESH_PROBLEM_MS = 60_000;
 
 export type ActionState =
   | { kind: "busy"; text: string }
@@ -38,7 +42,11 @@ export interface WaitingControls {
   confirmation(item: WaitingEntry): Confirmation;
   stateOf(action: RowAction, key: string): ActionState | null;
   press(action: WaitingActionName, item: Pick<WaitingEntry, "key" | "title">): void;
-  announcement: string;
+}
+
+export interface WaitingRefresh {
+  state: ActionState | null;
+  press(): void;
 }
 
 const WORDS = {
@@ -89,6 +97,49 @@ export const busyState = (action: RowAction): ActionState => ({
   kind: "busy",
   text: WORDS[action].busy,
 });
+
+export const refreshBusyState = (): ActionState => ({
+  kind: "busy",
+  text: "Refreshing…",
+});
+
+export function refreshAnswerState(answer: WaitingRefreshAnswer): ActionState {
+  switch (answer.status) {
+    case "refreshed":
+      if (answer.complete) return { kind: "done", text: "Waiting list refreshed." };
+      return problem(
+        "Refreshed, but some sources could not be read.",
+        answer.problems.join("\n") || null,
+      );
+    case "pending":
+      if (answer.reason === "not-picked-up") {
+        return problem("No service picked up the refresh request.");
+      }
+      if (answer.reason === "still-running") {
+        return problem("A refresh is still running. The list will update shortly.");
+      }
+      return problem("Could not finish refreshing the list.", answer.reason);
+    case "refused":
+      if (answer.reason === "not-configured") {
+        return problem("Refresh is not configured in Slime Mold.");
+      }
+      return problem("Slime Mold refused the refresh.", answer.reason);
+    default:
+      return problem("Could not refresh the list.", JSON.stringify(answer));
+  }
+}
+
+export function refreshErrorState(error: unknown): ActionState {
+  switch (error instanceof ApiError ? error.status : null) {
+    case 403:
+    case 404:
+      return problem("This page is out of date. Reload it and try again.", describeError(error));
+    case 501:
+      return problem("This Slime Mold is too old to refresh the list.", describeError(error));
+    default:
+      return problem("Could not refresh the list.", describeError(error));
+  }
+}
 
 export function answerState(
   action: RowAction,
@@ -198,9 +249,9 @@ export function useWaitingControls(
   client: WaitingClient | null,
   work: Poll<WorkResponse>,
   localNow: number,
+  onAnnounce?: (text: string) => void,
 ): WaitingControls | null {
   const [entries, setEntries] = useState<Entries>(new Map());
-  const [announcement, setAnnouncement] = useState("");
   const [notices, setNotices] = useState<ReadonlyMap<string, string>>(new Map());
   const [drafts, setDrafts] = useState<ReadonlyMap<string, string>>(new Map());
   const pending = useRef(new Set<string>());
@@ -232,7 +283,7 @@ export function useWaitingControls(
       if (entry.state.kind === "done" && entry.state.notice) {
         setNotices((previous) => new Map(previous).set(key, message));
       }
-      setAnnouncement(message);
+      onAnnounce?.(message);
     };
     put({ action, state: busyState(action), held: false });
     const now = nowOf(work, localNow);
@@ -255,7 +306,6 @@ export function useWaitingControls(
       });
   };
   return {
-    announcement,
     canSnooze: list.snoozed !== null,
     notices,
     dismiss: (key) => setNotices((previous) => withoutKey(previous, key)),
@@ -274,6 +324,47 @@ export function useWaitingControls(
         change: (value) => setDrafts((previous) => new Map(previous).set(item.key, value)),
         send: (outcome) => run("answer", item, () => client.answer(item.key, outcome, text)),
       };
+    },
+  };
+}
+
+export function useWaitingRefresh(
+  client: WaitingClient | null,
+  work: Poll<WorkResponse>,
+  pulls: Poll<PullsResponse>,
+  onAnnounce?: (text: string) => void,
+): WaitingRefresh | null {
+  const [state, setState] = useState<ActionState | null>(null);
+  const busy = useRef(false);
+  const reset = useRef<ReturnType<typeof setTimeout>>(undefined);
+
+  useEffect(() => () => clearTimeout(reset.current), []);
+
+  if (client === null || !selectList(work.data)) return null;
+
+  return {
+    state,
+    press: () => {
+      if (busy.current) return;
+      busy.current = true;
+      clearTimeout(reset.current);
+      setState(refreshBusyState());
+      onAnnounce?.("Refreshing waiting list…");
+      void client
+        .refresh()
+        .then(refreshAnswerState, refreshErrorState)
+        .then((next) => {
+          busy.current = false;
+          work.refresh();
+          pulls.refresh();
+          onAnnounce?.(next.text);
+          setState(next);
+          clearTimeout(reset.current);
+          reset.current = setTimeout(
+            () => setState(null),
+            next.kind === "done" ? REFRESH_DONE_MS : REFRESH_PROBLEM_MS,
+          );
+        });
     },
   };
 }

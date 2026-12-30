@@ -401,6 +401,15 @@ export type WaitingAnswer =
   | { status: "snoozed"; until: string }
   | { status: "unsnoozed" | "not-snoozed" }
   | { status: "refused"; reason: string };
+export type WaitingRefreshAnswer =
+  | {
+      status: "refreshed";
+      refreshedAt: string | number | null;
+      complete: boolean;
+      problems: string[];
+    }
+  | { status: "pending"; reason: string }
+  | { status: "refused"; reason: string };
 
 export const STANDARD_STATUSES = [
   "follows",

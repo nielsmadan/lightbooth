@@ -5,6 +5,7 @@ import type {
   SourceName,
   WaitingAnswer,
   WaitingOutcome,
+  WaitingRefreshAnswer,
 } from "../shared/api";
 import { type CacheResult, recencySet, refreshingCache, versionedCache } from "./cache";
 import type { Config } from "./config";
@@ -59,6 +60,7 @@ export interface WaitingCommands {
   ): Promise<ConfirmationResult | ConfirmationFailure>;
   snooze(key: string, until: string): Promise<WaitingAnswer>;
   unsnooze(key: string): Promise<WaitingAnswer>;
+  refresh(): Promise<WaitingRefreshAnswer>;
 }
 
 export interface Feeds {
@@ -222,6 +224,12 @@ export function createFeeds(config: Config, deps: FeedDeps): Feeds & { waiting: 
     remember([trace.trigger.id]),
   );
 
+  const pullsFeed = feedOf(slimemold.pulls);
+  const pulls = cachedEntry(
+    () => pullsFeed,
+    CLOCK_TTL_MS,
+    () => run(slimemold.pulls),
+  );
   const workFeed = feedOf(slimemold.work);
   const work = cachedEntry(
     () => workFeed,
@@ -236,6 +244,21 @@ export function createFeeds(config: Config, deps: FeedDeps): Feeds & { waiting: 
     } finally {
       work.invalidate();
     }
+  };
+  let refreshing: Promise<WaitingRefreshAnswer> | null = null;
+  const refreshWaiting = (): Promise<WaitingRefreshAnswer> => {
+    if (refreshing !== null) return refreshing;
+    const pending = (async () => {
+      try {
+        return (await run(slimemold.refreshWaiting)).answer;
+      } finally {
+        refreshing = null;
+        work.invalidate();
+        pulls.invalidate();
+      }
+    })();
+    refreshing = pending;
+    return pending;
   };
 
   return {
@@ -255,7 +278,7 @@ export function createFeeds(config: Config, deps: FeedDeps): Feeds & { waiting: 
     limits: cachedRun(ringleader.limits, LIMITS_TTL_MS),
     standards: cachedRun(slimemold.standards, STANDARDS_TTL_MS),
     models: cachedRun(slimemold.models, MODELS_TTL_MS),
-    pulls: cachedRun(slimemold.pulls, CLOCK_TTL_MS),
+    pulls: pulls.get,
     work: work.get,
     waiting: {
       list: async () => {
@@ -267,6 +290,7 @@ export function createFeeds(config: Config, deps: FeedDeps): Feeds & { waiting: 
       answer: (key, outcome, text) => changeWaiting(slimemold.answer(key, outcome, text)),
       snooze: (key, until) => changeWaiting(slimemold.snooze(key, until)),
       unsnooze: (key) => changeWaiting(slimemold.unsnooze(key)),
+      refresh: refreshWaiting,
     },
     clockHealth: cachedRun(slimemold.health, CLOCK_HEALTH_TTL_MS),
     clockSelfCheck: cachedRun(slimemold.selfcheck, SELFCHECK_TTL_MS),

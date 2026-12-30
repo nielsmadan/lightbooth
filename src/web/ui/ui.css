@@ -302,10 +302,24 @@ a {
   gap: var(--space-24);
 }
 
+.ui-pagehead-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-12) var(--space-16);
+}
+
 .ui-pagehead-title {
   display: flex;
+  flex: 1 1 14rem;
   align-items: center;
   gap: var(--space-16);
+  min-width: 0;
+}
+
+.ui-pagehead-action {
+  flex: none;
 }
 
 .ui-pagehead h1 {
@@ -781,6 +795,48 @@ a.ui-stat:hover .ui-stat-label {
   align-items: center;
   flex-wrap: wrap;
   gap: var(--space-8);
+}
+
+.ui-refresh {
+  display: inline-grid;
+  place-items: center;
+  min-height: 34px;
+  padding: 0 var(--space-12);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--text);
+  font: 600 var(--size-12) / 1.5 var(--font);
+  cursor: pointer;
+}
+
+.ui-refresh:hover {
+  background: var(--surface-2);
+}
+
+.ui-refresh[aria-disabled="true"] {
+  background: var(--surface);
+  color: var(--text-muted);
+  cursor: default;
+}
+
+.ui-refresh-body {
+  display: inline-grid;
+  place-items: center;
+}
+
+.ui-refresh-body > * {
+  grid-area: 1 / 1;
+}
+
+.ui-refresh-content {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ui-refresh-sizer {
+  visibility: hidden;
 }
 
 .ui-page:focus {

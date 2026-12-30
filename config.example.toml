@@ -36,7 +36,7 @@ enabled = false
 enabled = false
 
 [controls]
-# Set true to offer Not now, Undo and answers to items marked for confirmation.
+# Set true to offer Not now, Undo, answers to items marked for confirmation, and Refresh.
 enabled = false
 
 [commands]

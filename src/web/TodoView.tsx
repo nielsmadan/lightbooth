@@ -47,9 +47,9 @@ import {
   Stat,
 } from "./ui";
 import type { PollState } from "./usePoll";
-import { ActionProblem, ConfirmationPanel, WaitingAction } from "./WaitingAction";
+import { ActionProblem, ConfirmationPanel, RefreshAction, WaitingAction } from "./WaitingAction";
 import { When } from "./When";
-import type { WaitingControls } from "./waitingControls";
+import type { WaitingControls, WaitingRefresh } from "./waitingControls";
 
 const POLL_MS = 30_000;
 
@@ -535,11 +535,13 @@ function ListView({
   work,
   localNow,
   controls,
+  refresh,
 }: {
   list: WaitingList;
   work: PollState<WorkResponse>;
   localNow: number;
   controls: WaitingControls | null;
+  refresh: WaitingRefresh | null;
 }) {
   useReportFreshness(POLL_MS, work);
   const part = work.data?.work;
@@ -555,6 +557,7 @@ function ListView({
         icon="todo"
         domain="tasks"
         summary={listSummary(list)}
+        action={refresh ? <RefreshAction state={refresh.state} onPress={refresh.press} /> : null}
         stats={
           <>
             <WaitingStat total={list.total} unknownHint="Sources unreadable" />
@@ -584,6 +587,7 @@ function ListView({
             </button>
           </div>
         ))}
+      <ActionProblem state={refresh?.state ?? null} />
       {part?.ok && (part.stale || part.warnings.length > 0) ? (
         <Part part={part} now={now}>
           {() => null}
@@ -637,10 +641,20 @@ type TodoProps = {
   localNow: number;
 };
 
-export function TodoView({ controls, ...props }: TodoProps & { controls: WaitingControls | null }) {
+export function TodoView({
+  controls,
+  refresh,
+  ...props
+}: TodoProps & { controls: WaitingControls | null; refresh: WaitingRefresh | null }) {
   const list = selectList(props.work.data);
   return list ? (
-    <ListView list={list} work={props.work} localNow={props.localNow} controls={controls} />
+    <ListView
+      list={list}
+      work={props.work}
+      localNow={props.localNow}
+      controls={controls}
+      refresh={refresh}
+    />
   ) : (
     <SplitView {...props} />
   );

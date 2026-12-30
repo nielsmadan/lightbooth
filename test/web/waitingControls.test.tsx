@@ -1,12 +1,20 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import type { WaitingAnswer } from "../../src/shared/api";
+import type { WaitingAnswer, WaitingRefreshAnswer } from "../../src/shared/api";
 import { App, AppScreen } from "../../src/web/App";
 import { ApiError, type Client, pageTokenOf } from "../../src/web/api";
 import { fixtureClient } from "../../src/web/stories/fixtures";
 import { fullTime, futureText } from "../../src/web/time";
-import { ANSWER_SHOWN_MS, answerState, errorState } from "../../src/web/waitingControls";
+import {
+  ANSWER_SHOWN_MS,
+  answerState,
+  errorState,
+  REFRESH_DONE_MS,
+  REFRESH_PROBLEM_MS,
+  refreshAnswerState,
+  refreshErrorState,
+} from "../../src/web/waitingControls";
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
@@ -52,15 +60,39 @@ const undo = () =>
 function heldClient(state: State = "todo-list-snooze") {
   const client = fixtureClient(state);
   let answer: (value: WaitingAnswer) => void = () => {};
+  let resolveRefresh: (value: WaitingRefreshAnswer) => void = () => {};
+  let rejectRefresh: (error: unknown) => void = () => {};
   const snooze = vi.fn(
     () =>
       new Promise<WaitingAnswer>((resolve) => {
         answer = resolve;
       }),
   );
+  const refresh = vi.fn(
+    () =>
+      new Promise<WaitingRefreshAnswer>((resolve, reject) => {
+        resolveRefresh = resolve;
+        rejectRefresh = reject;
+      }),
+  );
   const work = vi.fn(client.work);
-  const held: Client = { ...client, work, waiting: { snooze, unsnooze: snooze, answer: vi.fn() } };
-  return { held, snooze, work, answer: (value: WaitingAnswer) => act(async () => answer(value)) };
+  const pulls = vi.fn(client.pulls);
+  const held: Client = {
+    ...client,
+    work,
+    pulls,
+    waiting: { snooze, unsnooze: snooze, answer: vi.fn(), refresh },
+  };
+  return {
+    held,
+    snooze,
+    refresh,
+    work,
+    pulls,
+    answer: (value: WaitingAnswer) => act(async () => answer(value)),
+    finishRefresh: (value: WaitingRefreshAnswer) => act(async () => resolveRefresh(value)),
+    failRefresh: (error: unknown) => act(async () => rejectRefresh(error)),
+  };
 }
 
 describe("To confirm", () => {
@@ -619,8 +651,221 @@ describe("without the feature", () => {
     const client = { ...fixtureClient("todo-list-snooze"), waiting: null };
     await show("todo-list-snooze", "todo", client);
     expect(notNow()).toEqual([]);
+    expect(screen.queryByRole("button", { name: /^Refresh/ })).toBeNull();
     expect(card("Snoozed").getByText("Example decision that can wait")).toBeTruthy();
     expect(screen.queryAllByRole("button", { name: /^Undo/, hidden: true })).toEqual([]);
+  });
+});
+
+describe("Refresh", () => {
+  const REFRESHED: WaitingRefreshAnswer = {
+    status: "refreshed",
+    refreshedAt: "2026-01-01T12:00:00Z",
+    complete: true,
+    problems: [],
+  };
+
+  test("is shown on Todo, disables while running, announces result and re-reads work and pulls", async () => {
+    const { held, refresh, work, pulls, finishRefresh } = heldClient();
+    await show("todo-list-snooze", "todo", held);
+    expect([work.mock.calls.length, pulls.mock.calls.length]).toEqual([1, 1]);
+
+    const button = await press("Refresh");
+    expect(button.getAttribute("aria-disabled")).toBe("true");
+    expect(button.getAttribute("aria-busy")).toBe("true");
+    expect(screen.getByRole("button", { name: "Refreshing…" })).toBe(button);
+    expect(announced()).toBe("Refreshing waiting list…");
+
+    fireEvent.click(button);
+    expect(refresh).toHaveBeenCalledTimes(1);
+
+    await finishRefresh(REFRESHED);
+    expect(button.getAttribute("aria-disabled")).toBeNull();
+    expect(screen.getByRole("button", { name: "Refreshed" })).toBe(button);
+    expect(announced()).toBe("Waiting list refreshed.");
+    expect([work.mock.calls.length, pulls.mock.calls.length]).toEqual([2, 2]);
+
+    await act(() => vi.advanceTimersByTimeAsync(REFRESH_DONE_MS - 1));
+    expect(screen.getByRole("button", { name: "Refreshed" })).toBe(button);
+    await act(() => vi.advanceTimersByTimeAsync(1));
+    expect(screen.getByRole("button", { name: "Refresh" })).toBe(button);
+  });
+
+  test("can be pressed again immediately while showing Refreshed", async () => {
+    const { held, refresh, finishRefresh } = heldClient();
+    await show("todo-list-snooze", "todo", held);
+    const button = await press("Refresh");
+    await finishRefresh(REFRESHED);
+    expect(screen.getByRole("button", { name: "Refreshed" })).toBe(button);
+    await act(async () => {
+      fireEvent.click(button);
+    });
+    expect(refresh).toHaveBeenCalledTimes(2);
+    expect(screen.getByRole("button", { name: "Refreshing…" })).toBe(button);
+  });
+
+  test("clears a refresh note after 60 s and restarts the timer on a new press", async () => {
+    const { held, finishRefresh } = heldClient();
+    await show("todo-list-snooze", "todo", held);
+    await press("Refresh");
+    await finishRefresh({ status: "pending", reason: "still-running" });
+    expect(document.querySelector(".ui-note")?.textContent).toContain("still running");
+
+    await act(() => vi.advanceTimersByTimeAsync(REFRESH_PROBLEM_MS - 5000));
+    expect(document.querySelector(".ui-note")).not.toBeNull();
+
+    await press("Refresh");
+    expect(document.querySelector(".ui-note")).toBeNull();
+    await finishRefresh({ status: "pending", reason: "not-picked-up" });
+    expect(document.querySelector(".ui-note")?.textContent).toContain("No service picked up");
+
+    await act(() => vi.advanceTimersByTimeAsync(REFRESH_PROBLEM_MS - 1));
+    expect(document.querySelector(".ui-note")).not.toBeNull();
+    await act(() => vi.advanceTimersByTimeAsync(1));
+    expect(document.querySelector(".ui-note")).toBeNull();
+  });
+
+  test("is not shown on Home", async () => {
+    await show("todo-list-snooze", "home");
+    expect(screen.queryByRole("button", { name: /^Refresh/ })).toBeNull();
+  });
+
+  test("an incomplete refresh is shown as a warning with problems folded", async () => {
+    const { held, work, pulls, finishRefresh } = heldClient();
+    await show("todo-list-snooze", "todo", held);
+    await press("Refresh");
+    await finishRefresh({
+      status: "refreshed",
+      refreshedAt: "2026-01-01T12:00:00Z",
+      complete: false,
+      problems: ["Example GitHub error"],
+    });
+    const note = document.querySelector(".ui-note") as HTMLElement;
+    expect(within(note).getByText("Refreshed, but some sources could not be read.")).toBeTruthy();
+    const raw = within(note).getByText("Example GitHub error");
+    expect(raw.closest("details")?.open).toBe(false);
+    expect(announced()).toBe("Refreshed, but some sources could not be read.");
+    expect([work.mock.calls.length, pulls.mock.calls.length]).toEqual([2, 2]);
+  });
+
+  test("a failure keeps the old list and folds the raw text", async () => {
+    const { held, work, pulls, failRefresh } = heldClient();
+    await show("todo-list-snooze", "todo", held);
+    await press("Refresh");
+    await failRefresh(new ApiError(501, "invalid choice: 'refresh'"));
+    const note = document.querySelector(".ui-note") as HTMLElement;
+    expect(within(note).getByText("This Slime Mold is too old to refresh the list.")).toBeTruthy();
+    const raw = within(note).getByText("501: invalid choice: 'refresh'");
+    expect(raw.closest("details")?.open).toBe(false);
+    expect(announced()).toBe("This Slime Mold is too old to refresh the list.");
+    expect(card(/^PRs/).getByText(PULL)).toBeTruthy();
+    expect([work.mock.calls.length, pulls.mock.calls.length]).toEqual([2, 2]);
+  });
+
+  test("does not disturb a row that is busy with Not now", async () => {
+    const { held, finishRefresh } = heldClient();
+    await show("todo-list-snooze", "todo", held);
+    const rowButton = await press(`Not now: ${PULL}`);
+    expect(rowButton.textContent).toBe("Putting off…");
+    await press("Refresh");
+    await finishRefresh(REFRESHED);
+    expect(rowButton.textContent).toBe("Putting off…");
+  });
+
+  test.each([
+    ["finishes", (held: ReturnType<typeof heldClient>) => held.finishRefresh(REFRESHED)],
+    ["fails", (held: ReturnType<typeof heldClient>) => held.failRefresh(new ApiError(502))],
+  ])("keeps a note being typed for Confirm or Error when it %s", async (_name, end) => {
+    const title = "Try the keyboard shortcut";
+    const client = heldClient("todo-list-confirm");
+    await show("todo-list-confirm", "todo", client.held);
+    fireEvent.click(screen.getByText(title));
+    const note = () =>
+      screen.getByRole<HTMLTextAreaElement>("textbox", { name: /Try the keyboard shortcut$/ });
+    const field = note();
+    fireEvent.change(field, { target: { value: "Half a sent" } });
+    await press("Refresh");
+    field.focus();
+    fireEvent.change(field, { target: { value: "Half a sentence" } });
+    await end(client);
+    expect(client.work).toHaveBeenCalledTimes(2);
+    expect(note()).toBe(field);
+    expect(field.value).toBe("Half a sentence");
+    expect(field.closest("details")?.open).toBe(true);
+    expect(document.activeElement).toBe(field);
+  });
+
+  test("the page passes its token on to refresh with no body", async () => {
+    const work = await fixtureClient("todo-list-snooze").work(new AbortController().signal);
+    const fetched = vi.fn(async (url: string, _init?: RequestInit) =>
+      Response.json(url === "/api/waiting/refresh" ? REFRESHED : work),
+    );
+    vi.stubGlobal("fetch", fetched);
+    document.head.innerHTML = '<meta name="lightbooth-page-token" content="example-token" />';
+    window.location.hash = "#todo";
+    try {
+      render(<App />);
+      await act(async () => {});
+      await press("Refresh");
+      const write = fetched.mock.calls.find(([url]) => url === "/api/waiting/refresh");
+      expect(new Headers(write?.[1]?.headers).get("x-lightbooth-token")).toBe("example-token");
+      expect(write?.[1]?.body).toBeUndefined();
+    } finally {
+      document.head.innerHTML = "";
+      window.location.hash = "";
+      vi.unstubAllGlobals();
+    }
+  });
+
+  test.each([
+    [
+      { status: "pending", reason: "not-picked-up" } as WaitingRefreshAnswer,
+      { kind: "problem", text: "No service picked up the refresh request.", detail: null },
+    ],
+    [
+      { status: "pending", reason: "still-running" } as WaitingRefreshAnswer,
+      {
+        kind: "problem",
+        text: "A refresh is still running. The list will update shortly.",
+        detail: null,
+      },
+    ],
+    [
+      { status: "pending", reason: "example-reason" } as WaitingRefreshAnswer,
+      {
+        kind: "problem",
+        text: "Could not finish refreshing the list.",
+        detail: "example-reason",
+      },
+    ],
+    [
+      { status: "refused", reason: "not-configured" } as WaitingRefreshAnswer,
+      { kind: "problem", text: "Refresh is not configured in Slime Mold.", detail: null },
+    ],
+    [
+      { status: "refused", reason: "example-reason" } as WaitingRefreshAnswer,
+      { kind: "problem", text: "Slime Mold refused the refresh.", detail: "example-reason" },
+    ],
+    [
+      { status: "example-unknown" } as unknown as WaitingRefreshAnswer,
+      {
+        kind: "problem",
+        text: "Could not refresh the list.",
+        detail: '{"status":"example-unknown"}',
+      },
+    ],
+  ])("maps answer %j", (answer, expected) => {
+    expect(refreshAnswerState(answer)).toEqual(expected);
+  });
+
+  test.each([
+    [new ApiError(403, "forbidden"), "This page is out of date. Reload it and try again."],
+    [new ApiError(404, "not found"), "This page is out of date. Reload it and try again."],
+    [new ApiError(501, "usage"), "This Slime Mold is too old to refresh the list."],
+    [new ApiError(502, "example"), "Could not refresh the list."],
+    [new ApiError(null), "Could not refresh the list."],
+  ] as const)("maps error %s", (error, text) => {
+    expect(refreshErrorState(error)).toMatchObject({ kind: "problem", text });
   });
 });
 

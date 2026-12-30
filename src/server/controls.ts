@@ -148,5 +148,25 @@ export function waitingControls(waiting: WaitingCommands, deps: ControlDeps): Ho
       run: waiting.unsnooze,
     }),
   );
+  app.post("/refresh", async (c) => {
+    if ((await c.req.text()).trim().length > 0) {
+      return errorResponse(c, 400, "refresh takes no body");
+    }
+    try {
+      const answer = await waiting.refresh();
+      const detail =
+        answer.status === "refreshed"
+          ? answer.complete
+            ? "refreshed"
+            : "refreshed (incomplete)"
+          : `${answer.status} (${answer.reason})`;
+      log(`waiting refresh: ${detail}`);
+      return c.json(answer);
+    } catch (error) {
+      if (!(error instanceof SourceFailure)) throw error;
+      log(`waiting refresh failed: ${error.message}`);
+      return errorResponse(c, error.exitCode === 2 ? 501 : 502, error.message);
+    }
+  });
   return app;
 }
