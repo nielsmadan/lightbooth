@@ -5,6 +5,7 @@ import type {
   ClockTriggersResponse,
   FleetResponse,
   LimitsResponse,
+  ModelsResponse,
   PullsResponse,
   RecentResponse,
   StandardsResponse,
@@ -21,6 +22,7 @@ import {
   healthPart,
   limitsPart,
   logPart,
+  modelsPart,
   otherSessionsPart,
   pausePart,
   selfCheckPart,
@@ -97,6 +99,16 @@ export async function standardsResponse(
   if (!enabled) return { serverTime: iso(now()), off: true };
   const standards = await feeds.standards();
   return { serverTime: iso(now()), standards: standardsPart(standards) };
+}
+
+export async function modelsResponse(
+  feeds: Feeds,
+  enabled: boolean,
+  now: () => number,
+): Promise<ModelsResponse> {
+  if (!enabled) return { serverTime: iso(now()), off: true };
+  const models = await feeds.models();
+  return { serverTime: iso(now()), models: modelsPart(models) };
 }
 
 export async function clockResponse(feeds: Feeds, now: () => number): Promise<ClockResponse> {

@@ -31,6 +31,10 @@ enabled = false
 # Set true to show which projects follow the configured standards (`slimemold standards --json`).
 enabled = false
 
+[models]
+# Set true to show the score and cost per task of the model on each worker level (`slimemold models --json`).
+enabled = false
+
 [controls]
 # Set true to offer Not now, Undo and answers to items marked for confirmation.
 enabled = false

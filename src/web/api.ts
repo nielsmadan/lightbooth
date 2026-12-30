@@ -8,6 +8,7 @@ import {
   type ErrorBody,
   type FleetResponse,
   type LimitsResponse,
+  type ModelsResponse,
   PAGE_TOKEN_HEADER,
   PAGE_TOKEN_META,
   type PullsResponse,
@@ -53,6 +54,7 @@ export interface Client {
   usage(signal: AbortSignal): Promise<UsageResponse>;
   limits(signal: AbortSignal): Promise<LimitsResponse>;
   standards(signal: AbortSignal): Promise<StandardsResponse>;
+  models(signal: AbortSignal): Promise<ModelsResponse>;
   clock(signal: AbortSignal): Promise<ClockResponse>;
   clockLog(before: string, signal: AbortSignal): Promise<ClockLogResponse>;
   clockTriggers(signal: AbortSignal): Promise<ClockTriggersResponse>;
@@ -118,6 +120,7 @@ export function createClient(
     usage: (signal) => get("/api/usage", signal),
     limits: (signal) => get("/api/limits", signal),
     standards: (signal) => get("/api/standards", signal),
+    models: (signal) => get("/api/models", signal),
     clock: (signal) => get("/api/clock", signal),
     clockLog: (before, signal) => get(`/api/clock/log?${new URLSearchParams({ before })}`, signal),
     clockTriggers: (signal) => get("/api/clock/triggers", signal),

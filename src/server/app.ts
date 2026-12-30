@@ -11,6 +11,7 @@ import {
   clockTriggersResponse,
   fleetResponse,
   limitsResponse,
+  modelsResponse,
   pullsResponse,
   recentResponse,
   standardsResponse,
@@ -40,6 +41,9 @@ export function createApp(deps: AppDeps): Hono {
   );
   app.get("/api/standards", async (c) =>
     c.json(await standardsResponse(feeds, config.standards.enabled, now)),
+  );
+  app.get("/api/models", async (c) =>
+    c.json(await modelsResponse(feeds, config.models.enabled, now)),
   );
   app.get("/api/work", async (c) => c.json(await workResponse(feeds, now)));
   app.get("/api/pulls", async (c) => c.json(await pullsResponse(feeds, now)));

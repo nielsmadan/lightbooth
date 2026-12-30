@@ -445,6 +445,35 @@ export interface StandardsSnapshot {
   problems: string[];
 }
 
+export type ModelsStatus = "ok" | "off" | "unread";
+
+export interface BetterModel {
+  model: string;
+  effort: string | null;
+  score: number | null;
+  costPerTaskUsd: number | null;
+}
+
+export interface ModelProfile extends BetterModel {
+  profile: string;
+  level: string | null;
+  provider: string | null;
+  beatenBy: BetterModel | null;
+}
+
+export interface ModelsSnapshot {
+  status: Open<ModelsStatus>;
+  problem: string | null;
+  source: { name: string; url: string | null } | null;
+  fetchedAt: number | null;
+  indexVersion: string | null;
+  profiles: ModelProfile[];
+}
+
+export type ModelsResponse =
+  | { serverTime: string; off: true }
+  | { serverTime: string; off?: false; models: Sourced<ModelsSnapshot> };
+
 export type StandardsResponse =
   | { serverTime: string; off: true }
   | { serverTime: string; off?: false; standards: Sourced<StandardsSnapshot> };

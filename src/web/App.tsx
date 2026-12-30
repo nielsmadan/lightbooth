@@ -4,6 +4,7 @@ import { type Client, createClient, pageTokenOf } from "./api";
 import { ClockView } from "./Clock";
 import { Fleet, FleetHeader, HealthCard } from "./Fleet";
 import { HomeView } from "./Home";
+import { ModelsView } from "./Models";
 import { ProjectsView } from "./Projects";
 import { PullsView } from "./Pulls";
 import { Recent } from "./Recent";
@@ -45,6 +46,7 @@ const TABS = [
   { id: "clock", label: "Clock", icon: "clock" },
   { id: "usage", label: "Usage", icon: "usage" },
   { id: "standards", label: "Standards", icon: "standards" },
+  { id: "models", label: "Models", icon: "models" },
 ] as const satisfies readonly Tab[];
 
 export type View = (typeof TABS)[number]["id"];
@@ -212,6 +214,8 @@ export function AppScreen({
           <UsageView usage={usage} limits={limits} work={work} localNow={localNow} />
         ) : view === "standards" ? (
           <StandardsView standards={standards} localNow={localNow} initialKinds={standardsKinds} />
+        ) : view === "models" ? (
+          <ModelsView client={client} localNow={localNow} />
         ) : view === "prs" ? (
           <PullsView client={client} localNow={localNow} />
         ) : view === "clock" ? (

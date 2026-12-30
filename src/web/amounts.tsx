@@ -11,6 +11,12 @@ const centsUsd = new Intl.NumberFormat("en-US", {
   minimumFractionDigits: 2,
   maximumFractionDigits: 2,
 });
+const taskUsd = new Intl.NumberFormat("en-US", {
+  style: "currency",
+  currency: "USD",
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 4,
+});
 const percent = new Intl.NumberFormat("en-US", { style: "percent" });
 
 const SHORTEN_FROM = 10_000;
@@ -29,6 +35,12 @@ export function dollars(value: number): string {
 }
 
 export const exactDollars = (value: number): string => centsUsd.format(value);
+
+export function taskDollars(value: number): string {
+  if (value === 0) return "$0";
+  if (value > 0 && value < 0.0001) return "<$0.0001";
+  return value < 1 ? taskUsd.format(value) : centsUsd.format(value);
+}
 
 export function costText(amount: number | null, partial: boolean): string {
   if (amount === null) return "no price";
