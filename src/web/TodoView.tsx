@@ -153,6 +153,94 @@ export function TaskItem({ item: { task, owner }, now }: { item: TodoTask; now: 
 
 const KIND_ICONS: Partial<Record<string, IconName>> = { pull: "pull", task: "task", wait: "wait" };
 
+type WaitingPush = NonNullable<WaitingEntry["pushes"]>[number];
+
+function pushSummary(push: WaitingPush): string {
+  if (push.cut) {
+    if (push.subjects !== null && push.files !== null) return "Commits and files (shortened)";
+    return push.subjects !== null ? "Commits (shortened)" : "Files (shortened)";
+  }
+  const parts = [
+    push.subjects !== null
+      ? `${push.subjects.length} ${push.subjects.length === 1 ? "commit" : "commits"}`
+      : null,
+    push.files !== null
+      ? `${push.files.length} ${push.files.length === 1 ? "file" : "files"}`
+      : null,
+  ].filter((part): part is string => part !== null);
+  return parts.join(", ");
+}
+
+function PushList({ pushes }: { pushes: readonly WaitingPush[] }) {
+  const keys = rowKeys(pushes.map((push) => `${push.repository}:${push.branch}:${push.commit}`));
+  return (
+    <div className="ui-pushes">
+      {pushes.map((push, index) => {
+        const shortCommit = push.commit.slice(0, 7);
+        const label = `Copy push command for ${push.repository} ${push.branch} (${shortCommit})`;
+        return (
+          <div key={keys[index]} className="ui-push">
+            <div className="ui-push-head">
+              <Chip icon="repo">
+                <code className="ui-mono">{push.repository}</code>
+              </Chip>
+              <Chip>
+                <code className="ui-mono">{push.branch}</code>
+              </Chip>
+              <Chip>
+                <code className="ui-mono">{shortCommit}</code>
+              </Chip>
+            </div>
+            <div className="ui-push-command">
+              <CopyText text={push.command} label={label} />
+            </div>
+            {push.subjects === null && push.files === null ? (
+              <p className="ui-push-note">Changes could not be read.</p>
+            ) : (
+              <Disclosure summary={pushSummary(push)}>
+                <div className="ui-push-changes">
+                  {push.cut ? <p className="ui-push-note">List shortened.</p> : null}
+                  {push.subjects === null ? (
+                    <p className="ui-push-note">Commit list could not be read.</p>
+                  ) : push.subjects.length > 0 ? (
+                    <ul className="ui-push-subjects">
+                      {push.subjects.map((subject, at) => (
+                        // biome-ignore lint/suspicious/noArrayIndexKey: commit subjects may repeat
+                        <li key={at}>{subject}</li>
+                      ))}
+                    </ul>
+                  ) : null}
+                  {push.files === null ? (
+                    <p className="ui-push-note">Changed files could not be read.</p>
+                  ) : push.files.length > 0 ? (
+                    <ul className="ui-push-files">
+                      {push.files.map((file) => (
+                        <li key={file.path} className="ui-push-file">
+                          <code className="ui-mono">{file.path}</code>
+                          <span className="ui-push-diff">
+                            {file.added === null || file.removed === null ? (
+                              "binary"
+                            ) : (
+                              <>
+                                <span className="ui-push-added">+{file.added}</span>{" "}
+                                <span className="ui-push-removed">-{file.removed}</span>
+                              </>
+                            )}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : null}
+                </div>
+              </Disclosure>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 function ListItem({
   item,
   quiet,
@@ -160,8 +248,10 @@ function ListItem({
   action,
   controls,
   expand = false,
+  showPushes = false,
 }: {
   expand?: boolean;
+  showPushes?: boolean;
   item: WaitingEntry;
   quiet: boolean;
   age: ReactNode;
@@ -184,6 +274,7 @@ function ListItem({
   ) : null;
   const repeated = expand && item.detail && item.detail.trim() === reason?.trim();
   const explanation = reason && !repeated ? <Clamp>{reason}</Clamp> : null;
+  const pushes = showPushes && item.pushes?.length ? <PushList pushes={item.pushes} /> : null;
   return (
     <Row
       icon={KIND_ICONS[item.kind] ?? "unknown"}
@@ -209,6 +300,7 @@ function ListItem({
         expand ? null : (
           <>
             {explanation}
+            {pushes}
             <ActionProblem state={state} />
           </>
         )
@@ -223,6 +315,7 @@ function ListItem({
             ) : null}
             {path ? <CopyText text={path} /> : null}
             {explanation}
+            {pushes}
             <ConfirmationPanel item={item} controls={controls} notNow={button} />
           </>
         ) : null
@@ -240,6 +333,7 @@ export function listItems(
   now: number,
   controls: WaitingControls | null,
   expandConfirm = false,
+  showPushes = false,
 ) {
   const keys = rowKeys(items.map(({ item }) => item.key));
   return items.map(({ item, onHold, group }, index) => (
@@ -253,6 +347,7 @@ export function listItems(
         )
       }
       expand={expandConfirm && group === "confirm"}
+      showPushes={showPushes}
       action="snooze"
       controls={controls}
     />
@@ -279,6 +374,7 @@ export function SnoozedCard({
               key={keys[index]}
               item={item}
               quiet
+              showPushes
               age={
                 <When
                   before="back "
@@ -322,7 +418,7 @@ function OnHoldCard({
   return (
     <Card title="On hold" icon="pause" domain="tasks" count={items.length}>
       <Disclosure summary="Parked for now">
-        <RowList>{listItems(items, now, controls)}</RowList>
+        <RowList>{listItems(items, now, controls, false, true)}</RowList>
       </Disclosure>
     </Card>
   );
@@ -349,7 +445,7 @@ function GroupList({
       <EmptyState tick={false}>None found in what could be read</EmptyState>
     );
   }
-  return <RowList>{listItems(items, now, controls, true)}</RowList>;
+  return <RowList>{listItems(items, now, controls, true, true)}</RowList>;
 }
 
 const taskItems = (items: TodoTask[], now: number) =>
@@ -428,7 +524,7 @@ function BotUpdatesRow({
         title={botUpdatesSummary(items)}
         open={open}
         onToggle={setOpen}
-        details={<RowList>{listItems(items, now, controls)}</RowList>}
+        details={<RowList>{listItems(items, now, controls, false, true)}</RowList>}
       />
     </RowList>
   );

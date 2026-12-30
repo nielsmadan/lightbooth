@@ -28,3 +28,13 @@ export const Snoozed: Story = { args: { state: "todo-list-snooze" } };
 export const SnoozeNotOffered: Story = { args: { state: "todo-list" } };
 export const BotUpdates: Story = { args: { state: "todo-list-bots" } };
 export const PullStates: Story = { args: { state: "todo-list-pull-states" } };
+export const Pushes: Story = { args: { state: "todo-list-pushes" } };
+export const PushesPhone: Story = {
+  args: { state: "todo-list-pushes" },
+  parameters: {
+    viewport: {
+      options: { phone: { name: "Phone 390", styles: { width: "390px", height: "844px" } } },
+    },
+  },
+  globals: { viewport: { value: "phone" } },
+};

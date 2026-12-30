@@ -122,6 +122,8 @@
         "views-todo--snooze-not-offered",
         "views-todo--bot-updates",
         "views-todo--pull-states",
+        "views-todo--pushes",
+        "views-todo--pushes-phone",
         "components-confirmation--instructions",
         "components-confirmation--without-instructions",
         "components-confirmation--busy",
