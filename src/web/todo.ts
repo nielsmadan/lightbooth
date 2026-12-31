@@ -208,15 +208,6 @@ export function proposalPath(text: string | null): string | null {
   return found && !found.split("/").includes("..") ? found : null;
 }
 
-const oneLine = (text: string) => text.replace(/\s+/g, " ").trim();
-
-export function repeatsDetail(reason: string | null, detail: string | null | undefined): boolean {
-  if (!reason || !detail) return false;
-  const short = oneLine(reason);
-  const full = oneLine(detail);
-  return short === full || (short.endsWith("…") && full.startsWith(short.slice(0, -1).trimEnd()));
-}
-
 const amount = (count: number, singular: string, plural: string) =>
   `${count} ${count === 1 ? singular : plural}`;
 
