@@ -19,7 +19,11 @@ const distinct = (values: readonly (string | null)[]): string[] => [
 
 export function modelTable(profiles: readonly ModelProfile[]): ModelTable {
   const placed = profiles.filter((p) => p.level !== null && p.provider !== null);
-  const providers = distinct(placed.map((p) => p.provider));
+  const levelCount = (provider: string) =>
+    distinct(placed.filter((p) => p.provider === provider).map((p) => p.level)).length;
+  const providers = distinct(placed.map((p) => p.provider)).sort(
+    (a, b) => levelCount(b) - levelCount(a),
+  );
   const rows = distinct(placed.map((p) => p.level)).map((level) => ({
     level,
     cells: providers.map((provider) => ({

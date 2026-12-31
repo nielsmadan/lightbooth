@@ -51,7 +51,18 @@ const facts = (box: HTMLElement) =>
   );
 
 describe("modelTable", () => {
-  test("orders levels and providers by first appearance and leaves out profiles on no level", () => {
+  test("puts the provider that serves the most levels first, others by first appearance", () => {
+    const table = modelTable([
+      profile({ level: "tiny", provider: "gamma", profile: "one" }),
+      profile({ level: "tiny", provider: "gamma", profile: "two" }),
+      profile({ level: "low", provider: "beta" }),
+      profile({ level: "low", provider: "alpha" }),
+      profile({ level: "mid", provider: "alpha" }),
+    ]);
+    expect(table.providers).toEqual(["alpha", "gamma", "beta"]);
+  });
+
+  test("orders levels by first appearance and leaves out profiles on no level", () => {
     const table = modelTable([
       profile({ level: "zeta", provider: "gamma" }),
       profile({ level: null, provider: null }),
@@ -59,12 +70,12 @@ describe("modelTable", () => {
       profile({ level: "zeta", provider: "alpha", profile: "one" }),
       profile({ level: "zeta", provider: "alpha", profile: "two" }),
     ]);
-    expect(table.providers).toEqual(["gamma", "alpha"]);
+    expect(table.providers).toEqual(["alpha", "gamma"]);
     expect(
       table.rows.map((row) => [row.level, ...row.cells.map((c) => c.profiles.length)]),
     ).toEqual([
-      ["zeta", 1, 2],
-      ["low", 0, 1],
+      ["zeta", 2, 1],
+      ["low", 1, 0],
     ]);
   });
 });
