@@ -63,6 +63,7 @@ function Example({
             details={
               <ConfirmationPanel
                 item={entry}
+                instructions={entry.detail}
                 controls={controls}
                 notNow={
                   enabled ? (

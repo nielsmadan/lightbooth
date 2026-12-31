@@ -14,7 +14,6 @@ import {
   partitionBotPulls,
   proposalPath,
   pullWord,
-  repeatsDetail,
   type SnoozedEntry,
   selectList,
   selectTodo,
@@ -273,8 +272,8 @@ function ListItem({
       onPress={() => controls.press(action, item)}
     />
   ) : null;
-  const repeated = expand && repeatsDetail(reason, item.detail);
-  const explanation = reason && !repeated ? <Clamp>{reason}</Clamp> : null;
+  const instructions = item.detail || reason;
+  const explanation = reason ? <Clamp>{reason}</Clamp> : null;
   const pushes = showPushes && item.pushes?.length ? <PushList pushes={item.pushes} /> : null;
   return (
     <Row
@@ -315,9 +314,14 @@ function ListItem({
               </a>
             ) : null}
             {path ? <CopyText text={path} /> : null}
-            {explanation}
+            {reason === instructions ? null : explanation}
             {pushes}
-            <ConfirmationPanel item={item} controls={controls} notNow={button} />
+            <ConfirmationPanel
+              item={item}
+              instructions={instructions}
+              controls={controls}
+              notNow={button}
+            />
           </>
         ) : null
       }

@@ -88,20 +88,23 @@ describe("Todo with the single list", () => {
     expect(screen.getByRole("button", { name: "Copy proposals/example-answer.md" })).toBeTruthy();
   });
 
-  test("shows matching instructions once with their line breaks and proposal copy button", async () => {
-    const detail = "Read proposals/example.md.\nTry the shortcut.";
+  const longReason = `Read proposals/example.md.\n${"Try the shortcut. ".repeat(40)}`;
+  test.each([
+    ["without detail", null],
+    ["with the same detail", longReason],
+  ])("shows a reason %s once and in full with its line breaks", async (_, detail) => {
     const client = await withList((list) => ({
       ...list,
       items: list.items.map((item) =>
-        item.key === "EX-41"
-          ? { ...item, needs: "confirm", reason: `  ${detail}\n`, detail }
-          : item,
+        item.key === "EX-41" ? { ...item, needs: "confirm", reason: longReason, detail } : item,
       ),
     }));
     await show("todo-list", "todo", client);
     const group = card("To confirm");
     fireEvent.click(group.getByText("Example task with an unknown age"));
-    expect(group.getByText(/Try the shortcut/).textContent).toBe(detail);
+    const shown = group.getByText(/Try the shortcut/);
+    expect(shown.textContent).toBe(longReason);
+    expect(shown.className).toBe("ui-confirm-detail");
     expect(group.getByRole("button", { name: "Copy proposals/example.md" })).toBeTruthy();
   });
 

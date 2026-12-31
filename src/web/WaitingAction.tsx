@@ -57,10 +57,12 @@ export function WaitingAction({
 
 export function ConfirmationPanel({
   item,
+  instructions,
   controls,
   notNow,
 }: {
   item: WaitingEntry;
+  instructions: string | null;
   controls: WaitingControls | null;
   notNow: ReactNode;
 }) {
@@ -79,7 +81,7 @@ export function ConfirmationPanel({
   const disabled = locked || tooLong;
   return (
     <div className="ui-confirm" ref={panel}>
-      {item.detail ? <div className="ui-confirm-detail">{item.detail}</div> : null}
+      {instructions ? <div className="ui-confirm-detail">{instructions}</div> : null}
       {draft ? (
         <>
           <div>
