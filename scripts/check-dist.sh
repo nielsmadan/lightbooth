@@ -81,6 +81,7 @@ slimemold = "$tmp/stubs/slimemold"
 TOML
 
 cd /
+: >"$tmp/server.err"
 env -i HOME="$tmp/home" PATH=/usr/bin:/bin LIGHTBOOTH_NODE="$node_abs" \
   "$dist/bin/lightbooth" --config "$tmp/config.toml" >"$tmp/server.out" 2>"$tmp/server.err" &
 server_pid=$!
