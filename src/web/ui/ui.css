@@ -2006,8 +2006,8 @@ a.ui-stat:hover .ui-stat-label {
 
 .ui-models-table :is(th, td) {
   position: relative;
-  min-width: 13rem;
-  padding: var(--space-12);
+  min-width: 10rem;
+  padding: var(--space-12) var(--space-8);
   border-bottom: 1px solid var(--border);
   text-align: left;
   vertical-align: top;
@@ -2061,7 +2061,7 @@ a.ui-stat:hover .ui-stat-label {
 
 .ui-models-table dt {
   flex: none;
-  width: 5.5rem;
+  width: 5rem;
   color: var(--text-muted);
 }
 
