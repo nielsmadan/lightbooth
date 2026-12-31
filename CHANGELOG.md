@@ -6,6 +6,26 @@ User-facing changes to lightbooth. While it is on `0.x`, a minor release may bre
 Don't edit this file by hand or add an `Unreleased` section; `curtains` refuses to release while
 one is present.
 
+## 0.7.0 - 2026-12-31
+
+### Features
+
+- Group what waits for you by PRs, decisions and actions (#43)
+- Answer what you had to try with Confirm or Error on Todo (#44)
+- Fold bot pull requests into one closed line on Todo (#45)
+- Show the state of a task's pull request (#47)
+- Show the branches that wait for your push, with the command to copy (#48)
+- Show score and cost per task for each worker level and provider (#49)
+- Refresh what waits for you with a button on Todo (#41)
+
+### Fixes
+
+- Show the whole Models tab in the bar at full width (#51)
+- Show the providers with the most models first on the Models page (#52)
+- Show each text in the To confirm list only once (#53)
+- Show the whole waiting text in the To confirm list (#54)
+- Stop check-dist from reading the server log before it exists (#55)
+
 ## 0.6.0 - 2026-12-27
 
 ### Features
