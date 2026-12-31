@@ -37,6 +37,48 @@ function writeConfig(name: string, text: string): string {
   return path;
 }
 
+// Runs the server in its own process group and kills that group when the test
+// run's stdin closes, so no server outlives a run that is stopped midway.
+const launcher = join(work, "watchdog");
+writeFileSync(
+  launcher,
+  `#!${process.execPath}
+const { spawn } = require("node:child_process");
+const child = spawn(process.argv[2], process.argv.slice(3), {
+  stdio: ["ignore", "inherit", "inherit"],
+});
+function killGroup() {
+  try {
+    process.kill(-process.pid, "SIGKILL");
+  } catch {}
+}
+process.stdin.on("end", () => {
+  killGroup();
+  process.exit(0);
+});
+process.stdin.resume();
+for (const signal of ["SIGTERM", "SIGINT", "SIGHUP"]) {
+  process.on(signal, () => child.kill(signal));
+}
+child.on("error", () => process.exit(126));
+child.on("exit", (code, signal) =>
+  process.exit(signal ? 128 + require("node:os").constants.signals[signal] : code),
+);
+`,
+);
+chmodSync(launcher, 0o755);
+
+function killGroup(child: ChildProcess): void {
+  if (child.pid === undefined) return;
+  try {
+    process.kill(-child.pid, "SIGKILL");
+  } catch (error) {
+    // macOS reports EPERM instead of ESRCH for a group whose members are all zombies.
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code !== "ESRCH" && code !== "EPERM") throw error;
+  }
+}
+
 interface Exit {
   code: number | null;
   stdout: string;
@@ -44,9 +86,10 @@ interface Exit {
 }
 
 function start(args: string[]): { child: ChildProcess; exit: Promise<Exit>; stderr: () => string } {
-  const child = spawn(tsx, ["src/server/main.ts", ...args], {
+  const child = spawn(launcher, [tsx, "src/server/main.ts", ...args], {
     cwd: root,
-    stdio: ["ignore", "pipe", "pipe"],
+    stdio: ["pipe", "pipe", "pipe"],
+    detached: true,
   });
   let stdout = "";
   let stderr = "";
@@ -185,7 +228,7 @@ ringleader = "${join(work, "example-rl")}"
       server.child.kill("SIGTERM");
       expect((await server.exit).code).toBe(0);
     } finally {
-      server.child.kill("SIGKILL");
+      killGroup(server.child);
     }
   }, 30_000);
 });
