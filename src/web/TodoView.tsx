@@ -14,6 +14,7 @@ import {
   partitionBotPulls,
   proposalPath,
   pullWord,
+  repeatsDetail,
   type SnoozedEntry,
   selectList,
   selectTodo,
@@ -272,7 +273,7 @@ function ListItem({
       onPress={() => controls.press(action, item)}
     />
   ) : null;
-  const repeated = expand && item.detail && item.detail.trim() === reason?.trim();
+  const repeated = expand && repeatsDetail(reason, item.detail);
   const explanation = reason && !repeated ? <Clamp>{reason}</Clamp> : null;
   const pushes = showPushes && item.pushes?.length ? <PushList pushes={item.pushes} /> : null;
   return (

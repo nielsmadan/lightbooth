@@ -10,6 +10,7 @@ import {
   listTally,
   partitionBotPulls,
   pullWord,
+  repeatsDetail,
   selectList,
   selectTodo,
   tallyText,
@@ -425,5 +426,26 @@ describe("selectList grouping and counts", () => {
         },
       ]),
     ).toBe("1 Custom-updater update");
+  });
+});
+
+describe("repeatsDetail", () => {
+  const detail = "Open the list.\nPress Escape to close it.";
+  test.each<[string, string | null, string | null, boolean]>([
+    ["the same text", detail, detail, true],
+    [
+      "the text with its line breaks as spaces",
+      "Open the list. Press Escape to close it.",
+      detail,
+      true,
+    ],
+    ["a shortened start", "Open the list. Press Esc…", detail, true],
+    ["a start cut at a space", "Open the list. …", detail, true],
+    ["another shortened text", "Check the shortcut. Press Esc…", detail, false],
+    ["a start that is not marked as shortened", "Open the list.", detail, false],
+    ["no detail", detail, null, false],
+    ["no reason", null, detail, false],
+  ])("%s", (_, reason, full, expected) => {
+    expect(repeatsDetail(reason, full)).toBe(expected);
   });
 });
