@@ -305,6 +305,7 @@ function waitingList(state: State): NonNullable<WorkSnapshot["waitingForMaintain
           item("task", "EX-71", "Try the keyboard shortcut", 3600, {
             needs: "confirm",
             askedBy: "alpha",
+            reason: "Open the list. Press <Es…",
             detail: "Open the list.\nPress <Esc> to close it.",
           }),
           item("task", "EX-72", "Check the export", 900, { needs: "confirm" }),
