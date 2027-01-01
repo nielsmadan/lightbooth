@@ -304,3 +304,13 @@ test("a snoozed key says nothing about a task that no longer waits for you", asy
   const row = region("Unassigned").getByText("Example decision that can wait").closest("li");
   expect(row?.querySelector(".ui-pill")?.textContent).toBe("Doing");
 });
+
+test("Sources shows Spores for the workers source", async () => {
+  const response = await fixtureClient("roster").work(new AbortController().signal);
+  if (!response.work.ok) throw new Error("missing fixture");
+  render(<Status work={response.work.data} now={Date.parse(response.serverTime)} />);
+  const names = region("Sources")
+    .getAllByRole("listitem")
+    .map((item) => item.querySelector(".ui-row-title")?.textContent);
+  expect(names).toContain("Spores");
+});

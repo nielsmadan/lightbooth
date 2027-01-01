@@ -29,7 +29,7 @@ Data comes only from the `--json` output of the fleet's CLIs. Lightbooth never o
 | `slimemold pulls --json`                                       | pull request snapshot and repository read status                                                      |
 | `slimemold usage report --json`                                | saved daily token report: rows per day, agent, project, harness and model, and coverage               |
 | `slimemold standards --json`                                   | standards matrix: standards, projects, per-standard results, staleness threshold and problems         |
-| `slimemold models --json`                                      | worker levels: model, effort, score, cost per task and any better, cheaper model; source and date     |
+| `slimemold models --json`                                      | spore levels: model, effort, score, cost per task and any better, cheaper model; source and date      |
 | `slimemold health --json`                                      | clock jobs: health, last run and success, errors, missed and unobserved slots                         |
 | `slimemold selfcheck --json`                                   | self-check results (exit codes 0 and 1 both carry a result, as for health)                            |
 | `slimemold policy start-check --json`                          | the start decision: exit 0 allowed, 75 paused, 69 unavailable                                         |

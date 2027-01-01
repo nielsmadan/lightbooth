@@ -81,7 +81,7 @@ export const PageHeader: Story = {
               icon="session"
               value={null}
               label="Running spores"
-              unknownHint="Workers unreadable"
+              unknownHint="Spores unreadable"
             />
           </>
         }
