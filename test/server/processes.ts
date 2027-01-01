@@ -9,12 +9,16 @@ export function processExists(pid: number): boolean {
   }
 }
 
+const selfEnd = "setTimeout(() => process.exit(0), 55_000);";
+const grandchildEnd = `setInterval(() => {}, 1000); ${selfEnd}`;
+
 export function withGrandchild(pidFile: string): string {
   return [
     "const { spawn } = require('node:child_process');",
-    "const c = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });",
+    `const c = spawn(process.execPath, ['-e', '${grandchildEnd}'], { stdio: 'ignore' });`,
     `require('node:fs').writeFileSync(${JSON.stringify(pidFile)}, String(c.pid));`,
     "setInterval(() => {}, 1000);",
+    selfEnd,
   ].join("\n");
 }
 
@@ -30,7 +34,7 @@ export async function waitFor(condition: () => boolean, deadlineMs: number): Pro
 export function exitingWithGrandchild(pidFile: string): string {
   return [
     "const { spawn } = require('node:child_process');",
-    "const c = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: ['ignore', 'inherit', 'inherit'] });",
+    `const c = spawn(process.execPath, ['-e', '${grandchildEnd}'], { stdio: ['ignore', 'inherit', 'inherit'] });`,
     `require('node:fs').writeFileSync(${JSON.stringify(pidFile)}, process.pid + ' ' + c.pid);`,
     "process.exit(0);",
   ].join("\n");
