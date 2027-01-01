@@ -172,7 +172,7 @@ export function Models({ models, now }: { models: ModelsResponse | null; now: nu
         title="Models"
         icon="models"
         domain="models"
-        summary="Score and cost per task for each worker level and provider"
+        summary="Score and cost per task for each spore level and provider"
       />
       {models === null ? (
         <Loading name="Levels" icon="models" domain="models" />

@@ -32,7 +32,7 @@ enabled = false
 enabled = false
 
 [models]
-# Set true to show the score and cost per task of the model on each worker level (`slimemold models --json`).
+# Set true to show the score and cost per task of the model on each spore level (`slimemold models --json`).
 enabled = false
 
 [controls]

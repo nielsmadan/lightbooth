@@ -472,6 +472,10 @@ const SOURCE_ICONS: Partial<Record<string, IconName>> = {
   sessions: "fleet",
 };
 
+const SOURCE_NAMES: Partial<Record<string, string>> = {
+  workers: "Spores",
+};
+
 function Sources({ sources, now }: { sources: WorkSnapshot["sources"]; now: number }) {
   return (
     <RowList>
@@ -482,7 +486,7 @@ function Sources({ sources, now }: { sources: WorkSnapshot["sources"]; now: numb
             key={name}
             icon={SOURCE_ICONS[name] ?? "sources"}
             tone={source.status === "unreadable" ? "bad" : undefined}
-            title={sentence(name)}
+            title={SOURCE_NAMES[name] ?? sentence(name)}
             pill={source.status === "ok" ? null : <Pill tone={tone}>{label}</Pill>}
             age={
               source.readAt === null && source.status !== "ok"

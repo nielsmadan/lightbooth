@@ -605,8 +605,8 @@ export function AgentsCard({ usage }: { usage: PeriodUsage }) {
   const { agents, tokens: all, cost: allCost } = usage;
   const showCost = allCost.amount !== null;
   const footer = showCost
-    ? "Work of dispatched workers counts for the agent that sent them; their projects are named. Estimate at list prices."
-    : "Work of dispatched workers counts for the agent that sent them; their projects are named.";
+    ? "Work of dispatched spores counts for the agent that sent them; their projects are named. Estimate at list prices."
+    : "Work of dispatched spores counts for the agent that sent them; their projects are named.";
   return (
     <Card
       title="By agent"
