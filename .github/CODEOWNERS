@@ -6,5 +6,3 @@
 /Justfile @nielsmadan
 /bin/ @nielsmadan
 /deploy/ @nielsmadan
-/package.json @nielsmadan
-/package-lock.json @nielsmadan
