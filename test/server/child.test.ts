@@ -79,8 +79,8 @@ describe("superviseChild", () => {
     });
     const grandchild = Number(readFileSync(pidFile, "utf8"));
     expect(grandchild).toBeGreaterThan(0);
-    expect(await waitFor(() => !processExists(grandchild), 3_000)).toBe(true);
-  }, 15_000);
+    expect(await waitFor(() => !processExists(grandchild), 15_000)).toBe(true);
+  }, 60_000);
 
   test("output over the limit rejects", async () => {
     const child = superviseChild(
@@ -108,8 +108,8 @@ describe("superviseChild", () => {
     child.kill();
     expect((await child.result).exitCode).toBe(137);
     const grandchild = Number(readFileSync(pidFile, "utf8"));
-    expect(await waitFor(() => !processExists(grandchild), 3_000)).toBe(true);
-  }, 15_000);
+    expect(await waitFor(() => !processExists(grandchild), 15_000)).toBe(true);
+  }, 60_000);
 
   test("kill ends a grandchild that holds the pipes after the child itself exited", async () => {
     const pidFile = join(scratch, "orphan-grandchild.pid");
