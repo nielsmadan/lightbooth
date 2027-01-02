@@ -7,6 +7,8 @@ import {
   filterProjects,
   filterStandards,
   isStaleResult,
+  projectSummary,
+  standardsTotals,
 } from "../../src/web/standardsData";
 import { standardsFor } from "../../src/web/stories/standardsFixtures";
 
@@ -188,5 +190,143 @@ describe("Standards view", () => {
     const table = desktopTable();
     expect(within(table).getByText("2 differ")).toBeTruthy();
     expect(within(table).getByText("1 differs")).toBeTruthy();
+  });
+
+  test("uses server stale flag, project totals and top-level totals when present", () => {
+    const response = standardsFor("populated", TIME, EPOCH);
+    if (response.off || !response.standards.ok) throw new Error("expected ok fixture");
+    const snapshot = response.standards.data;
+    const first = snapshot.projects[0];
+    const firstResult = first?.results[0];
+    if (!first || !firstResult) throw new Error("expected project result");
+
+    expect(isStaleResult({ ...firstResult, checkedAt: EPOCH, stale: true }, 8, NOW)).toBe(true);
+    expect(
+      isStaleResult({ ...firstResult, checkedAt: EPOCH - 30 * 86_400, stale: false }, 8, NOW),
+    ).toBe(false);
+    expect(
+      isStaleResult({ ...firstResult, checkedAt: EPOCH - 30 * 86_400, stale: null }, 8, NOW),
+    ).toBe(false);
+
+    const serverProjectTotals = {
+      differs: 9,
+      follows: 1,
+      exception: 0,
+      notApplicable: 0,
+      unchecked: 4,
+      old: 2,
+      problems: 15,
+    };
+    const withServerTotals = {
+      ...snapshot,
+      projects: [
+        { ...first, totals: serverProjectTotals },
+        ...snapshot.projects.slice(1).map((p) => ({ ...p, totals: null })),
+      ],
+      totals: {
+        complete: true,
+        differs: 12,
+        follows: 5,
+        exception: 1,
+        notApplicable: 0,
+        unchecked: 6,
+        old: 3,
+        problems: 21,
+        affectedProjects: 3,
+        totalProjects: 7,
+      },
+    };
+
+    const [firstWithTotals, secondWithTotals] = withServerTotals.projects;
+    if (!firstWithTotals || !secondWithTotals) throw new Error("expected two projects");
+    expect(projectSummary(firstWithTotals, snapshot.standards, 8, NOW, true)).toEqual(
+      serverProjectTotals,
+    );
+    expect(projectSummary(secondWithTotals, snapshot.standards, 8, NOW, true)).toBeNull();
+    expect(standardsTotals(withServerTotals, NOW)).toEqual({
+      differences: 12,
+      affectedProjects: 3,
+      unchecked: 6,
+      old: 3,
+      totalProjects: 7,
+    });
+
+    render(
+      <Standards
+        standards={{
+          ...response,
+          standards: { ...response.standards, data: withServerTotals },
+        }}
+        now={NOW}
+      />,
+    );
+    expect(screen.getByText("12")).toBeTruthy();
+    expect(screen.getByText("7")).toBeTruthy();
+    const table = desktopTable();
+    expect(within(table).getByText("9 differ")).toBeTruthy();
+    expect(within(table).getAllByText("—").length).toBeGreaterThan(0);
+  });
+
+  test("counts filtered subset from result.stale instead of project totals", () => {
+    const response = standardsFor("populated", TIME, EPOCH);
+    if (response.off || !response.standards.ok) throw new Error("expected ok fixture");
+    const snapshot = response.standards.data;
+    const withTotals = {
+      ...snapshot,
+      projects: snapshot.projects.map((project) => ({
+        ...project,
+        totals: {
+          differs: 99,
+          follows: 0,
+          exception: 0,
+          notApplicable: 0,
+          unchecked: 0,
+          old: 0,
+          problems: 99,
+        },
+        results: project.results.map((result, index) => ({
+          ...result,
+          stale: index === 0,
+        })),
+      })),
+    };
+
+    render(
+      <Standards
+        standards={{
+          ...response,
+          standards: { ...response.standards, data: withTotals },
+        }}
+        now={NOW}
+      />,
+    );
+    expect(within(desktopTable()).getAllByText("99 differ").length).toBe(
+      withTotals.projects.length,
+    );
+
+    const filterGroup = screen.getByRole("group", { name: "Filter by project kind" });
+    fireEvent.click(within(filterGroup).getByRole("button", { name: "python" }));
+    expect(within(desktopTable()).queryByText("99 differ")).toBeNull();
+    expect(within(desktopTable()).getAllByText("1 old").length).toBeGreaterThan(0);
+  });
+
+  test("shows unknown totals on Home summary when top-level totals is null", () => {
+    const response = standardsFor("populated", TIME, EPOCH);
+    if (response.off || !response.standards.ok) throw new Error("expected ok fixture");
+    const snapshot = { ...response.standards.data, totals: null };
+    expect(standardsTotals(snapshot, NOW)).toBeNull();
+
+    render(
+      <StandardsHomeSummary
+        standards={{
+          ...response,
+          standards: { ...response.standards, data: snapshot },
+        }}
+        now={NOW}
+      />,
+    );
+    expect(screen.getByText("Totals unknown")).toBeTruthy();
+    expect(screen.getByText("—")).toBeTruthy();
+    expect(screen.queryByText(/All .* projects follow/)).toBeNull();
   });
 });

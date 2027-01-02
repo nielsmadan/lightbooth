@@ -1,4 +1,5 @@
 import type { Pull, PullsResponse, WorkResponse, WorkSnapshot } from "../shared/api";
+import { legacyProjectCounts, legacyProjectWaitingCount } from "./slimemoldFallback";
 import { selectList, selectTodo } from "./todo";
 import { hasPlanData, type PlanTask } from "./ui";
 
@@ -22,13 +23,14 @@ export interface ProjectSummary {
   repos: string[] | null;
   nowTasks: { key: string; title: string }[];
   counts: {
-    inProgress: number;
-    blocked: number;
-    notStarted: number;
-    byState: StateCount[];
+    inProgress: number | null;
+    blocked: number | null;
+    notStarted: number | null;
+    byState: StateCount[] | null;
   };
   openPulls: ProjectPull[] | null;
-  waitingCount: number;
+  waitingCount: number | null;
+  waitingComplete: boolean;
   noPlan: boolean;
   tasks: PlanTask[];
 }
@@ -41,11 +43,6 @@ export interface ProjectsViewData {
 }
 
 const isOpenPull = (state: string): boolean => state === "open" || state === "draft";
-
-const pullRepoOfKey = (key: string): string | null => {
-  const hash = key.indexOf("#");
-  return hash > 0 ? key.slice(0, hash) : null;
-};
 
 export function selectProjects(
   work: WorkSnapshot,
@@ -83,26 +80,28 @@ export function selectProjects(
   const summaries: ProjectSummary[] = work.projects.map((project) => {
     const owner = project.owner ? ownersByName.get(project.owner) : undefined;
     const projectTasks = allTasks.filter((task) => task.project === project.name);
-    const taskKeys = new Set(projectTasks.map((task) => task.key));
     const repoSet = project.repos ? new Set(project.repos) : null;
-
     const inProgressTasks = projectTasks.filter((task) => task.phase === "in_progress");
-    const blockedCount = projectTasks.filter((task) => task.phase === "blocked").length;
-    const notStartedTasks = projectTasks.filter(
-      (task) => task.phase !== "in_progress" && task.phase !== "blocked",
-    );
-    const stateTotals = new Map<string | null, number>();
-    for (const task of notStartedTasks) {
-      stateTotals.set(task.state, (stateTotals.get(task.state) ?? 0) + 1);
-    }
-    const byState: StateCount[] = [...stateTotals.entries()]
-      .map(([state, count]) => ({ state, count }))
-      .toSorted((a, b) => {
-        if (b.count !== a.count) return b.count - a.count;
-        if (a.state === null) return 1;
-        if (b.state === null) return -1;
-        return a.state.localeCompare(b.state);
-      });
+
+    const fallbackCounts = legacyProjectCounts(projectTasks);
+    const rawCounts = project.counts;
+    const counts =
+      rawCounts === undefined
+        ? fallbackCounts
+        : rawCounts === null
+          ? { inProgress: null, blocked: null, notStarted: null, byState: null }
+          : {
+              inProgress:
+                rawCounts.inProgress === undefined
+                  ? fallbackCounts.inProgress
+                  : rawCounts.inProgress,
+              blocked: rawCounts.blocked === undefined ? fallbackCounts.blocked : rawCounts.blocked,
+              notStarted:
+                rawCounts.notStarted === undefined
+                  ? fallbackCounts.notStarted
+                  : rawCounts.notStarted,
+              byState: rawCounts.byState === undefined ? fallbackCounts.byState : rawCounts.byState,
+            };
 
     const openPulls: ProjectPull[] | null =
       project.repos === null || pullsBoard === null
@@ -111,26 +110,21 @@ export function selectProjects(
             (pullsByRepo.get(repo) ?? []).map((pull) => ({ repo, pull })),
           );
 
-    let waitingCount = 0;
-    if (list) {
-      waitingCount = list.items.filter(({ item, onHold }) => {
-        if (onHold) return false;
-        if (item.kind === "pull") {
-          const repo = pullRepoOfKey(item.key);
-          return repo !== null && (repoSet?.has(repo) ?? false);
-        }
-        return taskKeys.has(item.key);
-      }).length;
-    } else {
-      const waitingTasks = projectTasks.filter(
-        (task) => task.forMaintainer && task.phase !== "blocked",
-      ).length;
-      const waitingPulls =
-        repoSet === null || todo === null
-          ? 0
-          : todo.pulls.rows.filter(({ repo }) => repoSet.has(repo)).length;
-      waitingCount = waitingTasks + waitingPulls;
-    }
+    const waitingCount =
+      project.waitingCount === undefined
+        ? legacyProjectWaitingCount(
+            list ? list.items : null,
+            todo ? todo.pulls.rows.map(({ repo }) => repo) : null,
+            projectTasks,
+            repoSet,
+          )
+        : project.waitingCount;
+    const waitingComplete =
+      waitingCount === null
+        ? false
+        : project.waitingComplete === undefined
+          ? true
+          : (project.waitingComplete ?? false);
 
     const planTasks: PlanTask[] = projectTasks.map((task) => ({
       key: task.key,
@@ -151,14 +145,10 @@ export function selectProjects(
       sessionState: owner?.session?.state ?? null,
       repos: project.repos,
       nowTasks: inProgressTasks.map(({ key, title }) => ({ key, title })),
-      counts: {
-        inProgress: inProgressTasks.length,
-        blocked: blockedCount,
-        notStarted: notStartedTasks.length,
-        byState,
-      },
+      counts,
       openPulls,
       waitingCount,
+      waitingComplete,
       noPlan:
         plansAvailable &&
         projectTasks.length > 0 &&
@@ -169,8 +159,8 @@ export function selectProjects(
 
   const sorted = summaries.toSorted(
     (a, b) =>
-      Number(b.waitingCount > 0) - Number(a.waitingCount > 0) ||
-      Number(b.counts.inProgress > 0) - Number(a.counts.inProgress > 0) ||
+      Number((b.waitingCount ?? 0) > 0) - Number((a.waitingCount ?? 0) > 0) ||
+      Number((b.counts.inProgress ?? 0) > 0) - Number((a.counts.inProgress ?? 0) > 0) ||
       a.name.localeCompare(b.name),
   );
 

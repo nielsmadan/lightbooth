@@ -301,3 +301,145 @@ test("counts not-started tasks per state on tiles and project page, caps tile no
   expect(screen.getByText("Not started")).toBeTruthy();
   expect(screen.getByText("3 ready · 1 inbox")).toBeTruthy();
 });
+
+test("uses server project counts and waitingCount when present, falling back when missing", async () => {
+  const client = fixtureClient("plans");
+  const [workRes, pullsRes] = await Promise.all([
+    client.work(new AbortController().signal),
+    client.pulls(new AbortController().signal),
+  ]);
+  if (!workRes.work.ok) throw new Error("missing fixture");
+  const work = workRes.work.data;
+  work.projects = [
+    {
+      name: "alpha",
+      owner: "example-lead-a",
+      repos: ["example-owner/example-repo"],
+      waitingCount: 11,
+      waitingComplete: true,
+      counts: {
+        inProgress: 8,
+        blocked: 4,
+        notStarted: 6,
+        byState: [{ state: "queued", count: 6 }],
+      },
+    },
+    {
+      name: "beta",
+      owner: "example-lead-b",
+      repos: [],
+      waitingCount: 2,
+      waitingComplete: false,
+      counts: {
+        inProgress: null,
+        blocked: null,
+        notStarted: null,
+        byState: null,
+      },
+    },
+    {
+      name: "gamma",
+      owner: null,
+      repos: null,
+      waitingCount: null,
+      waitingComplete: false,
+      counts: null,
+    },
+  ];
+
+  const data = selectProjects(work, pullsRes);
+  const alpha = data.projects.find((p) => p.name === "alpha");
+  expect(alpha?.waitingCount).toBe(11);
+  expect(alpha?.waitingComplete).toBe(true);
+  expect(alpha?.counts).toEqual({
+    inProgress: 8,
+    blocked: 4,
+    notStarted: 6,
+    byState: [{ state: "queued", count: 6 }],
+  });
+
+  const beta = data.projects.find((p) => p.name === "beta");
+  expect(beta?.waitingCount).toBe(2);
+  expect(beta?.waitingComplete).toBe(false);
+  expect(beta?.counts).toEqual({
+    inProgress: null,
+    blocked: null,
+    notStarted: null,
+    byState: null,
+  });
+
+  const gamma = data.projects.find((p) => p.name === "gamma");
+  expect(gamma?.waitingCount).toBeNull();
+  expect(gamma?.waitingComplete).toBe(false);
+  expect(gamma?.counts).toEqual({
+    inProgress: null,
+    blocked: null,
+    notStarted: null,
+    byState: null,
+  });
+
+  render(<Projects work={work} pulls={pullsRes} now={Date.parse(workRes.serverTime)} />);
+  const alphaTile = screen.getByRole("link", { name: /alpha/ });
+  expect(within(alphaTile).getByText("11 waiting for you")).toBeTruthy();
+  expect(within(alphaTile).getByText("8 in progress")).toBeTruthy();
+  expect(within(alphaTile).getByText("6 queued")).toBeTruthy();
+  expect(within(alphaTile).getByText("4 blocked")).toBeTruthy();
+
+  const betaTile = screen.getByRole("link", { name: /beta/ });
+  expect(within(betaTile).getByText("2+ waiting for you")).toBeTruthy();
+  expect(within(betaTile).getByText("— in progress")).toBeTruthy();
+  expect(within(betaTile).getByText("— blocked")).toBeTruthy();
+
+  const gammaTile = screen.getByRole("link", { name: /gamma/ });
+  expect(within(gammaTile).getByText("— waiting for you")).toBeTruthy();
+  expect(screen.getByText("3 projects, active unknown")).toBeTruthy();
+});
+
+test("shows unknown waiting chip on tile when waitingCount is 0 and incomplete", async () => {
+  const client = fixtureClient("plans");
+  const [workRes, pullsRes] = await Promise.all([
+    client.work(new AbortController().signal),
+    client.pulls(new AbortController().signal),
+  ]);
+  if (!workRes.work.ok) throw new Error("missing fixture");
+  const work = workRes.work.data;
+  work.projects = [
+    {
+      name: "alpha",
+      owner: "example-lead-a",
+      repos: null,
+      waitingCount: 0,
+      waitingComplete: false,
+      counts: { inProgress: 0, blocked: 0, notStarted: 0, byState: [] },
+    },
+  ];
+  render(<Projects work={work} pulls={pullsRes} now={Date.parse(workRes.serverTime)} />);
+  const alphaTile = screen.getByRole("link", { name: /alpha/ });
+  expect(within(alphaTile).getByText("— waiting for you")).toBeTruthy();
+});
+
+test("renders unknown stats on project detail when server counts are null", async () => {
+  const client = fixtureClient("plans");
+  const [workRes, pullsRes] = await Promise.all([
+    client.work(new AbortController().signal),
+    client.pulls(new AbortController().signal),
+  ]);
+  if (!workRes.work.ok) throw new Error("missing fixture");
+  const work = workRes.work.data;
+  work.projects = [
+    {
+      name: "alpha",
+      owner: "example-lead-a",
+      repos: [],
+      waitingCount: null,
+      waitingComplete: false,
+      counts: null,
+    },
+  ];
+
+  render(
+    <Projects work={work} pulls={pullsRes} now={Date.parse(workRes.serverTime)} selected="alpha" />,
+  );
+  const notKnown = screen.getAllByText("Not known");
+  expect(notKnown.length).toBe(4);
+});

@@ -1,23 +1,19 @@
 import type {
   StandardDef,
   StandardProject,
+  StandardProjectTotals,
   StandardResult,
   StandardsSnapshot,
 } from "../shared/api";
-
-const DAY_MS = 86_400_000;
+import {
+  legacyIsStaleResult,
+  legacyProjectTotals,
+  legacyStandardsTotals,
+} from "./slimemoldFallback";
 
 export const ALL_KIND = "all";
 
-export interface ProjectSummary {
-  differs: number;
-  unchecked: number;
-  old: number;
-  follows: number;
-  exception: number;
-  notApplicable: number;
-  problems: number;
-}
+export type ProjectSummary = StandardProjectTotals;
 
 export interface StandardsTotals {
   differences: number;
@@ -65,8 +61,8 @@ export function isStaleResult(
   staleAfterDays: number,
   now: number,
 ): boolean {
-  if (result.status === "not_applicable" || result.checkedAt === null) return false;
-  return now - result.checkedAt * 1000 > staleAfterDays * DAY_MS;
+  if (result.stale !== undefined) return result.stale ?? false;
+  return legacyIsStaleResult(result, staleAfterDays, now);
 }
 
 export function resultFor(project: StandardProject, standardId: string): StandardResult | null {
@@ -78,34 +74,12 @@ export function projectSummary(
   standards: readonly StandardDef[],
   staleAfterDays: number,
   now: number,
-): ProjectSummary {
-  let differs = 0;
-  let unchecked = 0;
-  let old = 0;
-  let follows = 0;
-  let exception = 0;
-  let notApplicable = 0;
-  for (const standard of standards) {
-    const result = resultFor(project, standard.id);
-    if (result === null || result.status === "unchecked") {
-      unchecked += 1;
-      continue;
-    }
-    if (result.status === "differs") differs += 1;
-    else if (result.status === "follows") follows += 1;
-    else if (result.status === "exception") exception += 1;
-    else if (result.status === "not_applicable") notApplicable += 1;
-    if (isStaleResult(result, staleAfterDays, now)) old += 1;
-  }
-  return {
-    differs,
-    unchecked,
-    old,
-    follows,
-    exception,
-    notApplicable,
-    problems: differs + unchecked + old,
-  };
+  useTotals = true,
+): ProjectSummary | null {
+  if (useTotals && project.totals !== undefined) return project.totals;
+  return legacyProjectTotals(project, standards, (result) =>
+    isStaleResult(result, staleAfterDays, now),
+  );
 }
 
 export function sortProjects(
@@ -113,41 +87,43 @@ export function sortProjects(
   standards: readonly StandardDef[],
   staleAfterDays: number,
   now: number,
-): { project: StandardProject; summary: ProjectSummary }[] {
+  useTotals = true,
+): { project: StandardProject; summary: ProjectSummary | null }[] {
   return projects
     .map((project) => ({
       project,
-      summary: projectSummary(project, standards, staleAfterDays, now),
+      summary: projectSummary(project, standards, staleAfterDays, now, useTotals),
     }))
     .toSorted(
       (a, b) =>
-        b.summary.problems - a.summary.problems ||
-        b.summary.differs - a.summary.differs ||
-        b.summary.unchecked - a.summary.unchecked ||
-        b.summary.old - a.summary.old ||
+        Number(b.summary !== null) - Number(a.summary !== null) ||
+        (b.summary?.problems ?? 0) - (a.summary?.problems ?? 0) ||
+        (b.summary?.differs ?? 0) - (a.summary?.differs ?? 0) ||
+        (b.summary?.unchecked ?? 0) - (a.summary?.unchecked ?? 0) ||
+        (b.summary?.old ?? 0) - (a.summary?.old ?? 0) ||
         a.project.name.localeCompare(b.project.name),
     );
 }
 
-export function standardsTotals(snapshot: StandardsSnapshot, now: number): StandardsTotals {
-  let differences = 0;
-  let affectedProjects = 0;
-  let unchecked = 0;
-  let old = 0;
-  for (const project of snapshot.projects) {
-    const summary = projectSummary(project, snapshot.standards, snapshot.staleAfterDays, now);
-    differences += summary.differs;
-    if (summary.differs > 0) affectedProjects += 1;
-    unchecked += summary.unchecked;
-    old += summary.old;
+export function standardsTotals(snapshot: StandardsSnapshot, now: number): StandardsTotals | null {
+  if (snapshot.totals !== undefined) {
+    if (snapshot.totals === null) return null;
+    return {
+      differences: snapshot.totals.differs,
+      affectedProjects: snapshot.totals.affectedProjects,
+      unchecked: snapshot.totals.unchecked,
+      old: snapshot.totals.old,
+      totalProjects: snapshot.totals.totalProjects,
+    };
   }
-  return {
-    differences,
-    affectedProjects,
-    unchecked,
-    old,
-    totalProjects: snapshot.projects.length,
-  };
+  return legacyStandardsTotals(
+    snapshot,
+    (project) =>
+      projectSummary(project, snapshot.standards, snapshot.staleAfterDays, now, true) ??
+      legacyProjectTotals(project, snapshot.standards, (result) =>
+        isStaleResult(result, snapshot.staleAfterDays, now),
+      ),
+  );
 }
 
 export function shortAge(seconds: number | null, now: number): string | null {

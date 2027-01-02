@@ -588,3 +588,157 @@ test("parses pushes on waiting and snoozed items and warns on malformed entries 
     "waiting_for_maintainer: W-2 pushes unreadable",
   ]);
 });
+
+test("parses waiting group, counts and waiting_count when present, null or missing", () => {
+  const counts = { pull: 2, decision: 1, action: 0, confirm: 1, on_hold: 3 };
+  const parsed = parseWork(
+    waiting(
+      [
+        { ...waitingItem, key: "W-1", group: "decision" },
+        { ...waitingItem, key: "W-2", group: "future_group" },
+        { ...waitingItem, key: "W-3", group: null },
+        { ...waitingItem, key: "W-4" },
+      ],
+      { counts, waiting_count: 4 },
+    ),
+  );
+  expect(parsed.waitingForMaintainer?.items.map((item) => item.group)).toEqual([
+    "decision",
+    "future_group",
+    null,
+    undefined,
+  ]);
+  expect(parsed.waitingForMaintainer?.counts).toEqual({
+    pull: 2,
+    decision: 1,
+    action: 0,
+    confirm: 1,
+    onHold: 3,
+  });
+  expect(parsed.waitingForMaintainer?.waitingCount).toBe(4);
+  expect(parsed.warnings).toEqual([]);
+
+  const nulls = parseWork(waiting([waitingItem], { counts: null, waiting_count: null }));
+  expect(nulls.waitingForMaintainer?.counts).toBeNull();
+  expect(nulls.waitingForMaintainer?.waitingCount).toBeNull();
+  expect(nulls.warnings).toEqual([]);
+
+  const omitted = parseWork(waiting([waitingItem]));
+  expect("counts" in (omitted.waitingForMaintainer ?? {})).toBe(false);
+  expect("waitingCount" in (omitted.waitingForMaintainer ?? {})).toBe(false);
+  expect(omitted.warnings).toEqual([]);
+
+  const malformed = parseWork(
+    waiting([{ ...waitingItem, key: "W-bad", group: 123 }], { counts: "bad", waiting_count: -1 }),
+  );
+  expect(malformed.waitingForMaintainer?.items).toHaveLength(1);
+  expect(malformed.waitingForMaintainer?.items[0]?.group).toBeUndefined();
+  expect(malformed.waitingForMaintainer?.counts).toBeUndefined();
+  expect(malformed.waitingForMaintainer?.waitingCount).toBeUndefined();
+  expect(malformed.warnings).toEqual([
+    "waiting_for_maintainer: W-bad group unreadable",
+    "waiting_for_maintainer.counts unreadable",
+    "waiting_for_maintainer.waiting_count unreadable",
+  ]);
+});
+
+test("preserves project when optional new fields are malformed", () => {
+  const parsed = parseWork({
+    ...input(),
+    projects: [
+      {
+        name: "alpha",
+        owner: "example-lead",
+        repos: [],
+        waiting_count: "bad",
+        waiting_complete: "yes",
+        counts: 42,
+      },
+    ],
+  });
+  expect(parsed.projects).toEqual([{ name: "alpha", owner: "example-lead", repos: [] }]);
+  expect(parsed.warnings).toEqual([
+    "projects: alpha waiting_count unreadable",
+    "projects: alpha waiting_complete unreadable",
+    "projects: alpha counts unreadable",
+  ]);
+});
+
+test("parses project waiting_count, waiting_complete and counts when present, null or missing", () => {
+  const parsed = parseWork({
+    ...input(),
+    projects: [
+      {
+        name: "alpha",
+        owner: "example-lead",
+        repos: ["example-org/alpha"],
+        waiting_count: 5,
+        waiting_complete: true,
+        counts: {
+          in_progress: 2,
+          blocked: 1,
+          not_started: 3,
+          by_state: [
+            { state: "ready", count: 2 },
+            { state: null, count: 1 },
+          ],
+        },
+      },
+      {
+        name: "beta",
+        owner: "example-lead",
+        repos: null,
+        waiting_count: null,
+        waiting_complete: null,
+        counts: {
+          in_progress: null,
+          blocked: null,
+          not_started: null,
+          by_state: null,
+        },
+      },
+      {
+        name: "gamma",
+        owner: null,
+        repos: [],
+      },
+    ],
+  });
+  expect(parsed.warnings).toEqual([]);
+  expect(parsed.projects).toEqual([
+    {
+      name: "alpha",
+      owner: "example-lead",
+      repos: ["example-org/alpha"],
+      waitingCount: 5,
+      waitingComplete: true,
+      counts: {
+        inProgress: 2,
+        blocked: 1,
+        notStarted: 3,
+        byState: [
+          { state: "ready", count: 2 },
+          { state: null, count: 1 },
+        ],
+      },
+    },
+    {
+      name: "beta",
+      owner: "example-lead",
+      repos: null,
+      waitingCount: null,
+      waitingComplete: null,
+      counts: {
+        inProgress: null,
+        blocked: null,
+        notStarted: null,
+        byState: null,
+      },
+    },
+    {
+      name: "gamma",
+      owner: null,
+      repos: [],
+    },
+  ]);
+});

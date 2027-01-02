@@ -7,6 +7,7 @@ import { Banner, nowOf, useReportFreshness } from "./shell";
 import { futureText, instantMs, unixMs, waitingText } from "./time";
 import {
   botUpdatesSummary,
+  isUnknown,
   knownText,
   type ListedItem,
   listGroups,
@@ -603,9 +604,15 @@ function ListView({
         {groups.map((group) => {
           const isPrs = group.key === "prs";
           const items = isPrs ? regularPrs : group.items;
-          const tally = isPrs
-            ? { count: regularPrs.length, complete: group.tally.complete }
-            : group.tally;
+          const tally =
+            isPrs && botPrs.length > 0
+              ? isUnknown(group.tally)
+                ? group.tally
+                : {
+                    count: Math.max(0, group.tally.count - botPrs.length),
+                    complete: group.tally.complete,
+                  }
+              : group.tally;
           const emptyNote =
             isPrs && botPrs.length > 0 ? (
               <EmptyState tick={false} icon="pull">

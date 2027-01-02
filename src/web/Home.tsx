@@ -186,7 +186,7 @@ function ListedCard({
   controls: WaitingControls | null;
 }) {
   const items = oldestListed(list);
-  const held = list.onHold.length;
+  const held = list.onHoldCount ?? 0;
   return (
     <WaitingFrame total={list.total} shown={items.length} held={held}>
       <Polled poll={work} path="/api/work" localNow={localNow}>

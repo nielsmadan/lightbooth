@@ -482,6 +482,13 @@ test("an incomplete empty list cannot say that nothing waits", () => {
     listSummary({
       items: [],
       onHold: [],
+      onHoldCount: 0,
+      groupTallies: {
+        prs: { count: 0, complete: false },
+        decisions: { count: 0, complete: false },
+        actions: { count: 0, complete: false },
+        confirm: { count: 0, complete: false },
+      },
       snoozed: null,
       problems: [],
       hasMarks: false,

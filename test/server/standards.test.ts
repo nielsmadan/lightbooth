@@ -179,6 +179,143 @@ describe("standards parser and config", () => {
         .enabled,
     ).toBe(true);
   });
+
+  test("parses stale, project totals and top-level totals when present, null or missing", () => {
+    const doc = validDocument({
+      projects: [
+        {
+          name: "alpha",
+          repo: "example-org/example-alpha",
+          owner: "example-lead",
+          kinds: ["all", "python"],
+          results: [
+            {
+              standard: "example-ci",
+              status: "follows",
+              checked_at: 1798307000,
+              detail: null,
+              reason: null,
+              stale: true,
+            },
+            {
+              standard: "example-docs",
+              status: "exception",
+              checked_at: 1798306000,
+              detail: null,
+              reason: "ok",
+              stale: null,
+            },
+          ],
+          totals: {
+            differs: 1,
+            follows: 2,
+            exception: 1,
+            not_applicable: 0,
+            unchecked: 0,
+            old: 1,
+            problems: 2,
+          },
+        },
+        {
+          name: "beta",
+          repo: null,
+          owner: null,
+          kinds: ["all"],
+          results: [
+            {
+              standard: "example-ci",
+              status: "follows",
+              checked_at: 1798307000,
+              detail: null,
+              reason: null,
+            },
+          ],
+          totals: null,
+        },
+      ],
+      totals: {
+        complete: true,
+        differs: 1,
+        follows: 3,
+        exception: 1,
+        not_applicable: 0,
+        unchecked: 0,
+        old: 1,
+        problems: 2,
+        affected_projects: 1,
+        total_projects: 2,
+      },
+    });
+    const parsed = parseStandards(doc);
+    expect(parsed.warnings).toEqual([]);
+    expect(parsed.snapshot.projects[0]?.results.map((r) => r.stale)).toEqual([true, null]);
+    expect(parsed.snapshot.projects[1]?.results[0]?.stale).toBeUndefined();
+    expect(parsed.snapshot.projects[0]?.totals).toEqual({
+      differs: 1,
+      follows: 2,
+      exception: 1,
+      notApplicable: 0,
+      unchecked: 0,
+      old: 1,
+      problems: 2,
+    });
+    expect(parsed.snapshot.projects[1]?.totals).toBeNull();
+    expect(parsed.snapshot.totals).toEqual({
+      complete: true,
+      differs: 1,
+      follows: 3,
+      exception: 1,
+      notApplicable: 0,
+      unchecked: 0,
+      old: 1,
+      problems: 2,
+      affectedProjects: 1,
+      totalProjects: 2,
+    });
+
+    const nullTotals = parseStandards(validDocument({ totals: null }));
+    expect(nullTotals.snapshot.totals).toBeNull();
+    expect(nullTotals.warnings).toEqual([]);
+
+    const omittedTotals = parseStandards(validDocument());
+    expect("totals" in omittedTotals.snapshot).toBe(false);
+    expect(omittedTotals.warnings).toEqual([]);
+
+    const badTotals = parseStandards(validDocument({ totals: "invalid" }));
+    expect(badTotals.snapshot.totals).toBeUndefined();
+    expect(badTotals.warnings).toEqual(["totals unreadable"]);
+
+    const badNested = parseStandards(
+      validDocument({
+        projects: [
+          {
+            name: "alpha",
+            repo: null,
+            owner: null,
+            kinds: ["all"],
+            results: [
+              {
+                standard: "example-ci",
+                status: "follows",
+                checked_at: 1798307000,
+                detail: null,
+                reason: null,
+                stale: "maybe",
+              },
+            ],
+            totals: { differs: "oops" },
+          },
+        ],
+      }),
+    );
+    expect(badNested.snapshot.projects[0]?.results).toHaveLength(1);
+    expect(badNested.snapshot.projects[0]?.results[0]?.stale).toBeUndefined();
+    expect(badNested.snapshot.projects[0]?.totals).toBeUndefined();
+    expect(badNested.warnings).toEqual([
+      "alpha: example-ci stale unreadable",
+      "alpha: totals unreadable",
+    ]);
+  });
 });
 
 describe("standards route", () => {
