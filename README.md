@@ -84,7 +84,7 @@ bellhop = "bellhop"
 | `port`                  | TCP port; `0` picks a free one. Default `7480`.                                                                                                                                                                                     |
 | `allowed_logins`        | Required in tailscale mode. Tailscale logins allowed to use Lightbooth, matched case-insensitively. Ignored in local mode.                                                                                                          |
 | `allowed_hosts`         | Host header patterns accepted besides loopback. `*.` matches any subdomain. Default `["*.ts.net"]`. Ignored in local mode.                                                                                                          |
-| `[recent] group`        | Required. Name of the callboard group chat shown in Fleet.                                                                                                                                                                          |
+| `[recent] group`        | Optional. Name of the callboard group chat shown in Fleet. Omit (or omit `[recent]`) to hide group messages (`/api/recent` then sends `group: null`).                                                                               |
 | `[recent] clock_handle` | Optional. The scheduler's callboard handle; its latest wake-up per steward is listed. Omit to hide wake-ups (`/api/recent` then sends `clockWakes: null`).                                                                          |
 | `[usage] enabled`       | Set to `false` to turn off the tokens used per day, by agent and by model, which come from the report that Slime Mold saves (`slimemold usage report`). Default `true`.                                                             |
 | `[limits] enabled`      | Set to `true` to show each subscription's used share, reset time and reading time, from `rl usage limits` (offline). Independent of `[usage]`. Default `false`.                                                                     |
@@ -114,7 +114,11 @@ How access is decided in tailscale mode:
 
 ## Local mode
 
-Set `auth = "local"` when the machine has no Tailscale, or to view lightbooth without it:
+Set `auth = "local"` when the machine has no Tailscale, or to view lightbooth without it. The smallest config for one machine needs nothing else:
+
+```toml
+auth = "local"
+```
 
 - **A browser on the machine itself** (at its console or over Screen Sharing): open <http://127.0.0.1:7480> or <http://localhost:7480>.
 - **An SSH tunnel** from another machine: run `ssh -L 7480:127.0.0.1:7480 studio` (with your own host name) and open <http://localhost:7480> there.

@@ -165,7 +165,8 @@
         "views-fleet--loading",
         "views-fleet--source-error",
         "views-fleet--partial",
-        "views-fleet--long-content"
+        "views-fleet--long-content",
+        "views-fleet--no-group"
       ],
       "gaps": ["Individual steward binding states"]
     },

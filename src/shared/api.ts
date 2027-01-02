@@ -109,7 +109,7 @@ export interface ClockWake {
 
 export interface RecentResponse {
   serverTime: string;
-  group: Sourced<GroupView>;
+  group: Sourced<GroupView> | null;
   clockWakes: Sourced<ClockWake[]> | null;
 }
 

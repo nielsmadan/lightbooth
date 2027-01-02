@@ -330,8 +330,8 @@ describe("/api/recent", () => {
   test("serves the group's messages and the clock wakes", async () => {
     const { json } = setup();
     const body = await json<RecentResponse>("/api/recent");
-    expect(body.group.ok).toBe(true);
-    if (!body.group.ok || !body.clockWakes?.ok) throw new Error("expected ok parts");
+    expect(body.group?.ok).toBe(true);
+    if (!body.group?.ok || !body.clockWakes?.ok) throw new Error("expected ok parts");
     expect(body.group.data).toMatchObject({
       id: "example-id-0009",
       name: "crew",
@@ -361,7 +361,7 @@ describe("/api/recent", () => {
   test("a failed history refresh after a good one serves the old messages marked stale", async () => {
     const { json, overrides, advance } = setup();
     const first = await json<RecentResponse>("/api/recent");
-    if (!first.group.ok) throw new Error("expected ok group");
+    if (!first.group?.ok) throw new Error("expected ok group");
 
     const bumped = JSON.parse(fixtureText("cb-conversations.json"));
     bumped.conversations.find((c: { id: string }) => c.id === "example-id-0009").last.seq = 300;
@@ -378,7 +378,7 @@ describe("/api/recent", () => {
         message: "callboard: locked",
       },
     });
-    expect(body.group.ok && body.group.data.messages).toEqual(first.group.data.messages);
+    expect(body.group?.ok && body.group.data.messages).toEqual(first.group.data.messages);
   });
 
   test("a conversation that leaves the list drops its cached history", async () => {
@@ -481,8 +481,28 @@ describe("/api/recent", () => {
     const { json, calls } = setup(noClock);
     const body = await json<RecentResponse>("/api/recent");
     expect(body.clockWakes).toBeNull();
-    expect(body.group.ok).toBe(true);
+    expect(body.group?.ok).toBe(true);
     expect(calls.filter((c) => c.startsWith("bellhop"))).toEqual([]);
+  });
+
+  test("without a group, group is null and clock wakes still load", async () => {
+    const noGroup = parseConfig(
+      `allowed_logins = ["${LOGIN}"]\n[recent]\nclock_handle = "example-clock"\n`,
+      homeDir,
+    );
+    const { json } = setup(noGroup);
+    const body = await json<RecentResponse>("/api/recent");
+    expect(body.group).toBeNull();
+    expect(body.clockWakes?.ok).toBe(true);
+  });
+
+  test("without group or clock handle, both are null and no CLI is run", async () => {
+    const neither = parseConfig(`allowed_logins = ["${LOGIN}"]\n`, homeDir);
+    const { json, calls } = setup(neither);
+    const body = await json<RecentResponse>("/api/recent");
+    expect(body.group).toBeNull();
+    expect(body.clockWakes).toBeNull();
+    expect(calls).toEqual([]);
   });
 });
 
@@ -859,7 +879,7 @@ describe("polling at the UI's intervals", () => {
         return ok(JSON.stringify(history));
       });
       const body = await json<RecentResponse>("/api/recent");
-      seen.push(body.group.ok && body.group.data.messages.map((m) => m.body));
+      seen.push(body.group?.ok && body.group.data.messages.map((m) => m.body));
       advance(30_000);
     }
     expect(seen).toEqual([["text-301"], ["text-302"], ["text-303"]]);
