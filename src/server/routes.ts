@@ -55,7 +55,10 @@ export async function recentResponse(
   recent: Config["recent"],
   now: () => number,
 ): Promise<RecentResponse> {
-  const { clockHandle } = recent;
+  const { group: groupName, clockHandle } = recent;
+  if (groupName === null && clockHandle === null) {
+    return { serverTime: iso(now()), group: null, clockWakes: null };
+  }
   const [conversations, agents] = await Promise.all([
     feeds.conversations(),
     clockHandle === null ? null : feeds.agents(),
@@ -63,7 +66,7 @@ export async function recentResponse(
   if (conversations.ok) feeds.history.retain(conversations.value.records.map((c) => c.id));
   const serverTime = iso(now());
   const [group, clockWakes] = await Promise.all([
-    groupPart(conversations, recent.group, feeds.history.get),
+    groupName === null ? null : groupPart(conversations, groupName, feeds.history.get),
     clockHandle === null || agents === null
       ? null
       : clockWakesPart(conversations, agents, clockHandle, feeds.history.get),

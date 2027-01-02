@@ -55,6 +55,7 @@ type State =
   | "error"
   | "partial"
   | "long"
+  | "no-group"
   | "unconfigured"
   | "todo"
   | "todo-empty"
@@ -730,48 +731,54 @@ export function fixtureClient(
   };
   const recent: RecentResponse = {
     serverTime: time,
-    group: {
-      ...ok({
-        id: "example-group",
-        name: "example-group",
-        members: ["alpha"],
-        messages: empty
-          ? []
-          : [
-              ...(state === "roster" ? olderMessages : []),
-              {
-                id: "example-message",
-                seq: olderMessages.length + 1,
-                sender: "alpha",
-                body:
-                  state === "long"
-                    ? "Example message ".repeat(80)
-                    : state === "roster"
-                      ? "Example group message\\nwith a second line"
-                      : "Example group message",
-                createdAt: time,
-                parentId: null,
-                bodyTruncated: state === "long",
-              },
-            ],
-      }),
-      ...(state === "partial" ? { stale: error, warnings: ["Example partial data"] } : {}),
-    },
-    clockWakes: ok(
-      empty
-        ? []
-        : [
-            {
-              steward: "alpha",
-              messageId: "example-wake",
-              at: time,
-              body:
-                state === "roster"
-                  ? "Example wake\\n\\n- first step\\n- second step"
-                  : "Example wake",
-            },
-          ],
-    ),
+    group:
+      state === "no-group"
+        ? null
+        : {
+            ...ok({
+              id: "example-group",
+              name: "example-group",
+              members: ["alpha"],
+              messages: empty
+                ? []
+                : [
+                    ...(state === "roster" ? olderMessages : []),
+                    {
+                      id: "example-message",
+                      seq: olderMessages.length + 1,
+                      sender: "alpha",
+                      body:
+                        state === "long"
+                          ? "Example message ".repeat(80)
+                          : state === "roster"
+                            ? "Example group message\\nwith a second line"
+                            : "Example group message",
+                      createdAt: time,
+                      parentId: null,
+                      bodyTruncated: state === "long",
+                    },
+                  ],
+            }),
+            ...(state === "partial" ? { stale: error, warnings: ["Example partial data"] } : {}),
+          },
+    clockWakes:
+      state === "no-group"
+        ? null
+        : ok(
+            empty
+              ? []
+              : [
+                  {
+                    steward: "alpha",
+                    messageId: "example-wake",
+                    at: time,
+                    body:
+                      state === "roster"
+                        ? "Example wake\\n\\n- first step\\n- second step"
+                        : "Example wake",
+                  },
+                ],
+          ),
   };
   const usageAnswer: UsageResponse =
     usage === "off"

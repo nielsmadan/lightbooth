@@ -14,7 +14,7 @@ allowed_logins = ["you@example.com"]
 allowed_hosts = ["*.ts.net"]
 
 [recent]
-# Required: callboard group chat shown in the Recently panel.
+# Optional: callboard group chat shown in Fleet; omit (or omit [recent]) to hide group messages.
 group = "crew"
 # Optional: handle whose wake-ups are listed; omit to hide them.
 # clock_handle = "example-clock"

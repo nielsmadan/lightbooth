@@ -424,6 +424,18 @@ describe("recent section", () => {
     render(<Recent recent={recent} now={NOW} />);
     expect(screen.getByRole("heading", { name: "Clock wakes" })).toBeTruthy();
   });
+
+  test("omits the group section when the server has no group", () => {
+    render(<Recent recent={{ ...recent, group: null }} now={NOW} />);
+    expect(screen.getAllByRole("heading").map((h) => h.textContent)).toEqual(["Clock wakes"]);
+  });
+
+  test("renders nothing when neither group nor clock handle is configured", () => {
+    const { container } = render(
+      <Recent recent={{ ...recent, group: null, clockWakes: null }} now={NOW} />,
+    );
+    expect(container.innerHTML).toBe("");
+  });
 });
 
 describe("usage section", () => {

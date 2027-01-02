@@ -122,11 +122,13 @@ export function Recent({ recent, now }: { recent: RecentResponse; now: number })
           </Part>
         </Card>
       ) : null}
-      <Card title="Group messages" icon="message" domain="fleet">
-        <Part part={recent.group} now={now}>
-          {(group) => <GroupFeed group={group.messages} now={now} />}
-        </Part>
-      </Card>
+      {recent.group ? (
+        <Card title="Group messages" icon="message" domain="fleet">
+          <Part part={recent.group} now={now}>
+            {(group) => <GroupFeed group={group.messages} now={now} />}
+          </Part>
+        </Card>
+      ) : null}
     </>
   );
 }

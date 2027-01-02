@@ -183,8 +183,34 @@ ringleader = "/opt/example/bin/rl"
     ).toMatch(/^bind: must be a loopback address/);
   });
 
-  test("a missing group is reported", () => {
-    expect(configError('allowed_logins = ["you@example.com"]\n').message).toMatch(/^recent: /);
+  test("parses without [recent] in local and tailscale modes", () => {
+    expect(parseConfig('auth = "local"\n', homeDir).recent).toEqual({
+      group: null,
+      clockHandle: null,
+    });
+    expect(parseConfig('allowed_logins = ["you@example.com"]\n', homeDir).recent).toEqual({
+      group: null,
+      clockHandle: null,
+    });
+  });
+
+  test("parses [recent] without group", () => {
+    expect(parseConfig('auth = "local"\n[recent]\n', homeDir).recent).toEqual({
+      group: null,
+      clockHandle: null,
+    });
+    expect(
+      parseConfig('auth = "local"\n[recent]\nclock_handle = "example-clock"\n', homeDir).recent,
+    ).toEqual({
+      group: null,
+      clockHandle: "example-clock",
+    });
+  });
+
+  test("rejects an empty group name", () => {
+    expect(configError('auth = "local"\n[recent]\ngroup = ""\n').message).toMatch(
+      /^recent\.group: /,
+    );
   });
 
   test("bind localhost binds 127.0.0.1, where tailscale serve connects", () => {

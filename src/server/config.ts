@@ -26,7 +26,12 @@ function configSchema(homeDir: string) {
       // Node binds "localhost" to ::1 only on macOS, which `tailscale serve http://127.0.0.1:PORT` cannot reach.
       .transform((bind) => (bind === "localhost" ? "127.0.0.1" : bind)),
     port: z.number().int().min(0).max(65535).default(7480),
-    recent: camelKeys(z.object({ group: nonEmpty, clock_handle: orNull(nonEmpty) }).strict()),
+    recent: camelKeys(
+      z
+        .object({ group: orNull(nonEmpty), clock_handle: orNull(nonEmpty) })
+        .strict()
+        .prefault({}),
+    ),
     usage: z
       .object({
         enabled: z.boolean().default(true),

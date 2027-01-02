@@ -23,3 +23,4 @@ export const Loading: Story = { args: { state: "loading" } };
 export const SourceError: Story = { args: { state: "error" } };
 export const Partial: Story = { args: { state: "partial" } };
 export const LongContent: Story = { args: { state: "long" } };
+export const NoGroup: Story = { args: { state: "no-group" } };
