@@ -6,6 +6,16 @@ User-facing changes to lightbooth. While it is on `0.x`, a minor release may bre
 Don't edit this file by hand or add an `Unreleased` section; `curtains` refuses to release while
 one is present.
 
+## 0.8.0 - 2027-01-02
+
+### Features
+
+- Start without a group chat in the config (#59)
+
+### Fixes
+
+- Call dispatched agents spores in every view (#57)
+
 ## 0.7.0 - 2026-12-31
 
 ### Features
