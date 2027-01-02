@@ -426,4 +426,68 @@ describe("selectList grouping and counts", () => {
       ]),
     ).toBe("1 Custom-updater update");
   });
+
+  test("uses server group, counts and waitingCount when present, falling back on unknown group", async () => {
+    const work = await workWith({ owned: [{ key: "EX-4", phase: "blocked" }] });
+    const list = selectList({
+      serverTime: time,
+      work: ok({
+        ...work,
+        waitingForMaintainer: {
+          complete: true,
+          problems: [],
+          items: [
+            // group disagrees with kind/needs on purpose to prove server group is used
+            entry({ kind: "task", key: "EX-1", needs: "action", group: "decision" }),
+            entry({ kind: "task", key: "EX-2", needs: "decision", group: "on_hold" }),
+            // unknown group must not hide the item: falls back to existing rule (blocked -> onHold)
+            entry({ kind: "task", key: "EX-3", needs: "confirm", group: "future_group" }),
+            entry({ kind: "task", key: "EX-4", needs: null, group: "future_group" }),
+          ],
+          snoozed: null,
+          counts: { pull: 7, decision: 3, action: 5, confirm: 2, onHold: 9 },
+          waitingCount: 17,
+        },
+      }),
+    });
+    if (!list) throw new Error("expected waiting list");
+    expect(list.items.map(({ item, group, onHold }) => [item.key, group, onHold])).toEqual([
+      ["EX-1", "decisions", false],
+      ["EX-2", null, true],
+      ["EX-3", "confirm", false],
+      ["EX-4", null, true],
+    ]);
+    expect(list.total).toEqual({ count: 17, complete: true });
+    expect(listTally(list, "prs")).toEqual({ count: 7, complete: true });
+    expect(listTally(list, "decisions")).toEqual({ count: 3, complete: true });
+    expect(listTally(list, "actions")).toEqual({ count: 5, complete: true });
+    expect(listTally(list, "confirm")).toEqual({ count: 2, complete: true });
+    expect(list.onHoldCount).toBe(9);
+    expect(listSummary(list)).toBe("17 things wait for you, 9 on hold.");
+  });
+
+  test("treats null counts and waitingCount as unknown, never zero", async () => {
+    const work = await workWith({});
+    const list = selectList({
+      serverTime: time,
+      work: ok({
+        ...work,
+        waitingForMaintainer: {
+          complete: true,
+          problems: [],
+          items: [entry({ kind: "pull", key: "example-org/example-repo#1", group: "pull" })],
+          snoozed: null,
+          counts: { pull: null, decision: null, action: null, confirm: null, onHold: null },
+          waitingCount: null,
+        },
+      }),
+    });
+    if (!list) throw new Error("expected waiting list");
+    expect(list.total).toEqual({ count: 0, complete: false });
+    expect(tallyText(list.total)).toBe("—");
+    expect(listTally(list, "prs")).toEqual({ count: 0, complete: false });
+    expect(tallyText(listTally(list, "prs"))).toBe("—");
+    expect(list.onHoldCount).toBeNull();
+    expect(listSummary(list)).toBe("Part of the list can't be read.");
+  });
 });

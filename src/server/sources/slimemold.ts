@@ -471,12 +471,54 @@ const workTask = camelKeys(
     pull_state: z.string().nullable().optional(),
   }),
 );
-const workProject = z.object({
-  name: z.string(),
-  owner: optionalString,
-  repos: orNull(z.array(z.string())),
+const nonNegInt = z.number().int().nonnegative();
+
+function parseOptional<T>(
+  value: unknown,
+  schema: z.ZodType<T>,
+  warning: string,
+  warnings: string[],
+): { present: false } | { present: true; value: T | null } {
+  if (value === undefined) return { present: false };
+  if (value === null) return { present: true, value: null };
+  const parsed = schema.safeParse(value);
+  if (!parsed.success) {
+    warnings.push(warning);
+    return { present: false };
+  }
+  return { present: true, value: parsed.data };
+}
+
+const workStateCount = z.object({
+  state: optionalString,
+  count: nonNegInt,
 });
-export type SmWorkProject = z.output<typeof workProject>;
+const workProjectCounts = camelKeys(
+  z.object({
+    in_progress: nonNegInt.nullable().optional(),
+    blocked: nonNegInt.nullable().optional(),
+    not_started: nonNegInt.nullable().optional(),
+    by_state: z.array(workStateCount).nullable().optional(),
+  }),
+);
+const workProject = camelKeys(
+  z.object({
+    name: z.string(),
+    owner: optionalString,
+    repos: orNull(z.array(z.string())),
+    waiting_count: z.unknown().optional(),
+    waiting_complete: z.unknown().optional(),
+    counts: z.unknown().optional(),
+  }),
+);
+export type SmWorkProject = Omit<
+  z.output<typeof workProject>,
+  "waitingCount" | "waitingComplete" | "counts"
+> & {
+  waitingCount?: number | null;
+  waitingComplete?: boolean | null;
+  counts?: z.output<typeof workProjectCounts> | null;
+};
 const workSubscription = camelKeys(
   z.object({
     subscription: z.string(),
@@ -568,23 +610,40 @@ const waitingFields = z.object({
   pull_state: z.string().nullable().optional(),
   pushes: z.unknown().optional(),
 });
-const waitingItem = camelKeys(waitingFields);
+const waitingItem = camelKeys(waitingFields.extend({ group: z.unknown().optional() }));
 const snoozedItem = camelKeys(waitingFields.extend({ until: z.string() }));
+const waitingCountsSchema = camelKeys(
+  z.object({
+    pull: nonNegInt.nullable().optional(),
+    decision: nonNegInt.nullable().optional(),
+    action: nonNegInt.nullable().optional(),
+    confirm: nonNegInt.nullable().optional(),
+    on_hold: nonNegInt.nullable().optional(),
+  }),
+);
 const waitingEnvelope = z.object({
   complete: z.boolean(),
   problems: orNull(z.array(z.string())),
   items: z.array(z.unknown()),
   snoozed: z.unknown().optional(),
+  counts: z.unknown().optional(),
+  waiting_count: z.unknown().optional(),
 });
 type RawWaitingItem = z.output<typeof waitingItem>;
 type RawSnoozedItem = z.output<typeof snoozedItem>;
-export type SmWaitingItem = Omit<RawWaitingItem, "pushes"> & { pushes?: SmWaitingPush[] };
+export type SmWaitingCounts = z.output<typeof waitingCountsSchema>;
+export type SmWaitingItem = Omit<RawWaitingItem, "pushes" | "group"> & {
+  pushes?: SmWaitingPush[];
+  group?: string | null;
+};
 export type SmSnoozedItem = Omit<RawSnoozedItem, "pushes"> & { pushes?: SmWaitingPush[] };
 export interface SmWaiting {
   complete: boolean;
   problems: string[];
   items: SmWaitingItem[];
   snoozed: SmSnoozedItem[] | null;
+  counts?: SmWaitingCounts | null;
+  waitingCount?: number | null;
 }
 function attachPushes<T extends { key: string; pushes?: unknown }>(
   items: T[],
@@ -628,20 +687,46 @@ function parseWaiting(value: unknown): { waiting: SmWaiting | null; warnings: st
   const items = parseRecords("slimemold", waitingItem, env.data.items);
   const itemsWithPushes = attachPushes(items.records, "waiting_for_maintainer");
   const snoozed = parseSnoozed(env.data.snoozed);
+  const warnings = [
+    ...items.warnings.map((warning) => `waiting_for_maintainer: ${warning}`),
+    ...itemsWithPushes.warnings,
+    ...snoozed.itemWarnings,
+    ...snoozed.pushWarnings,
+  ];
+  const parsedItems: SmWaitingItem[] = itemsWithPushes.records.map(
+    ({ group: rawGroup, ...rest }) => {
+      const group = parseOptional(
+        rawGroup,
+        z.string(),
+        `waiting_for_maintainer: ${rest.key} group unreadable`,
+        warnings,
+      );
+      return group.present ? { ...rest, group: group.value } : rest;
+    },
+  );
+  const counts = parseOptional(
+    env.data.counts,
+    waitingCountsSchema,
+    "waiting_for_maintainer.counts unreadable",
+    warnings,
+  );
+  const waitingCount = parseOptional(
+    env.data.waiting_count,
+    nonNegInt,
+    "waiting_for_maintainer.waiting_count unreadable",
+    warnings,
+  );
   return {
     waiting: {
       complete:
         env.data.complete && items.warnings.length === 0 && snoozed.itemWarnings.length === 0,
       problems: env.data.problems ?? [],
-      items: itemsWithPushes.records,
+      items: parsedItems,
       snoozed: snoozed.records,
+      ...(counts.present ? { counts: counts.value } : {}),
+      ...(waitingCount.present ? { waitingCount: waitingCount.value } : {}),
     },
-    warnings: [
-      ...items.warnings.map((warning) => `waiting_for_maintainer: ${warning}`),
-      ...itemsWithPushes.warnings,
-      ...snoozed.itemWarnings,
-      ...snoozed.pushWarnings,
-    ],
+    warnings,
   };
 }
 function parseWorkProjects(value: unknown): {
@@ -651,10 +736,41 @@ function parseWorkProjects(value: unknown): {
   if (value === undefined) return { projects: null, warnings: [] };
   if (!Array.isArray(value)) return { projects: null, warnings: ["projects unreadable"] };
   const parsed = parseRecords("slimemold", workProject, value);
-  return {
-    projects: parsed.records,
-    warnings: parsed.warnings.map((warning) => `projects: ${warning}`),
-  };
+  const warnings = parsed.warnings.map((warning) => `projects: ${warning}`);
+  const projects: SmWorkProject[] = parsed.records.map(
+    ({
+      waitingCount: rawWaitingCount,
+      waitingComplete: rawWaitingComplete,
+      counts: rawCounts,
+      ...rest
+    }) => {
+      const waitingCount = parseOptional(
+        rawWaitingCount,
+        nonNegInt,
+        `projects: ${rest.name} waiting_count unreadable`,
+        warnings,
+      );
+      const waitingComplete = parseOptional(
+        rawWaitingComplete,
+        z.boolean(),
+        `projects: ${rest.name} waiting_complete unreadable`,
+        warnings,
+      );
+      const counts = parseOptional(
+        rawCounts,
+        workProjectCounts,
+        `projects: ${rest.name} counts unreadable`,
+        warnings,
+      );
+      return {
+        ...rest,
+        ...(waitingCount.present ? { waitingCount: waitingCount.value } : {}),
+        ...(waitingComplete.present ? { waitingComplete: waitingComplete.value } : {}),
+        ...(counts.present ? { counts: counts.value } : {}),
+      };
+    },
+  );
+  return { projects, warnings };
 }
 function parseWorkSubscriptions(value: unknown): {
   subscriptions: SmWorkSubscription[] | null;
@@ -890,6 +1006,19 @@ const standardResultSchema = camelKeys(
     checked_at: optionalNumber,
     detail: optionalString,
     reason: optionalString,
+    stale: z.unknown().optional(),
+  }),
+);
+
+const standardProjectTotalsSchema = camelKeys(
+  z.object({
+    differs: nonNegInt,
+    follows: nonNegInt,
+    exception: nonNegInt,
+    not_applicable: nonNegInt,
+    unchecked: nonNegInt,
+    old: nonNegInt,
+    problems: nonNegInt,
   }),
 );
 
@@ -899,7 +1028,23 @@ const standardProjectSchema = z.object({
   owner: optionalString,
   kinds: z.array(z.string()),
   results: z.array(z.unknown()),
+  totals: z.unknown().optional(),
 });
+
+const standardsTotalsSchema = camelKeys(
+  z.object({
+    complete: z.boolean(),
+    differs: nonNegInt,
+    follows: nonNegInt,
+    exception: nonNegInt,
+    not_applicable: nonNegInt,
+    unchecked: nonNegInt,
+    old: nonNegInt,
+    problems: nonNegInt,
+    affected_projects: nonNegInt,
+    total_projects: nonNegInt,
+  }),
+);
 
 const standardsEnvelope = z.object({
   generated_at: z.number(),
@@ -908,6 +1053,7 @@ const standardsEnvelope = z.object({
   standards: z.array(z.unknown()),
   projects: z.array(z.unknown()),
   problems: orNull(z.array(z.string())),
+  totals: z.unknown().optional(),
   warnings: cliWarnings,
 });
 
@@ -921,11 +1067,31 @@ export function parseStandards(json: unknown): SmStandards {
   const standards = parseRecords("slimemold", standardDefSchema, env.standards);
   const projects = parseRecords("slimemold", standardProjectSchema, env.projects);
   const warnings = [...env.warnings, ...standards.warnings, ...projects.warnings];
-  const parsedProjects = projects.records.map((project) => {
+  const parsedProjects = projects.records.map(({ totals: rawTotals, ...project }) => {
     const results = parseRecords("slimemold", standardResultSchema, project.results);
     warnings.push(...results.warnings.map((w) => `${project.name}: ${w}`));
-    return { ...project, results: results.records };
+    const parsedResults = results.records.map(({ stale: rawStale, ...result }) => {
+      const stale = parseOptional(
+        rawStale,
+        z.boolean(),
+        `${project.name}: ${result.standard} stale unreadable`,
+        warnings,
+      );
+      return stale.present ? { ...result, stale: stale.value } : result;
+    });
+    const projectTotals = parseOptional(
+      rawTotals,
+      standardProjectTotalsSchema,
+      `${project.name}: totals unreadable`,
+      warnings,
+    );
+    return {
+      ...project,
+      results: parsedResults,
+      ...(projectTotals.present ? { totals: projectTotals.value } : {}),
+    };
   });
+  const totals = parseOptional(env.totals, standardsTotalsSchema, "totals unreadable", warnings);
   return {
     snapshot: {
       generatedAt: env.generated_at,
@@ -934,6 +1100,7 @@ export function parseStandards(json: unknown): SmStandards {
       standards: standards.records,
       projects: parsedProjects,
       problems: env.problems ?? [],
+      ...(totals.present ? { totals: totals.value } : {}),
     },
     warnings,
   };

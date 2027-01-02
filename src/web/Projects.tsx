@@ -4,6 +4,7 @@ import { PullRow } from "./Pulls";
 import { PhasePill, phaseRail, plural } from "./pills";
 import { type ProjectSummary, selectProjects } from "./projectsData";
 import { Banner, Loading, nowOf, useReportFreshness } from "./shell";
+import { knownText } from "./todo";
 import {
   Card,
   CardColumn,
@@ -28,30 +29,49 @@ const projectHref = (name: string) => `#projects/${encodeURIComponent(name)}`;
 const formatStateCount = (state: string | null, count: number): string =>
   `${count} ${state ? state.replaceAll("_", " ") : "state unknown"}`;
 
+function waitingValue(
+  project: Pick<ProjectSummary, "waitingCount" | "waitingComplete">,
+): string | null {
+  if (project.waitingCount === null) return null;
+  return knownText({ count: project.waitingCount, complete: project.waitingComplete });
+}
+
 function projectChips(project: ProjectSummary) {
-  const { counts, openPulls, waitingCount, noPlan } = project;
+  const { counts, openPulls, waitingCount, waitingComplete, noPlan } = project;
   return [
     project.owner ? (
       <Chip key="owner" icon="user">
         {project.owner}
       </Chip>
     ) : null,
-    waitingCount > 0 ? (
+    waitingCount === null || (waitingCount === 0 && !waitingComplete) ? (
+      <Chip key="waiting" icon="bell">
+        — waiting for you
+      </Chip>
+    ) : waitingCount > 0 ? (
       <Chip key="waiting" icon="bell" tone="attention">
-        {waitingCount} waiting for you
+        {waitingComplete ? waitingCount : `${waitingCount}+`} waiting for you
       </Chip>
     ) : null,
-    counts.inProgress > 0 ? (
+    counts.inProgress === null ? (
+      <Chip key="inProgress" icon="play">
+        — in progress
+      </Chip>
+    ) : counts.inProgress > 0 ? (
       <Chip key="inProgress" icon="play" tone="info">
         {counts.inProgress} in progress
       </Chip>
     ) : null,
-    ...counts.byState.map(({ state, count }) => (
+    ...(counts.byState ?? []).map(({ state, count }) => (
       <Chip key={state === null ? "state-null" : `state:${state}`} icon="task">
         {formatStateCount(state, count)}
       </Chip>
     )),
-    counts.blocked > 0 ? (
+    counts.blocked === null ? (
+      <Chip key="blocked" icon="pause">
+        — blocked
+      </Chip>
+    ) : counts.blocked > 0 ? (
       <Chip key="blocked" icon="pause" tone="warn">
         {counts.blocked} blocked
       </Chip>
@@ -75,9 +95,9 @@ function projectChips(project: ProjectSummary) {
 
 function ProjectTile({ project }: { project: ProjectSummary }) {
   const tone =
-    project.waitingCount > 0
+    (project.waitingCount ?? 0) > 0
       ? "attention"
-      : project.counts.inProgress > 0
+      : (project.counts.inProgress ?? 0) > 0
         ? "info"
         : phaseRail(project.sessionState ?? undefined);
   const chips = projectChips(project);
@@ -153,9 +173,9 @@ function ProjectDetail({
           <>
             <Stat
               icon="bell"
-              value={project.waitingCount}
+              value={waitingValue(project)}
               label="Waiting for you"
-              tone={project.waitingCount > 0 ? "attention" : undefined}
+              tone={(project.waitingCount ?? 0) > 0 ? "attention" : undefined}
             />
             <Stat icon="play" value={project.counts.inProgress} label="In progress" />
             <Stat
@@ -163,7 +183,7 @@ function ProjectDetail({
               value={project.counts.notStarted}
               label="Not started"
               detail={
-                project.counts.byState.length > 0
+                project.counts.byState && project.counts.byState.length > 0
                   ? project.counts.byState
                       .map(({ state, count }) => formatStateCount(state, count))
                       .join(" · ")
@@ -174,7 +194,7 @@ function ProjectDetail({
               icon="pause"
               value={project.counts.blocked}
               label="Blocked"
-              tone={project.counts.blocked > 0 ? "warn" : undefined}
+              tone={(project.counts.blocked ?? 0) > 0 ? "warn" : undefined}
             />
             <Stat
               icon="pull"
@@ -323,8 +343,17 @@ export function Projects({
     );
   }
 
-  const activeCount = data.projects.filter((p) => p.counts.inProgress > 0).length;
-  const waitingTotal = data.projects.reduce((sum, p) => sum + p.waitingCount, 0);
+  const activeKnown = data.projects.every((p) => p.counts.inProgress !== null);
+  const activeCount = activeKnown
+    ? data.projects.filter((p) => (p.counts.inProgress ?? 0) > 0).length
+    : null;
+  const waitingKnown = data.projects.every((p) => p.waitingCount !== null);
+  const waitingAllComplete = waitingKnown && data.projects.every((p) => p.waitingComplete);
+  const waitingTotal = waitingKnown
+    ? data.projects.reduce((sum, p) => sum + (p.waitingCount ?? 0), 0)
+    : null;
+  const waitingTotalValue =
+    waitingTotal === null ? null : knownText({ count: waitingTotal, complete: waitingAllComplete });
 
   return (
     <>
@@ -332,16 +361,20 @@ export function Projects({
         title="Projects"
         icon="repo"
         domain="tasks"
-        summary={`${plural(data.projects.length, "project")}, ${activeCount} active`}
+        summary={
+          activeCount === null
+            ? `${plural(data.projects.length, "project")}, active unknown`
+            : `${plural(data.projects.length, "project")}, ${activeCount} active`
+        }
         stats={
           <>
             <Stat icon="repo" value={data.projects.length} label="Projects" />
             <Stat icon="play" value={activeCount} label="Active" />
             <Stat
               icon="bell"
-              value={waitingTotal}
+              value={waitingTotalValue}
               label="Waiting for you in these projects"
-              tone={waitingTotal > 0 ? "attention" : undefined}
+              tone={(waitingTotal ?? 0) > 0 ? "attention" : undefined}
             />
           </>
         }

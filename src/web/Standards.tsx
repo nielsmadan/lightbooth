@@ -98,7 +98,14 @@ function ProblemsList({ problems }: { problems: readonly string[] }) {
   );
 }
 
-function SummaryPills({ summary }: { summary: ProjectSummary }) {
+function SummaryPills({ summary }: { summary: ProjectSummary | null }) {
+  if (summary === null) {
+    return (
+      <Pill tone="neutral" icon="unknown">
+        —
+      </Pill>
+    );
+  }
   if (summary.problems === 0) {
     return <Pill tone="ok">All follow</Pill>;
   }
@@ -192,7 +199,7 @@ function PhoneProjectCard({
   now,
 }: {
   project: StandardProject;
-  summary: ProjectSummary;
+  summary: ProjectSummary | null;
   standards: readonly StandardDef[];
   staleAfterDays: number;
   now: number;
@@ -211,11 +218,14 @@ function PhoneProjectCard({
   });
   const notable = entries.filter((entry) => entry.attention);
   const rest = entries.filter((entry) => !entry.attention);
-  const restParts = [
-    summary.follows > 0 ? `${summary.follows} follow` : null,
-    summary.exception > 0 ? `${summary.exception} exception` : null,
-    summary.notApplicable > 0 ? `${summary.notApplicable} N/A` : null,
-  ].filter((part): part is string => part !== null);
+  const restParts =
+    summary === null
+      ? []
+      : [
+          summary.follows > 0 ? `${summary.follows} follow` : null,
+          summary.exception > 0 ? `${summary.exception} exception` : null,
+          summary.notApplicable > 0 ? `${summary.notApplicable} N/A` : null,
+        ].filter((part): part is string => part !== null);
 
   const renderEntry = ({
     standard,
@@ -287,7 +297,7 @@ function PhoneProjectCard({
       title={project.name}
       icon="repo"
       domain="standards"
-      attention={summary.differs > 0}
+      attention={summary !== null && summary.differs > 0}
       footer={
         [project.repo, project.owner]
           .filter((value): value is string => value !== null)
@@ -327,7 +337,13 @@ function StandardsMatrix({
   const kinds = availableKinds(snapshot.projects);
   const visibleProjects = filterProjects(snapshot.projects, selectedKinds);
   const visibleStandards = filterStandards(snapshot.standards, selectedKinds);
-  const sorted = sortProjects(visibleProjects, visibleStandards, snapshot.staleAfterDays, now);
+  const sorted = sortProjects(
+    visibleProjects,
+    visibleStandards,
+    snapshot.staleAfterDays,
+    now,
+    selectedKinds.size === 0,
+  );
 
   const toggleKind = (kind: string) => {
     setSelectedKinds((prev) => {
@@ -676,6 +692,28 @@ export function StandardsHomeSummary({
           return <EmptyState tick={false}>Standards are not configured.</EmptyState>;
         }
         const totals = standardsTotals(data, now);
+        if (totals === null) {
+          return (
+            <RowList>
+              <Row
+                icon="standards"
+                title="Totals unknown"
+                pill={
+                  <Pill tone="neutral" icon="unknown">
+                    —
+                  </Pill>
+                }
+                meta={[
+                  data.checkedAt === null ? (
+                    "last run never"
+                  ) : (
+                    <When key="checked" before="last run " at={unixMs(data.checkedAt)} now={now} />
+                  ),
+                ]}
+              />
+            </RowList>
+          );
+        }
         const diffWord = totals.differences === 1 ? "difference" : "differences";
         const projWord = totals.affectedProjects === 1 ? "project" : "projects";
         const headline =

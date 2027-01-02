@@ -435,6 +435,23 @@ export interface StandardResult {
   checkedAt: number | null;
   detail: string | null;
   reason: string | null;
+  stale?: boolean | null;
+}
+
+export interface StandardProjectTotals {
+  differs: number;
+  follows: number;
+  exception: number;
+  notApplicable: number;
+  unchecked: number;
+  old: number;
+  problems: number;
+}
+
+export interface StandardTotals extends StandardProjectTotals {
+  complete: boolean;
+  affectedProjects: number;
+  totalProjects: number;
 }
 
 export interface StandardProject {
@@ -443,6 +460,7 @@ export interface StandardProject {
   owner: string | null;
   kinds: string[];
   results: StandardResult[];
+  totals?: StandardProjectTotals | null;
 }
 
 export interface StandardsSnapshot {
@@ -452,6 +470,7 @@ export interface StandardsSnapshot {
   standards: StandardDef[];
   projects: StandardProject[];
   problems: string[];
+  totals?: StandardTotals | null;
 }
 
 export type ModelsStatus = "ok" | "off" | "unread";

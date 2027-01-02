@@ -1,5 +1,6 @@
 import type { PullsResponse, Sourced, WorkResponse, WorkSnapshot } from "../shared/api";
 import { forYou, hasUnreadRepos, isActive, pullRows, type Row } from "./pullRows";
+import { legacyClassifyWaiting, legacyWaitingCounts } from "./slimemoldFallback";
 
 export type WorkTask = WorkSnapshot["unowned"]["tasks"][number];
 export type TodoTask = { task: WorkTask; owner: string | null };
@@ -81,6 +82,8 @@ export type SnoozedEntry = NonNullable<
 export type WaitingList = {
   items: ListedItem[];
   onHold: ListedItem[];
+  onHoldCount: number | null;
+  groupTallies: Record<WaitingGroupKey, Tally>;
   snoozed: SnoozedEntry[] | null;
   problems: string[];
   hasMarks: boolean;
@@ -88,16 +91,29 @@ export type WaitingList = {
 };
 export type ListGroup = { key: WaitingGroupKey; title: string; items: ListedItem[]; tally: Tally };
 
+const UNKNOWN_TALLY: Tally = { count: 0, complete: false };
+
+function tallyOf(value: number | null | undefined, fallback: number, complete: boolean): Tally {
+  if (value === undefined) return { count: fallback, complete };
+  if (value === null) return UNKNOWN_TALLY;
+  return { count: value, complete };
+}
+
 function classifyWaiting(item: WaitingEntry, blocked: (key: string) => boolean): ListedItem {
-  if (item.kind === "pull") return { item, group: "prs", onHold: false };
-  const needs = item.needs ?? null;
-  if (needs === "parked") return { item, group: null, onHold: true };
-  if (needs === "confirm") return { item, group: "confirm", onHold: false };
-  if (needs === "decision") return { item, group: "decisions", onHold: false };
-  if (needs === null && item.kind === "task" && blocked(item.key)) {
-    return { item, group: null, onHold: true };
+  switch (item.group) {
+    case "pull":
+      return { item, group: "prs", onHold: false };
+    case "decision":
+      return { item, group: "decisions", onHold: false };
+    case "action":
+      return { item, group: "actions", onHold: false };
+    case "confirm":
+      return { item, group: "confirm", onHold: false };
+    case "on_hold":
+      return { item, group: null, onHold: true };
+    default:
+      return legacyClassifyWaiting(item, blocked);
   }
-  return { item, group: "actions", onHold: false };
 }
 
 export function selectList(work: WorkResponse | null): WaitingList | null {
@@ -115,13 +131,46 @@ export function selectList(work: WorkResponse | null): WaitingList | null {
   const hasMarks = [...list.items, ...(list.snoozed ?? [])].some(
     (entry) => (entry.needs ?? null) !== null,
   );
+  const fallback = legacyWaitingCounts(items);
+  const rawCounts = list.counts;
+  const groupTallies: Record<WaitingGroupKey, Tally> =
+    rawCounts === undefined
+      ? {
+          prs: { count: fallback.counts.prs, complete: list.complete },
+          decisions: { count: fallback.counts.decisions, complete: list.complete },
+          actions: { count: fallback.counts.actions, complete: list.complete },
+          confirm: { count: fallback.counts.confirm, complete: list.complete },
+        }
+      : rawCounts === null
+        ? {
+            prs: UNKNOWN_TALLY,
+            decisions: UNKNOWN_TALLY,
+            actions: UNKNOWN_TALLY,
+            confirm: UNKNOWN_TALLY,
+          }
+        : {
+            prs: tallyOf(rawCounts.pull, fallback.counts.prs, list.complete),
+            decisions: tallyOf(rawCounts.decision, fallback.counts.decisions, list.complete),
+            actions: tallyOf(rawCounts.action, fallback.counts.actions, list.complete),
+            confirm: tallyOf(rawCounts.confirm, fallback.counts.confirm, list.complete),
+          };
+  const onHoldCount =
+    rawCounts === undefined
+      ? fallback.onHoldCount
+      : rawCounts === null
+        ? null
+        : rawCounts.onHold === undefined
+          ? fallback.onHoldCount
+          : rawCounts.onHold;
   return {
     items,
     onHold,
+    onHoldCount,
+    groupTallies,
     snoozed: list.snoozed,
     problems: list.problems,
     hasMarks,
-    total: { count: items.length - onHold.length, complete: list.complete },
+    total: tallyOf(list.waitingCount, fallback.waitingCount, list.complete),
   };
 }
 
@@ -132,19 +181,17 @@ const GROUPS = [
   ["confirm", "To confirm"],
 ] as const satisfies readonly (readonly [WaitingGroupKey, string])[];
 
-export function listGroups({ items, hasMarks, total }: WaitingList): ListGroup[] {
+export function listGroups({ items, hasMarks, groupTallies }: WaitingList): ListGroup[] {
   return GROUPS.flatMap(([key, title]) => {
     if (key === "decisions" && !hasMarks) return [];
     const found = items.filter((entry) => !entry.onHold && entry.group === key);
     if (key === "confirm" && found.length === 0) return [];
-    return [{ key, title, items: found, tally: { count: found.length, complete: total.complete } }];
+    return [{ key, title, items: found, tally: groupTallies[key] }];
   });
 }
 
-export const listTally = ({ items, total }: WaitingList, group: WaitingGroupKey): Tally => ({
-  count: items.filter((entry) => !entry.onHold && entry.group === group).length,
-  complete: total.complete,
-});
+export const listTally = ({ groupTallies }: WaitingList, group: WaitingGroupKey): Tally =>
+  groupTallies[group];
 
 export function botLogin(item: WaitingEntry): string | null {
   if (item.kind !== "pull") return null;
@@ -185,9 +232,9 @@ export function botUpdatesSummary(items: readonly ListedItem[]): string {
   return `${count} bot ${noun}`;
 }
 
-export function listSummary({ onHold, total }: WaitingList): string {
+export function listSummary({ onHoldCount, total }: WaitingList): string {
   const { count, complete } = total;
-  const held = onHold.length;
+  const held = onHoldCount ?? 0;
   const missing = "Part of the list can't be read.";
   if (count === 0) {
     if (!complete) return held > 0 ? `${held} on hold. ${missing}` : missing;
